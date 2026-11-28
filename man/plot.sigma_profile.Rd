@@ -27,7 +27,11 @@ dashed red vertical line at the estimated sigma.
 y-axis is AICc (lower is better) or the log-likelihood (higher is better).
 A clear trough in AICc, or peak in log-likelihood, at the dashed line means
 the data identify the scale of effect well. A flat curve means many
-scales fit about equally well. Points are joined with straight lines, so
+scales fit about equally well. For a profile from
+\code{profile_sigma(method = "profile")}, a dotted horizontal line marks the
+cutoff: sigma values above it in log-likelihood (or below it in AICc,
+which sits \code{qchisq(level, 1)} above the minimum) are supported. Values
+whose refit failed are left out. Points are joined with straight lines, so
 a hard-radius covariate's stepped likelihood is not shown between grid
 values. See \code{\link[=profile_sigma]{profile_sigma()}} for how the values are computed.
 }

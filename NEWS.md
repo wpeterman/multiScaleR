@@ -29,6 +29,39 @@ multiScaleR (development version)
   joint fit. Printed tables keep profile limits when only some limits are
   resolved, and a note names any unresolved (`NA`) limit.
 
+* `profile_sigma()` gains `method = "profile"`, which refits the other scales
+  of effect at each sigma value, so the curve is a profile likelihood rather
+  than a slice. When layers are correlated, a slice can make a scale look
+  well located while the profile shows a wide or second supported range.
+  Each value starts from its neighbor's solution, and every value outside the
+  cutoff is rechecked from independent starts. The result adds `status`,
+  `verified`, and `supported` columns, the other scales at each value
+  (`ridge`), the log-likelihood of the model without each covariate
+  (`zero_effect`), and a warning when a profile beats the fitted model. The
+  default is still `method = "slice"`.
+
+* `profile_sigma(refine = TRUE)` adds sigma values where the curve crosses the
+  cutoff set by the new `level` argument, near its peak, and where it bends or
+  changes sharply, up to 20 per covariate.
+
+* New experimental `profile_sigma_pair()` evaluates the likelihood on a grid
+  of two scales, and its `plot()` method maps their joint region. It shows when
+  two correlated layers can trade roles.
+
+* `summary(fit, profile = TRUE)` first refits the model with each covariate's
+  terms set to zero. When that model fits within the cutoff, every sigma in
+  the search range is supported, so both limits are the search bounds and no
+  search is run. The analytic backends now start refits from the nearest
+  solved point with two or more scales (previously four or more), including
+  root-finding steps inside the cutoff. Limits are unchanged; in two test fits
+  the analytic backends used 69% to 82% fewer likelihood evaluations and the
+  refit backend about 20% fewer refits.
+
+* A `profile_sigma()` slice now gives `NA` for a value whose refit fails. It
+  previously recorded the optimizer penalty (a log-likelihood of -1e60) on the
+  default backend, and stopped with an error on the analytic and
+  conditional-logistic backends.
+
 * New experimental `scale_information()` measures, before any responses are
   collected, how much a set of survey sites is expected to tell you about a
   Gaussian or negative exponential kernel scale. It ranks candidate sites by

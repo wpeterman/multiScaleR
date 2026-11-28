@@ -252,6 +252,19 @@ profile_sigma_intervals <- function(object,
   names(method) <- row.names(object$scale_est)
 
   for (idx in seq_len(n_covs)) {
+    # Zero-effect check: when the model without this covariate fits within
+    # the cutoff, every sigma in the search range is supported, so both
+    # limits are the search bounds. A reduced fit better than the stored
+    # optimum means the fit missed its optimum; the ordinary search runs then.
+    zero <- tryCatch(.msr_refit_zero_effect(object, idx, rbind(full_par),
+                                            bounds$lower, bounds$upper),
+                     error = function(e) NULL)
+    if (!is.null(zero) && zero$value < cutoff && zero$value >= mle_fit$value - 1e-3) {
+      intervals[idx, ] <- c(bounds$lower[idx], bounds$upper[idx]) *
+        object$kernel_inputs$unit_conv
+      method[idx] <- "profile_bound"
+      next
+    }
     prof <- try(
       profile_single_sigma(object = object,
                            fixed_index = idx,
@@ -286,6 +299,7 @@ profile_single_sigma <- function(object,
 
   mle_sigma <- mle_fit$par_full[fixed_index]
   cache <- new.env(parent = emptyenv())
+  point <- .msr_refit_profile_point(object, fixed_index, lower, upper, cutoff)
 
   eval_point <- function(candidate, start_full) {
     key <- .msr_profile_point_key(candidate)
@@ -293,23 +307,12 @@ profile_single_sigma <- function(object,
       return(get(key, envir = cache, inherits = FALSE))
     }
 
-    evaluate <- function(start) profile_eval(object, fixed_index, candidate, start, lower, upper)
-    fit <- evaluate(start_full)
     # A warm fit can establish support. Check the original start before
     # rejecting a candidate or using its likelihood at a search bound.
     bound <- candidate == lower[fixed_index] || candidate == upper[fixed_index]
-    if ((bound || !.msr_refit_profile_ok(fit, cutoff) || fit$value >= cutoff) &&
-        !identical(start_full[-fixed_index], mle_fit$par_full[-fixed_index])) {
-      fit <- .msr_better_refit(fit, evaluate(mle_fit$par_full), cutoff)
-    }
-    # L-BFGS-B often ends refit likelihoods with code 52, an abnormal line
-    # search, including when it starts at a minimum. Restart once from the
-    # returned point before a value at or above the cutoff can end the
-    # interval. A restart that cannot lower the value confirms the point.
-    if (.msr_refit_profile_value_ok(fit) && fit$value >= cutoff &&
-        !isTRUE(fit$convergence == 0L)) {
-      fit <- .msr_better_refit(fit, .msr_settle_refit(fit, evaluate(fit$par_full)), cutoff)
-    }
+    fallback <- if (!identical(start_full[-fixed_index], mle_fit$par_full[-fixed_index]))
+      rbind(mle_fit$par_full)
+    fit <- point(candidate, rbind(start_full), fallback, force_fallback = bound)
     if (.msr_refit_profile_ok(fit, cutoff)) assign(key, fit, envir = cache)
     fit
   }
@@ -368,6 +371,44 @@ profile_single_sigma <- function(object,
 .msr_better_refit <- function(fit, other, cutoff) {
   if (.msr_refit_profile_ok(other, cutoff) &&
       (!.msr_refit_profile_ok(fit, cutoff) || other$value < fit$value)) other else fit
+}
+
+# Point solver for the refit backend, shared by summary(profile = TRUE) and
+# profile_sigma(method = "profile"). The returned function fixes scale
+# `fixed_index` at `candidate` and refits every other free parameter from each
+# row of `starts`, keeping the usable refit with the lowest value. Rows of
+# `fallback` are tried as well when no start gives a usable value below the
+# cutoff, or always with `force_fallback = TRUE`. L-BFGS-B often ends refit
+# likelihoods with code 52, an abnormal line search, including when it starts
+# at a minimum. So an unconverged value at or above the cutoff gets one
+# restart from its own end point, and a restart that cannot lower it confirms
+# the point (`settled`).
+.msr_refit_profile_point <- function(object, fixed_index, lower, upper, cutoff) {
+  evaluate <- function(candidate, start)
+    profile_eval(object, fixed_index, candidate, start, lower, upper)
+  function(candidate, starts, fallback = NULL, force_fallback = FALSE) {
+    # Starts that differ only in the fixed coordinates are the same start.
+    free <- setdiff(seq_len(ncol(starts)), fixed_index)
+    starts <- if (length(free)) {
+      starts[!duplicated(starts[, free, drop = FALSE]), , drop = FALSE]
+    } else starts[1L, , drop = FALSE]
+    fit <- NULL
+    for (i in seq_len(nrow(starts))) {
+      other <- evaluate(candidate, starts[i, ])
+      fit <- if (is.null(fit)) other else .msr_better_refit(fit, other, cutoff)
+    }
+    if (!is.null(fallback) && nrow(fallback) &&
+        (force_fallback || !.msr_refit_profile_ok(fit, cutoff) || fit$value >= cutoff)) {
+      for (i in seq_len(nrow(fallback)))
+        fit <- .msr_better_refit(fit, evaluate(candidate, fallback[i, ]), cutoff)
+    }
+    if (.msr_refit_profile_value_ok(fit) && fit$value >= cutoff &&
+        !isTRUE(fit$convergence == 0L)) {
+      fit <- .msr_better_refit(fit, .msr_settle_refit(fit, evaluate(candidate, fit$par_full)),
+                               cutoff)
+    }
+    fit
+  }
 }
 
 

@@ -54,8 +54,12 @@
 # itself be supported even if the path to it contains a rejected interval.
 # With check_bound = TRUE, one verified fit at a finite search bound beyond
 # the first crossing reports whether the likelihood is supported again there
-# (`disconnected`), without changing the reported limit.
-.msr_profile_limit <- function(at, start, bound, cutoff, tol, check_bound = FALSE) {
+# (`disconnected`), without changing the reported limit. With
+# warm_root = TRUE, root-finding steps request unverified values: a warm fit
+# below the cutoff still certifies its point, and at() verifies any value at
+# or above the cutoff before it is returned.
+.msr_profile_limit <- function(at, start, bound, cutoff, tol, check_bound = FALSE,
+                               warm_root = FALSE) {
   unresolved <- list(endpoint = NA_real_, bound_limited = FALSE, disconnected = FALSE)
   value <- at(start)
   if (!is.finite(value)) return(unresolved)
@@ -73,13 +77,13 @@
     value <- at(z, verify = i == length(grid))
     if (!is.finite(value)) return(unresolved)
     if (value >= cutoff) {
-      inside_value <- at(inside)
+      inside_value <- at(inside, verify = !warm_root)
       if (!is.finite(inside_value) || inside_value >= cutoff) return(unresolved)
       x <- c(inside, z)
       y <- c(inside_value, value) - cutoff
       index <- order(x)
       fn <- function(z) {
-        y <- at(z) - cutoff
+        y <- at(z, verify = !warm_root) - cutoff
         if (!is.finite(y))
           stop(errorCondition("A profile refit failed within the bracket.",
                               class = "msr_profile_bracket_failure"))

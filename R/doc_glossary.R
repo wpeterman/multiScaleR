@@ -102,7 +102,8 @@
 #' * **Profile likelihood**: the log-likelihood as a function of one parameter,
 #'   with every other parameter re-estimated at each value. Profile-likelihood
 #'   intervals follow the shape of the likelihood instead of assuming it is
-#'   symmetric. See [profile_sigma()].
+#'   symmetric. See `summary(fit, profile = TRUE)`, and [profile_sigma()] with
+#'   `method = "profile"`.
 #' * **Scale of effect**: the distance over which a landscape variable
 #'   influences the response. multiScaleR estimates it as the sigma of a
 #'   kernel, which [kernel_dist()] converts to an effective distance.

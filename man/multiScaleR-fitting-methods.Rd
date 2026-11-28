@@ -306,9 +306,10 @@ kernel values from before the search. Refit through \code{\link[=multiScale_opti
 the NB2 dispersion while it profiles each sigma. It reports the connected
 likelihood region around the selected solution. Limits that reach a search
 bound are labeled \code{"profile-bound-limited"} and are not fully resolved
-confidence limits. \code{\link[=profile_sigma]{profile_sigma()}} instead holds the other kernel
-parameters fixed while it reestimates the coefficients and NB2 dispersion.
-Neither is guaranteed to find likelihood modes the search never visited.
+confidence limits. \code{\link[=profile_sigma]{profile_sigma()}} holds the other kernel parameters
+fixed by default while it reestimates the coefficients and NB2 dispersion;
+with \code{method = "profile"} it reoptimizes them as well. Neither is
+guaranteed to find likelihood modes the search never visited.
 }
 
 \subsection{Compare with an ordinary GLM}{
@@ -406,8 +407,8 @@ the profile intervals held it in 133 of 150 data sets and the Wald
 intervals in 115 of 149. Profile limits therefore describe scale
 uncertainty better than the Wald limits, but they can still fall short of
 nominal coverage, as they did in that scenario. Each profile took a median
-of 2 to 5 seconds there. \code{\link[=profile_sigma]{profile_sigma()}} instead holds the other scales
-at their estimates.
+of 2 to 5 seconds there. \code{\link[=profile_sigma]{profile_sigma()}} holds the other scales at their
+estimates unless \code{method = "profile"}.
 }
 
 \section{Conditional-logistic backend}{

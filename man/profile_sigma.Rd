@@ -12,7 +12,10 @@ profile_sigma(
   n_cores = NULL,
   spacing = c("log", "linear"),
   sigma_values = NULL,
-  sigma_range = NULL
+  sigma_range = NULL,
+  method = c("slice", "profile"),
+  refine = FALSE,
+  level = 0.95
 )
 }
 \arguments{
@@ -35,8 +38,10 @@ Default: \code{TRUE}.}
 
 \item{n_cores}{Optional positive integer. Number of CPU cores used to
 profile covariates in parallel, one covariate per worker (a PSOCK
-cluster). Default: \code{NULL} (serial). The analytic, conditional-logistic,
-and joint mixed backends always profile serially.}
+cluster). Default: \code{NULL} (serial). Starting the workers takes several
+seconds, so parallel runs pay off only for slow refits, such as a
+profile of an \code{unmarked} model. The analytic, conditional-logistic, and
+joint mixed backends always profile serially.}
 
 \item{spacing}{Character. Spacing of the generated grid. \code{"log"} (default)
 places more values at small sigma, where the likelihood usually changes
@@ -52,54 +57,175 @@ are sorted, and at least 3 unique values are required. When supplied,
 smallest and largest sigma, in map units, of the generated grid. Default:
 the search range of the fit, \code{min_D} to \code{max_D}. Ignored when
 \code{sigma_values} is supplied.}
+
+\item{method}{Character. \code{"slice"} (default) holds every other sigma (and
+any shape) at its estimate. It costs one refit per value and shows how
+well a scale is identified if the other scales were known. \code{"profile"}
+refits the other scales and shapes at each value as well, which gives
+the profile likelihood that \code{summary(fit, profile = TRUE)} uses. It shows
+weak identification, scales that trade roles, and second supported ranges
+that a slice hides when layers are correlated. See "Slice or profile"
+below. With one covariate and a Gaussian or negative exponential kernel,
+the two agree. \code{"profile"} is not available for \code{"conditional_logit"}
+fits, or for a model with several covariates when any of them has a hard
+radius.}
+
+\item{refine}{Logical. Add sigma values where the curve needs them: where
+it crosses the cutoff set by \code{level}, next to its highest value, and
+where it bends or changes sharply. Adds at most 20 values per covariate.
+See "Refine the grid" below. Default: \code{FALSE}.}
+
+\item{level}{Number between 0 and 1. Confidence level that sets the
+cutoff, the log-likelihood \code{qchisq(level, 1) / 2} below the fitted
+maximum (1.92 units for the default \code{0.95}). Used by \code{method = "profile"}
+and \code{refine = TRUE}. Default: \code{0.95}.}
 }
 \value{
 A list of class \code{sigma_profile} with these elements:
 \itemize{
-\item \code{profiles}: data frame with one row per covariate and grid value, and
-columns \code{variable} (covariate name), \code{sigma} (map units), \code{LL}
-(log-likelihood of the refit model), and \code{AICc}. AICc is \code{NA} when the
-number of observations \code{n} is not larger than \code{K + 1}, where \code{K} is the
-parameter count.
+\item \code{profiles}: data frame with one row per covariate and evaluated sigma,
+and columns \code{variable} (covariate name), \code{sigma} (map units), \code{LL}
+(log-likelihood of the refit model), and \code{AICc}. \code{LL} and \code{AICc} are \code{NA}
+where the refit failed. AICc is also \code{NA} when the number of observations
+\code{n} is not larger than \code{K + 1}, where \code{K} is the parameter count. With
+\code{method = "profile"} or \code{refine = TRUE}, the estimate is one of the rows,
+and so are any added values. \code{method = "profile"} adds three columns:
+\itemize{
+\item \code{status}: \code{"profile"}; \code{"unconverged"}, a refit that stopped early
+outside the cutoff, so its \code{LL} is only a lower bound; or \code{"failed"},
+every refit failed and \code{LL} is \code{NA}.
+\item \code{verified}: \code{TRUE} when independent starts confirmed the value. Every
+value outside the cutoff is confirmed.
+\item \code{supported}: \code{TRUE} when \code{LL} lies above the cutoff, so the profile
+likelihood supports that sigma.
+}
 \item \code{opt_sigma}: named numeric vector with the estimated sigma of each
 covariate, in map units.
 \item \code{metric}: the metric chosen for plotting.
 \item \code{spacing}: the grid type, \code{"log"}, \code{"linear"}, or \code{"custom"} (for
 \code{sigma_values}).
-\item \code{sigma_grid}: the sigma values evaluated, shared by all covariates.
+\item \code{sigma_grid}: the base grid of sigma values, shared by all covariates.
+\item \code{method}, \code{refine}, \code{level}: the settings used.
+}
+
+With \code{method = "profile"}, four more elements describe the profile. They
+are \code{NULL} for a slice.
+\itemize{
+\item \code{cutoff}: the log-likelihood at the cutoff, the fitted maximum minus
+\code{qchisq(level, 1) / 2}.
+\item \code{ridge}: data frame with columns \code{variable} and \code{sigma}, then one column
+per covariate, named for it, holding that covariate's sigma (map units)
+in the refit at each profile value. It shows how the other scales move as
+one scale changes.
+\item \code{zero_effect}: named numeric vector with the log-likelihood of the model
+without each covariate, with the other scales refit, or \code{NA} where that
+model could not be built (see "Zero-effect check" below).
+\item \code{better_optimum}: named logical vector, \code{TRUE} for a covariate whose
+profile found a higher log-likelihood than the fit.
 }
 }
 \description{
 Evaluates the log-likelihood and AICc of a fitted model at a grid of sigma
 values (or hard radii) for each optimized covariate. The resulting curve
 shows whether an estimate sits at a clear optimum or on a flat plateau,
-which tells you how well the data identify the scale of effect. Plot the
-result with \code{\link[=plot.sigma_profile]{plot.sigma_profile()}}.
+which tells you how well the data identify the scale of effect. By default
+the other scales stay at their estimates (a slice). \code{method = "profile"}
+refits them at each value, which gives the profile likelihood. Plot the
+result with \code{\link[=plot.sigma_profile]{plot.sigma_profile()}}, and see \code{\link[=profile_sigma_pair]{profile_sigma_pair()}} to
+profile two scales together.
 }
 \section{How the profile is computed}{
-For each covariate in turn, sigma is set to each grid value while every
-other sigma (and any shape) stays at its estimate. The model is refit at
-each value, so its coefficients adjust, and the log-likelihood is
-recorded. Because the other scales are not re-optimized, a model with
-several covariates gives a slice through the likelihood surface rather than
-a full profile likelihood. AICc counts all free likelihood parameters
-(including ancillary, \code{unmarked} detection, and variance parameters) plus
-the estimated sigma and shape parameters, as in \code{\link[=aic_tab]{aic_tab()}}, and uses the
-model's observation count.
+For each covariate in turn, sigma is set to each grid value, the model is
+refit so its coefficients adjust, and the log-likelihood is recorded. With
+the default \code{method = "slice"}, every other sigma (and any shape) stays at
+its estimate, so a model with several covariates gives a slice through the
+likelihood surface. With \code{method = "profile"}, the other scales and shapes
+are refit too, which gives the profile likelihood. AICc counts all free
+likelihood parameters (including ancillary, \code{unmarked} detection, and
+variance parameters) plus the estimated sigma and shape parameters, as in
+\code{\link[=aic_tab]{aic_tab()}}, and uses the model's observation count. Every value of a
+profile uses that same count, so AICc differences along a profile are
+twice the log-likelihood differences.
 
 \strong{How to read the profile.} A sharp peak in log-likelihood (or trough in
 AICc) at the estimate means the data identify the scale well. A flat curve
 over a wide range means many scales fit about equally well, so treat the
 estimate with caution. A curve still improving at \code{max_D} suggests the
 scale may lie beyond the search range. In that case, increase \code{max_D} in
-\code{\link[=kernel_prep]{kernel_prep()}} and refit. For a profile-likelihood interval for sigma,
-use \code{summary(fit, profile = TRUE)}. See
+\code{\link[=kernel_prep]{kernel_prep()}} and refit. For \code{method = "profile"}, the plot adds a dotted
+line at the cutoff, and the values above it (\code{supported}) are the sigma
+values the profile likelihood supports. Where that range reaches a search
+limit, the limit is not a confidence limit. Two separate stretches above
+the line mean that the data support two different scales.
+\code{summary(fit, profile = TRUE)} reports the limits of the stretch that
+contains the estimate. See
 \code{vignette("v09-estimates-and-intervals", package = "multiScaleR")}.
+}
 
-If every refit fails and returns the optimizer's penalty value, profiling
-stops with an error instead of returning an artificially flat profile.
-Keep the model formula and data available to the stored model call, or
-give \code{\link[=multiScale_optim]{multiScale_optim()}} a working \code{refit_fn}.
+\section{Slice or profile}{
+A slice answers a narrower question than a profile: how well would the
+data locate this scale if the other scales were known? When the layers are
+nearly independent, the two curves agree. When two layers are correlated,
+a change in one scale can be offset by a change in the other, so the
+profile is flatter than the slice, and the profile can show a second
+supported range where the layers trade roles. A slice then understates the
+uncertainty. In a simulation with two layers whose kernel means were
+correlated at about 0.92, the slice's 95\% range was 24\% to 39\% narrower
+than the profile's at the median, and it held the true scale in 38 of 50
+profiles, against 46 of 50 for the profile.
+
+Each profile value fixes sigma and refits every other scale, starting from
+the solution at the neighboring value and walking outward from the
+estimate. Any refit gives a log-likelihood that the profile can only
+exceed, so a warm-started value above the cutoff is enough to show that a
+sigma is supported. A value below the cutoff is rechecked from independent
+starts (the estimate and three spread values on the default backend, the
+stored starts on the analytic backends), and an improvement found there is
+passed on to the neighboring values. A \code{"joint_mixed"} profile refits from
+every eligible start of the fit at each value.
+
+A slice costs one refit per value. A profile costs an optimization of the
+other scales at each value: in tests with two or three covariates, about 40
+to 270 refits per value on the default backend, and 25 to 90 evaluations
+of the analytic objective. For slow models such as \code{unmarked} fits, use a
+coarse grid, \code{sigma_values}, or \code{n_cores}.
+
+\strong{Zero-effect check.} Before it profiles a covariate, \code{method = "profile"}
+refits the model with that covariate's terms set to zero, with the other
+scales refit. That model fits equally well at every sigma of the
+covariate, so the profile can never fall below its log-likelihood, which
+\code{zero_effect} reports. When it lies above the cutoff, every sigma in the
+range is supported, and the data do not locate that scale.
+\code{summary(fit, profile = TRUE)} uses the same check. It requires every term
+that uses the covariate to vanish when the covariate is zero, as linear
+terms, products, interactions, and \code{I(x^2)} do. It is skipped for offsets,
+random-effect terms, transforms such as \code{exp()} or \code{poly()}, a custom
+\code{refit_fn}, transformed-expression designs on the analytic backends, and
+\code{"joint_mixed"} fits.
+
+\strong{A higher optimum.} When a profile value, or the model without a
+covariate, beats the fitted log-likelihood by more than 0.001 units, the
+fit missed its optimum. \code{profile_sigma()} warns, and \code{better_optimum}
+flags the covariate. Refit with more or different starting values before
+you rely on the estimates or intervals.
+}
+
+\section{Refine the grid}{
+With \code{refine = TRUE}, values are added where the curve needs them: in each
+interval where it crosses the cutoff, so a limit can be read from the plot;
+next to its highest value; in intervals that touch the supported range and
+change by more than 1 log-likelihood unit; and next to a value more than 1
+unit off the straight line through its neighbors (a sharp bend, a dip, or a
+second peak). Each added value splits an interval at its midpoint on the
+log scale. Refinement stops when the remaining intervals span less than
+about 10\% of sigma, or after 20 added values per covariate. It cannot find
+a narrow feature that lies entirely between two grid values, so keep
+\code{n_pts} large enough for the base grid to sample the whole range.
+
+A value whose refit fails is \code{NA}. If every refit for a covariate fails,
+profiling stops with an error instead of returning an artificially flat
+profile. Keep the model formula and data available to the stored model
+call, or give \code{\link[=multiScale_optim]{multiScale_optim()}} a working \code{refit_fn}.
 }
 
 \section{Profile a hard radius}{
@@ -171,10 +297,17 @@ prof <- profile_sigma(opt, n_pts = 8, spacing = "linear",
 prof <- profile_sigma(opt, sigma_values = c(25, 50, 75, 100, 150, 250),
                       metric = "LL", verbose = FALSE)
 plot(prof)   # log-likelihood peaks near the estimate
+
+## A true profile with an adaptive grid. This model has one scale, so the
+## profile matches the slice; with correlated layers it is flatter.
+prof <- profile_sigma(opt, method = "profile", refine = TRUE,
+                      metric = "LL", verbose = FALSE)
+prof$profiles   # status, verified, and supported for each sigma (m)
+plot(prof)      # dotted line: the 95\% cutoff
 }
 
 }
 \seealso{
-\code{\link[=plot.sigma_profile]{plot.sigma_profile()}}, \code{\link[=multiScale_optim]{multiScale_optim()}},
+\code{\link[=plot.sigma_profile]{plot.sigma_profile()}}, \code{\link[=profile_sigma_pair]{profile_sigma_pair()}}, \code{\link[=multiScale_optim]{multiScale_optim()}},
 \code{\link[=summary.multiScaleR]{summary.multiScaleR()}}, \link{multiScaleR-kernels}.
 }

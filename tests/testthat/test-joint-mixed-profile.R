@@ -167,4 +167,17 @@ test_that("joint_mixed profiles reoptimize the other scales", {
   ps <- profile_sigma(fit, sigma_values = c(100, 150, 200), verbose = FALSE)
   expect_equal(ps$profiles$LL[ps$profiles$variable == "h1"],
     -vapply(log(c(.1, .15, .2)), function(z) native_nll(c(z, k2)), 0), tolerance = 1e-8)
+  # method = "profile" refits h2 as well, so it gives the joint profile that
+  # summary() searches, on or above the slice, and reports h2 at each value.
+  pp <- profile_sigma(fit, sigma_values = c(100, 150, 200), verbose = FALSE,
+                      method = "profile")
+  h1 <- pp$profiles[pp$profiles$variable == "h1" & pp$profiles$sigma %in% c(100, 150, 200), ]
+  expect_true(all(h1$LL >= ps$profiles$LL[ps$profiles$variable == "h1"] - 1e-6))
+  expect_true(all(h1$verified))
+  at <- .msr_mixed_profiler(fit)$at
+  expect_equal(h1$LL, -vapply(log(c(.1, .15, .2)), function(z) at(1L, z), 0),
+               tolerance = 1e-8)
+  ridge <- pp$ridge[pp$ridge$variable == "h1", ]
+  expect_equal(ridge$h1, ridge$sigma)
+  expect_true(all(is.finite(ridge$h2)))
 })

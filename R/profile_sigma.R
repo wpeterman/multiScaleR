@@ -3,8 +3,11 @@
 #' Evaluates the log-likelihood and AICc of a fitted model at a grid of sigma
 #' values (or hard radii) for each optimized covariate. The resulting curve
 #' shows whether an estimate sits at a clear optimum or on a flat plateau,
-#' which tells you how well the data identify the scale of effect. Plot the
-#' result with [plot.sigma_profile()].
+#' which tells you how well the data identify the scale of effect. By default
+#' the other scales stay at their estimates (a slice). `method = "profile"`
+#' refits them at each value, which gives the profile likelihood. Plot the
+#' result with [plot.sigma_profile()], and see [profile_sigma_pair()] to
+#' profile two scales together.
 #'
 #' @param x A fitted `multiScaleR` object returned by [multiScale_optim()].
 #'   A Bayesian fit from [multiScale_bayes()] is refused; summarize its scales
@@ -21,8 +24,10 @@
 #'   Default: `TRUE`.
 #' @param n_cores Optional positive integer. Number of CPU cores used to
 #'   profile covariates in parallel, one covariate per worker (a PSOCK
-#'   cluster). Default: `NULL` (serial). The analytic, conditional-logistic,
-#'   and joint mixed backends always profile serially.
+#'   cluster). Default: `NULL` (serial). Starting the workers takes several
+#'   seconds, so parallel runs pay off only for slow refits, such as a
+#'   profile of an `unmarked` model. The analytic, conditional-logistic, and
+#'   joint mixed backends always profile serially.
 #' @param spacing Character. Spacing of the generated grid. `"log"` (default)
 #'   places more values at small sigma, where the likelihood usually changes
 #'   fastest. `"linear"` spaces them evenly. Ignored when `sigma_values` is
@@ -35,46 +40,157 @@
 #'   smallest and largest sigma, in map units, of the generated grid. Default:
 #'   the search range of the fit, `min_D` to `max_D`. Ignored when
 #'   `sigma_values` is supplied.
+#' @param method Character. `"slice"` (default) holds every other sigma (and
+#'   any shape) at its estimate. It costs one refit per value and shows how
+#'   well a scale is identified if the other scales were known. `"profile"`
+#'   refits the other scales and shapes at each value as well, which gives
+#'   the profile likelihood that `summary(fit, profile = TRUE)` uses. It shows
+#'   weak identification, scales that trade roles, and second supported ranges
+#'   that a slice hides when layers are correlated. See "Slice or profile"
+#'   below. With one covariate and a Gaussian or negative exponential kernel,
+#'   the two agree. `"profile"` is not available for `"conditional_logit"`
+#'   fits, or for a model with several covariates when any of them has a hard
+#'   radius.
+#' @param refine Logical. Add sigma values where the curve needs them: where
+#'   it crosses the cutoff set by `level`, next to its highest value, and
+#'   where it bends or changes sharply. Adds at most 20 values per covariate.
+#'   See "Refine the grid" below. Default: `FALSE`.
+#' @param level Number between 0 and 1. Confidence level that sets the
+#'   cutoff, the log-likelihood `qchisq(level, 1) / 2` below the fitted
+#'   maximum (1.92 units for the default `0.95`). Used by `method = "profile"`
+#'   and `refine = TRUE`. Default: `0.95`.
 #'
 #' @return A list of class `sigma_profile` with these elements:
-#' * `profiles`: data frame with one row per covariate and grid value, and
-#'   columns `variable` (covariate name), `sigma` (map units), `LL`
-#'   (log-likelihood of the refit model), and `AICc`. AICc is `NA` when the
-#'   number of observations `n` is not larger than `K + 1`, where `K` is the
-#'   parameter count.
+#' * `profiles`: data frame with one row per covariate and evaluated sigma,
+#'   and columns `variable` (covariate name), `sigma` (map units), `LL`
+#'   (log-likelihood of the refit model), and `AICc`. `LL` and `AICc` are `NA`
+#'   where the refit failed. AICc is also `NA` when the number of observations
+#'   `n` is not larger than `K + 1`, where `K` is the parameter count. With
+#'   `method = "profile"` or `refine = TRUE`, the estimate is one of the rows,
+#'   and so are any added values. `method = "profile"` adds three columns:
+#'   - `status`: `"profile"`; `"unconverged"`, a refit that stopped early
+#'     outside the cutoff, so its `LL` is only a lower bound; or `"failed"`,
+#'     every refit failed and `LL` is `NA`.
+#'   - `verified`: `TRUE` when independent starts confirmed the value. Every
+#'     value outside the cutoff is confirmed.
+#'   - `supported`: `TRUE` when `LL` lies above the cutoff, so the profile
+#'     likelihood supports that sigma.
 #' * `opt_sigma`: named numeric vector with the estimated sigma of each
 #'   covariate, in map units.
 #' * `metric`: the metric chosen for plotting.
 #' * `spacing`: the grid type, `"log"`, `"linear"`, or `"custom"` (for
 #'   `sigma_values`).
-#' * `sigma_grid`: the sigma values evaluated, shared by all covariates.
+#' * `sigma_grid`: the base grid of sigma values, shared by all covariates.
+#' * `method`, `refine`, `level`: the settings used.
+#'
+#' With `method = "profile"`, four more elements describe the profile. They
+#' are `NULL` for a slice.
+#' * `cutoff`: the log-likelihood at the cutoff, the fitted maximum minus
+#'   `qchisq(level, 1) / 2`.
+#' * `ridge`: data frame with columns `variable` and `sigma`, then one column
+#'   per covariate, named for it, holding that covariate's sigma (map units)
+#'   in the refit at each profile value. It shows how the other scales move as
+#'   one scale changes.
+#' * `zero_effect`: named numeric vector with the log-likelihood of the model
+#'   without each covariate, with the other scales refit, or `NA` where that
+#'   model could not be built (see "Zero-effect check" below).
+#' * `better_optimum`: named logical vector, `TRUE` for a covariate whose
+#'   profile found a higher log-likelihood than the fit.
 #'
 #' @details
 #' # How the profile is computed
 #'
-#' For each covariate in turn, sigma is set to each grid value while every
-#' other sigma (and any shape) stays at its estimate. The model is refit at
-#' each value, so its coefficients adjust, and the log-likelihood is
-#' recorded. Because the other scales are not re-optimized, a model with
-#' several covariates gives a slice through the likelihood surface rather than
-#' a full profile likelihood. AICc counts all free likelihood parameters
-#' (including ancillary, `unmarked` detection, and variance parameters) plus
-#' the estimated sigma and shape parameters, as in [aic_tab()], and uses the
-#' model's observation count.
+#' For each covariate in turn, sigma is set to each grid value, the model is
+#' refit so its coefficients adjust, and the log-likelihood is recorded. With
+#' the default `method = "slice"`, every other sigma (and any shape) stays at
+#' its estimate, so a model with several covariates gives a slice through the
+#' likelihood surface. With `method = "profile"`, the other scales and shapes
+#' are refit too, which gives the profile likelihood. AICc counts all free
+#' likelihood parameters (including ancillary, `unmarked` detection, and
+#' variance parameters) plus the estimated sigma and shape parameters, as in
+#' [aic_tab()], and uses the model's observation count. Every value of a
+#' profile uses that same count, so AICc differences along a profile are
+#' twice the log-likelihood differences.
 #'
 #' **How to read the profile.** A sharp peak in log-likelihood (or trough in
 #' AICc) at the estimate means the data identify the scale well. A flat curve
 #' over a wide range means many scales fit about equally well, so treat the
 #' estimate with caution. A curve still improving at `max_D` suggests the
 #' scale may lie beyond the search range. In that case, increase `max_D` in
-#' [kernel_prep()] and refit. For a profile-likelihood interval for sigma,
-#' use `summary(fit, profile = TRUE)`. See
+#' [kernel_prep()] and refit. For `method = "profile"`, the plot adds a dotted
+#' line at the cutoff, and the values above it (`supported`) are the sigma
+#' values the profile likelihood supports. Where that range reaches a search
+#' limit, the limit is not a confidence limit. Two separate stretches above
+#' the line mean that the data support two different scales.
+#' `summary(fit, profile = TRUE)` reports the limits of the stretch that
+#' contains the estimate. See
 #' `vignette("v09-estimates-and-intervals", package = "multiScaleR")`.
 #'
-#' If every refit fails and returns the optimizer's penalty value, profiling
-#' stops with an error instead of returning an artificially flat profile.
-#' Keep the model formula and data available to the stored model call, or
-#' give [multiScale_optim()] a working `refit_fn`.
+#' # Slice or profile
+#'
+#' A slice answers a narrower question than a profile: how well would the
+#' data locate this scale if the other scales were known? When the layers are
+#' nearly independent, the two curves agree. When two layers are correlated,
+#' a change in one scale can be offset by a change in the other, so the
+#' profile is flatter than the slice, and the profile can show a second
+#' supported range where the layers trade roles. A slice then understates the
+#' uncertainty. In a simulation with two layers whose kernel means were
+#' correlated at about 0.92, the slice's 95% range was 24% to 39% narrower
+#' than the profile's at the median, and it held the true scale in 38 of 50
+#' profiles, against 46 of 50 for the profile.
+#'
+#' Each profile value fixes sigma and refits every other scale, starting from
+#' the solution at the neighboring value and walking outward from the
+#' estimate. Any refit gives a log-likelihood that the profile can only
+#' exceed, so a warm-started value above the cutoff is enough to show that a
+#' sigma is supported. A value below the cutoff is rechecked from independent
+#' starts (the estimate and three spread values on the default backend, the
+#' stored starts on the analytic backends), and an improvement found there is
+#' passed on to the neighboring values. A `"joint_mixed"` profile refits from
+#' every eligible start of the fit at each value.
+#'
+#' A slice costs one refit per value. A profile costs an optimization of the
+#' other scales at each value: in tests with two or three covariates, about 40
+#' to 270 refits per value on the default backend, and 25 to 90 evaluations
+#' of the analytic objective. For slow models such as `unmarked` fits, use a
+#' coarse grid, `sigma_values`, or `n_cores`.
+#'
+#' **Zero-effect check.** Before it profiles a covariate, `method = "profile"`
+#' refits the model with that covariate's terms set to zero, with the other
+#' scales refit. That model fits equally well at every sigma of the
+#' covariate, so the profile can never fall below its log-likelihood, which
+#' `zero_effect` reports. When it lies above the cutoff, every sigma in the
+#' range is supported, and the data do not locate that scale.
+#' `summary(fit, profile = TRUE)` uses the same check. It requires every term
+#' that uses the covariate to vanish when the covariate is zero, as linear
+#' terms, products, interactions, and `I(x^2)` do. It is skipped for offsets,
+#' random-effect terms, transforms such as `exp()` or `poly()`, a custom
+#' `refit_fn`, transformed-expression designs on the analytic backends, and
+#' `"joint_mixed"` fits.
+#'
+#' **A higher optimum.** When a profile value, or the model without a
+#' covariate, beats the fitted log-likelihood by more than 0.001 units, the
+#' fit missed its optimum. `profile_sigma()` warns, and `better_optimum`
+#' flags the covariate. Refit with more or different starting values before
+#' you rely on the estimates or intervals.
+#'
+#' # Refine the grid
+#'
+#' With `refine = TRUE`, values are added where the curve needs them: in each
+#' interval where it crosses the cutoff, so a limit can be read from the plot;
+#' next to its highest value; in intervals that touch the supported range and
+#' change by more than 1 log-likelihood unit; and next to a value more than 1
+#' unit off the straight line through its neighbors (a sharp bend, a dip, or a
+#' second peak). Each added value splits an interval at its midpoint on the
+#' log scale. Refinement stops when the remaining intervals span less than
+#' about 10% of sigma, or after 20 added values per covariate. It cannot find
+#' a narrow feature that lies entirely between two grid values, so keep
+#' `n_pts` large enough for the base grid to sample the whole range.
+#'
+#' A value whose refit fails is `NA`. If every refit for a covariate fails,
+#' profiling stops with an error instead of returning an artificially flat
+#' profile. Keep the model formula and data available to the stored model
+#' call, or give [multiScale_optim()] a working `refit_fn`.
 #'
 #' # Profile a hard radius
 #'
@@ -113,7 +229,7 @@
 #' at its estimate. A refit that fails gives `NA` at that value, and
 #' profiling stops if every refit for a covariate fails.
 #'
-#' @seealso [plot.sigma_profile()], [multiScale_optim()],
+#' @seealso [plot.sigma_profile()], [profile_sigma_pair()], [multiScale_optim()],
 #'   [summary.multiScaleR()], [multiScaleR-kernels].
 #'
 #' @examples
@@ -148,6 +264,13 @@
 #' prof <- profile_sigma(opt, sigma_values = c(25, 50, 75, 100, 150, 250),
 #'                       metric = "LL", verbose = FALSE)
 #' plot(prof)   # log-likelihood peaks near the estimate
+#'
+#' ## A true profile with an adaptive grid. This model has one scale, so the
+#' ## profile matches the slice; with correlated layers it is flatter.
+#' prof <- profile_sigma(opt, method = "profile", refine = TRUE,
+#'                       metric = "LL", verbose = FALSE)
+#' prof$profiles   # status, verified, and supported for each sigma (m)
+#' plot(prof)      # dotted line: the 95% cutoff
 #' }
 #'
 #' @export
@@ -160,7 +283,10 @@ profile_sigma <- function(x,
                           n_cores = NULL,
                           spacing = c("log", "linear"),
                           sigma_values = NULL,
-                          sigma_range = NULL) {
+                          sigma_range = NULL,
+                          method = c("slice", "profile"),
+                          refine = FALSE,
+                          level = 0.95) {
 
   # A Bayesian fit gets a pointer to the Bayesian tools, not a class error.
   .msr_stop_bayes_fit(x, "profile_sigma")
@@ -173,29 +299,19 @@ profile_sigma <- function(x,
   }
   metric <- match.arg(metric)
   spacing <- match.arg(spacing)
+  method <- match.arg(method)
+  validate_scalar_logical(refine, "refine")
+  validate_scalar_numeric(level, "level", lower = 0, upper = 1,
+                          inclusive_lower = FALSE, inclusive_upper = FALSE)
 
   # Extract components from the multiScaleR object
-  kernel_inputs <- x$kernel_inputs
-  opt_context   <- x$opt_context
-  join_by       <- x$join_by
-  kernel        <- kernel_inputs$kernel
-  unit_conv     <- kernel_inputs$unit_conv
-
-  # Optimized sigma values (on the scaled parameter space used by optim)
+  unit_conv <- x$kernel_inputs$unit_conv
   scale_est <- x$scale_est
   covs      <- rownames(scale_est)
   n_covs    <- length(covs)
-  opt_par   <- scale_est$Mean / unit_conv  # back to scaled space
 
   if (n_covs < 1) {
     stop("`x` does not contain any optimized sigma values to profile.", call. = FALSE)
-  }
-
-  # Shape parameters if expow kernel
-  if (kernel == "expow" && !is.null(x$shape_est)) {
-    opt_shape <- .msr_shape_values(x)
-  } else {
-    opt_shape <- NULL
   }
 
   # Sigma search range (on original scale)
@@ -249,6 +365,13 @@ profile_sigma <- function(x,
   }
   n_grid <- length(sigma_seq)
 
+  # A true profile, or a refined grid, goes through the shared curve engine
+  # for every backend (see .msr_profile_sigma_curves()).
+  if (identical(method, "profile") || isTRUE(refine)) {
+    return(.msr_profile_sigma_curves(x, sigma_seq, grid_type, method, refine, level,
+                                     metric, verbose, n_cores, n, k_total))
+  }
+
   clogit <- identical(x$backend, "conditional_logit")
   mixed <- identical(x$backend, "joint_mixed")
   if (.msr_analytic_backend(x) || clogit || mixed) {
@@ -263,127 +386,46 @@ profile_sigma <- function(x,
     # A conditional_logit fit has no refit context. Each grid value is a
     # native clogit refit, with the other scales held at their estimates.
     # A joint_mixed grid value is a cold native glmmTMB refit, again with the
-    # other scales at their estimates. A refit that fails gives NA there.
-    profile_ll <- if (clogit) .msr_clogit_profile_loglik(x) else if (mixed) {
-      mixed_profile <- .msr_mixed_profiler(x)
-      function(j, z) tryCatch(-mixed_profile$at(j, z, reoptimize = FALSE),
-                              error = function(e) NA_real_)
-    } else
-      function(j, z) -.msr_profile_at(x, j, z, reoptimize = FALSE)
+    # other scales at their estimates. A value whose refit fails is NA, so one
+    # failure does not stop the call (see .msr_backend_slice_fn()).
+    slice_nll <- .msr_backend_slice_fn(x)
     profiles <- do.call(rbind, lapply(seq_len(n_covs), function(j) {
       if (verbose && (clogit || mixed)) cat("Profiling sigma for", covs[j], "\n")
-      ll <- vapply(log(sigma_seq / unit_conv), function(z) profile_ll(j, z),
+      ll <- -vapply(log(sigma_seq / unit_conv), function(z) slice_nll(j, z),
         numeric(1))
-      if (mixed && !any(is.finite(ll)))
-        stop(sprintf("Could not profile `%s`: every native refit failed.", covs[j]),
+      if (!any(is.finite(ll)))
+        stop(sprintf("Could not profile `%s`: every %s failed.", covs[j],
+                     if (mixed || clogit) "native refit" else "profile evaluation"),
              call. = FALSE)
       data.frame(variable = covs[j], sigma = sigma_seq, LL = ll,
         AICc = if (n > k_total + 1) -2 * ll + 2 * k_total +
           2 * k_total * (k_total + 1) / (n - k_total - 1) else NA_real_)
     }))
-    return(structure(list(profiles = profiles,
-      opt_sigma = stats::setNames(scale_est$Mean, covs), metric = metric,
-      spacing = grid_type, sigma_grid = sigma_seq), class = "sigma_profile"))
+    return(.msr_sigma_profile_result(profiles, x, metric, grid_type, sigma_seq,
+                                     method, refine, level))
   }
 
-  # Only the profiled covariate's sigma changes across the grid; every other
-  # covariate sits at its optimum and produces an identical kernel-weighted
-  # column on every grid point. Compute those optimum columns once and reuse
-  # them, recomputing just the profiled column per point. This avoids the
-  # dominant cost (the per-point covariate weighting) for the held covariates.
-  # If the baseline cannot be built (e.g. a lean object missing data a covariate
-  # needs), `base_cov_w` is NULL and each point falls back to a full evaluation.
-  base_par <- if (is.null(opt_shape)) opt_par else c(opt_par, opt_shape)
-  base_cov_w <- tryCatch(
-    .msr_kernel_cov_w(par = base_par,
-                      d_list = kernel_inputs$d_list,
-                      cov_df = kernel_inputs$raw_cov,
-                      kernel = kernel,
-                      opt_context = opt_context),
-    error = function(e) NULL
-  )
+  # Only the profiled covariate's sigma changes across the grid. The slice
+  # evaluator computes the kernel columns at the estimates once and recomputes
+  # just the profiled column at each value (see .msr_refit_slice_fn()). A
+  # refit that fails gives NA rather than the optimizer penalty.
+  slice_nll <- .msr_refit_slice_fn(x)
 
   profile_one_covariate <- function(j) {
-    ll_vec   <- numeric(n_grid)
-    aicc_vec <- numeric(n_grid)
     cov_name <- covs[j]
+    ll_vec <- -vapply(sigma_seq, function(s) slice_nll(j, s / unit_conv), numeric(1))
 
-    for (i in seq_len(n_grid)) {
-      # Build parameter vector: replace j-th sigma, keep others at optimum
-      par_i <- opt_par
-      par_i[j] <- sigma_seq[i] / unit_conv  # scale to optim space
-
-      # Append shape parameters if expow
-      if (!is.null(opt_shape)) {
-        par_i <- c(par_i, opt_shape)
-      }
-
-      # Reuse the cached optimum columns and recompute only the profiled
-      # covariate. A NULL baseline (or any failure here) means `cov_w_i` stays
-      # NULL and `kernel_scale_fn()` recomputes every covariate as before.
-      cov_w_i <- NULL
-      if (!is.null(base_cov_w)) {
-        cov_w_i <- tryCatch({
-          col_j <- .msr_kernel_cov_w(
-            par = par_i,
-            d_list = kernel_inputs$d_list,
-            cov_df = kernel_inputs$raw_cov,
-            kernel = kernel,
-            opt_context = opt_context,
-            covariates = cov_name
-          )
-          cw <- base_cov_w
-          cw[, cov_name] <- col_j[, cov_name]
-          cw
-        }, error = function(e) NULL)
-      }
-
-      # Evaluate negative log-likelihood
-      neg_ll <- tryCatch(
-        kernel_scale_fn(
-          par         = par_i,
-          d_list      = kernel_inputs$d_list,
-          cov_df      = kernel_inputs$raw_cov,
-          kernel      = kernel,
-          fitted_mod  = opt_context$fitted_mod,
-          join_by     = join_by,
-          mod_return  = NULL,
-          opt_context = opt_context,
-          cov_w       = cov_w_i
-        ),
-        error = function(e) NA_real_
-      )
-
-      # kernel_scale_fn returns negative LL; convert
-      ll_val <- -neg_ll
-
-      # AICc: -2*LL + 2*K + 2*K*(K+1)/(n-K-1)
-      aic_val <- -2 * ll_val + 2 * k_total
-      aicc_val <- if ((n - k_total - 1) > 0) {
-        aic_val + (2 * k_total * (k_total + 1)) / (n - k_total - 1)
-      } else {
-        NA_real_
-      }
-
-      ll_vec[i]   <- ll_val
-      aicc_vec[i] <- aicc_val
+    if (!any(is.finite(ll_vec))) {
+      stop(sprintf("Could not profile `%s`: %s", cov_name,
+                   .msr_refit_failure_detail(x, j, sigma_seq[1] / unit_conv)),
+           call. = FALSE)
     }
 
-    if (all(!is.finite(ll_vec) | ll_vec <= -(1e6^10))) {
-      first_par <- opt_par
-      first_par[j] <- sigma_seq[1] / unit_conv
-      if (!is.null(opt_shape)) first_par <- c(first_par, opt_shape)
-      detail <- tryCatch({
-        kernel_scale_fn(
-          par = first_par, d_list = kernel_inputs$d_list,
-          cov_df = kernel_inputs$raw_cov, kernel = kernel,
-          fitted_mod = opt_context$fitted_mod, join_by = join_by,
-          mod_return = TRUE, opt_context = opt_context
-        )
-        "All likelihood evaluations returned the optimizer penalty."
-      }, error = function(e) conditionMessage(e))
-      stop(sprintf("Could not profile `%s`: %s", cov_name, detail),
-           call. = FALSE)
+    # AICc: -2*LL + 2*K + 2*K*(K+1)/(n-K-1)
+    aicc_vec <- if ((n - k_total - 1) > 0) {
+      -2 * ll_vec + 2 * k_total + (2 * k_total * (k_total + 1)) / (n - k_total - 1)
+    } else {
+      rep(NA_real_, n_grid)
     }
 
     data.frame(
@@ -443,18 +485,259 @@ profile_sigma <- function(x,
   profiles <- do.call(rbind, results)
   rownames(profiles) <- NULL
 
-  out <- list(
-    profiles   = profiles,
-    opt_sigma  = stats::setNames(scale_est$Mean, covs),
-    metric     = metric,
-    spacing    = grid_type,
-    sigma_grid = sigma_seq
-  )
-  class(out) <- "sigma_profile"
+  out <- .msr_sigma_profile_result(profiles, x, metric, grid_type, sigma_seq,
+                                   method, refine, level)
 
   if (isTRUE(verbose)) cat("Done.\n")
 
   return(out)
+}
+
+
+# The sigma_profile result. Profile-only elements stay NULL for slices.
+.msr_sigma_profile_result <- function(profiles, x, metric, spacing, sigma_grid,
+                                      method, refine, level, cutoff = NULL,
+                                      ridge = NULL, zero_effect = NULL,
+                                      better_optimum = NULL) {
+  rownames(profiles) <- NULL
+  if (!is.null(ridge)) rownames(ridge) <- NULL
+  structure(list(
+    profiles = profiles,
+    opt_sigma = stats::setNames(x$scale_est$Mean, rownames(x$scale_est)),
+    metric = metric, spacing = spacing, sigma_grid = sigma_grid,
+    method = method, refine = refine, level = level, cutoff = cutoff,
+    ridge = ridge, zero_effect = zero_effect, better_optimum = better_optimum),
+    class = "sigma_profile")
+}
+
+
+# Slice evaluator for the refit backend: the negative log-likelihood with
+# scale j at `coord` (sigma / unit_conv) and every other scale and shape at
+# its estimate, or NA when the refit fails. The kernel columns at the
+# estimates are computed once, and only the profiled column is recomputed at
+# each value. If that baseline cannot be built (for example, a lean object
+# lacks data a covariate needs), each value falls back to a full evaluation.
+.msr_refit_slice_fn <- function(x) {
+  kernel_inputs <- x$kernel_inputs
+  opt_context <- x$opt_context
+  kernel <- kernel_inputs$kernel
+  covs <- rownames(x$scale_est)
+  opt_par <- x$scale_est$Mean / kernel_inputs$unit_conv
+  opt_shape <- if (kernel == "expow" && !is.null(x$shape_est)) .msr_shape_values(x)
+  base_cov_w <- tryCatch(
+    .msr_kernel_cov_w(par = c(opt_par, opt_shape), d_list = kernel_inputs$d_list,
+                      cov_df = kernel_inputs$raw_cov, kernel = kernel,
+                      opt_context = opt_context),
+    error = function(e) NULL)
+
+  function(j, coord) {
+    par_i <- opt_par
+    par_i[j] <- coord
+    par_i <- c(par_i, opt_shape)
+    cov_w_i <- NULL
+    if (!is.null(base_cov_w)) {
+      cov_w_i <- tryCatch({
+        col_j <- .msr_kernel_cov_w(par = par_i, d_list = kernel_inputs$d_list,
+                                   cov_df = kernel_inputs$raw_cov, kernel = kernel,
+                                   opt_context = opt_context, covariates = covs[j])
+        cw <- base_cov_w
+        cw[, covs[j]] <- col_j[, covs[j]]
+        cw
+      }, error = function(e) NULL)
+    }
+    neg_ll <- tryCatch(
+      kernel_scale_fn(par = par_i, d_list = kernel_inputs$d_list,
+                      cov_df = kernel_inputs$raw_cov, kernel = kernel,
+                      fitted_mod = opt_context$fitted_mod, join_by = x$join_by,
+                      mod_return = NULL, opt_context = opt_context, cov_w = cov_w_i),
+      error = function(e) NA_real_)
+    neg_ll <- as.numeric(neg_ll)[1L]
+    # kernel_scale_fn() returns a 1e60 penalty for a failed refit.
+    if (is.finite(neg_ll) && neg_ll < 1e20) neg_ll else NA_real_
+  }
+}
+
+
+# Why every refit failed: replay one with the model returned, so the error
+# from the refit (for example, a data object the call cannot find) is shown.
+.msr_refit_failure_detail <- function(x, j, coord) {
+  ki <- x$kernel_inputs
+  par <- x$scale_est$Mean / ki$unit_conv
+  par[j] <- coord
+  if (ki$kernel == "expow" && !is.null(x$shape_est)) par <- c(par, .msr_shape_values(x))
+  tryCatch({
+    kernel_scale_fn(par = par, d_list = ki$d_list, cov_df = ki$raw_cov,
+                    kernel = ki$kernel, fitted_mod = x$opt_context$fitted_mod,
+                    join_by = x$join_by, mod_return = TRUE, opt_context = x$opt_context)
+    "All likelihood evaluations returned the optimizer penalty."
+  }, error = function(e) conditionMessage(e))
+}
+
+
+# Slice evaluator for the analytic, conditional_logit and joint_mixed
+# backends: the negative log-likelihood at log(sigma / unit_conv) `z` for
+# scale j, with every other scale at its estimate, or NA when the refit fails.
+.msr_backend_slice_fn <- function(x) {
+  f <- if (identical(x$backend, "conditional_logit")) {
+    ll <- .msr_clogit_profile_loglik(x)
+    function(j, z) -ll(j, z)
+  } else if (identical(x$backend, "joint_mixed")) {
+    mp <- .msr_mixed_profiler(x)
+    function(j, z) mp$at(j, z, reoptimize = FALSE)
+  } else {
+    function(j, z) .msr_profile_at(x, j, z, reoptimize = FALSE)
+  }
+  function(j, z) {
+    value <- tryCatch(as.numeric(f(j, z))[1L], error = function(e) NA_real_)
+    if (is.finite(value)) value else NA_real_
+  }
+}
+
+
+# profile_sigma() with method = "profile" or refine = TRUE. Every backend
+# evaluates each covariate with .msr_profile_curve(): profile values come from
+# the shared point solver (.msr_profile_solver()), slice values from the
+# backend's slice evaluator.
+.msr_profile_sigma_curves <- function(x, sigma_seq, grid_type, method, refine, level,
+                                      metric, verbose, n_cores, n, k_total) {
+  covs <- rownames(x$scale_est)
+  p <- length(covs)
+  unit_conv <- x$kernel_inputs$unit_conv
+  clogit <- identical(x$backend, "conditional_logit")
+  mixed <- identical(x$backend, "joint_mixed")
+  analytic <- .msr_analytic_backend(x)
+  profile <- identical(method, "profile")
+
+  if (analytic || clogit || mixed) {
+    if (!is.null(n_cores) && n_cores > 1L)
+      stop(x$backend, " likelihood profiling is serial.", call. = FALSE)
+    if (any(sigma_seq < x$min_D | sigma_seq > x$max_D))
+      stop(sprintf(paste0(
+        "%s profiles need sigma values within the fitted bounds, %s to %s ",
+        "map units. Supply `sigma_values` or `sigma_range` inside them, or ",
+        "omit both to profile the whole fitted range."),
+        x$backend, format(x$min_D), format(x$max_D)), call. = FALSE)
+  }
+  if (profile && clogit)
+    stop("method = \"profile\" is not available for conditional_logit fits, because ",
+         "that backend withholds scale uncertainty. Use method = \"slice\".", call. = FALSE)
+  if (profile && p > 1L) {
+    hard <- .msr_hard_radius_covariates(x$kernel_inputs$scale_vars,
+                                        x$kernel_inputs$kernel, covs)
+    if (length(hard))
+      stop(sprintf(paste0(
+        "method = \"profile\" refits the other scales, which needs smooth kernels, ",
+        "but %s %s a hard radius (a landscape metric, an unweighted surface metric, ",
+        "or kernel = \"fixed\"), so the likelihood changes in steps. ",
+        "Use method = \"slice\"."),
+        paste0("`", hard, "`", collapse = ", "), if (length(hard) == 1L) "has" else "have"),
+        call. = FALSE)
+  }
+  value_hat <- x$optim_results$value
+  if (!is.numeric(value_hat) || length(value_hat) != 1L || !is.finite(value_hat))
+    stop("`x` lacks the fitted log-likelihood that method = \"profile\" and ",
+         "refine = TRUE need.", call. = FALSE)
+  cutoff <- value_hat + stats::qchisq(level, df = 1) / 2
+
+  solver <- if (profile) .msr_profile_solver(x, cutoff)
+  refit <- !(analytic || clogit || mixed)
+  coord <- if (refit) function(s) s / unit_conv else function(s) log(s / unit_conv)
+  slice_fn <- if (!profile) {
+    if (refit) .msr_refit_slice_fn(x) else .msr_backend_slice_fn(x)
+  }
+  sigma_hat <- if (profile) {
+    vapply(seq_len(p), function(j) solver$sigma(solver$par_hat[j]), numeric(1))
+  } else x$scale_est$Mean
+
+  run_one <- function(j) {
+    spec <- list(coord = coord, sigma_hat = sigma_hat[j])
+    if (profile) {
+      spec$solver <- solver
+      spec$value_hat <- value_hat
+      spec$par_hat <- solver$par_hat
+    } else {
+      spec$slice_nll <- function(z) slice_fn(j, z)
+    }
+    .msr_profile_curve(j, sigma_seq, spec, cutoff, refine = refine)
+  }
+
+  use_parallel <- refit && !is.null(n_cores) && n_cores > 1L && p > 1L
+  if (use_parallel) {
+    if (isTRUE(verbose))
+      cat(sprintf("Profiling %d covariates in parallel using %d cores...\n", p, n_cores))
+    cl <- parallel::makeCluster(n_cores)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    cluster_prep(x$opt_mod, cl)
+    curves <- try(parallel::parLapply(cl = cl, X = seq_len(p), fun = run_one), silent = TRUE)
+    if (inherits(curves, "try-error"))
+      stop("Parallel sigma profiling failed: ",
+           conditionMessage(attr(curves, "condition")), call. = FALSE)
+  } else {
+    curves <- vector("list", p)
+    for (j in seq_len(p)) {
+      if (isTRUE(verbose)) cat(sprintf("Profiling '%s' (%d of %d)...\n", covs[j], j, p))
+      curves[[j]] <- run_one(j)
+    }
+  }
+
+  aicc <- function(ll) if (n > k_total + 1) -2 * ll + 2 * k_total +
+    2 * k_total * (k_total + 1) / (n - k_total - 1) else rep(NA_real_, length(ll))
+  profiles <- do.call(rbind, lapply(seq_len(p), function(j) {
+    cv <- curves[[j]]
+    if (!any(is.finite(cv$value))) {
+      detail <- if (refit) .msr_refit_failure_detail(x, j, coord(sigma_seq[1L])) else
+        "every refit failed."
+      stop(sprintf("Could not profile `%s`: %s", covs[j], detail), call. = FALSE)
+    }
+    out <- data.frame(variable = covs[j], sigma = cv$sigma, LL = -cv$value,
+                      AICc = aicc(-cv$value), stringsAsFactors = FALSE)
+    if (profile) {
+      out$status <- ifelse(is.na(cv$value), "failed",
+                           ifelse(cv$usable, "profile", "unconverged"))
+      out$verified <- cv$verified
+      out$supported <- cv$value < cutoff
+    }
+    out
+  }))
+
+  ridge <- zero_effect <- better <- NULL
+  if (profile) {
+    # The ridge: every covariate's sigma at each profile solution.
+    ridge <- do.call(rbind, lapply(seq_len(p), function(j) {
+      cv <- curves[[j]]
+      m <- do.call(rbind, lapply(seq_along(cv$par), function(k) {
+        par <- cv$par[[k]]
+        if (is.null(par) || is.na(cv$value[k])) rep(NA_real_, p) else
+          unname(solver$sigmas(par))
+      }))
+      out <- data.frame(variable = covs[j], sigma = cv$sigma, m,
+                        stringsAsFactors = FALSE, check.names = FALSE)
+      names(out) <- c("variable", "sigma", covs)
+      out
+    }))
+    zero_effect <- stats::setNames(vapply(curves, function(cv)
+      if (is.null(cv$zero)) NA_real_ else -cv$zero$value, numeric(1)), covs)
+    # A profile value, or the model without a covariate, that beats the fit
+    # by more than 0.001 log-likelihood units means the fit missed its optimum.
+    best <- vapply(curves, function(cv) min(c(cv$value, cv$zero$value), na.rm = TRUE),
+                   numeric(1))
+    better <- stats::setNames(best < value_hat - 1e-3, covs)
+    if (any(better))
+      warning(sprintf(paste0(
+        "profile_sigma() found a log-likelihood %s units higher than the fitted ",
+        "model while profiling %s, so the fit missed its optimum. Refit with more ",
+        "starting values before you rely on its estimates or intervals."),
+        format(signif(max(value_hat - best[better]), 3)),
+        paste0("`", covs[better], "`", collapse = ", ")), call. = FALSE)
+  }
+
+  out <- .msr_sigma_profile_result(profiles, x, metric, grid_type, sigma_seq,
+                                   method, refine, level,
+                                   cutoff = if (profile) -cutoff,
+                                   ridge = ridge, zero_effect = zero_effect,
+                                   better_optimum = better)
+  if (isTRUE(verbose)) cat("Done.\n")
+  out
 }
 
 
@@ -477,7 +760,11 @@ profile_sigma <- function(x,
 #' y-axis is AICc (lower is better) or the log-likelihood (higher is better).
 #' A clear trough in AICc, or peak in log-likelihood, at the dashed line means
 #' the data identify the scale of effect well. A flat curve means many
-#' scales fit about equally well. Points are joined with straight lines, so
+#' scales fit about equally well. For a profile from
+#' `profile_sigma(method = "profile")`, a dotted horizontal line marks the
+#' cutoff: sigma values above it in log-likelihood (or below it in AICc,
+#' which sits `qchisq(level, 1)` above the minimum) are supported. Values
+#' whose refit failed are left out. Points are joined with straight lines, so
 #' a hard-radius covariate's stepped likelihood is not shown between grid
 #' values. See [profile_sigma()] for how the values are computed.
 #'
@@ -497,7 +784,7 @@ profile_sigma <- function(x,
 #' @export
 #' @method plot sigma_profile
 #'
-#' @importFrom ggplot2 ggplot aes geom_line geom_vline geom_point xlab ylab ggtitle
+#' @importFrom ggplot2 ggplot aes geom_line geom_vline geom_hline geom_point xlab ylab ggtitle
 #' @importFrom cowplot theme_cowplot
 plot.sigma_profile <- function(x, ...) {
 
@@ -513,11 +800,19 @@ plot.sigma_profile <- function(x, ...) {
   y_col  <- if (metric == "LL") "LL" else "AICc"
   y_label <- if (metric == "LL") "Log-likelihood" else "AICc"
 
+  # A true profile also draws its cutoff: the log-likelihood qchisq(level, 1)/2
+  # below the fitted maximum, or the AICc qchisq(level, 1) above it (every
+  # point shares the same parameter count).
+  cutoff_ll <- if (identical(x$method, "profile") && is.numeric(x$cutoff) &&
+                   length(x$cutoff) == 1L && is.finite(x$cutoff)) x$cutoff
+
   plot_list <- lapply(covs, function(v) {
     df <- profiles[profiles$variable == v, ]
 
     y_vals <- df[[y_col]]
     df$y_val <- y_vals
+    # Values whose refit failed are NA and are left out of the drawing.
+    df <- df[is.finite(df$y_val), , drop = FALSE]
 
     p <- ggplot(df, aes(x = sigma, y = y_val)) +
       geom_line(linewidth = 1) +
@@ -525,7 +820,17 @@ plot.sigma_profile <- function(x, ...) {
       geom_vline(xintercept = opt_sigma[v],
                  linetype = "dashed",
                  color = "red",
-                 linewidth = 0.8) +
+                 linewidth = 0.8)
+    if (!is.null(cutoff_ll) && nrow(df)) {
+      y_cut <- if (metric == "LL") cutoff_ll else {
+        ref <- df[is.finite(df$LL) & is.finite(df$AICc), , drop = FALSE]
+        if (nrow(ref)) -2 * cutoff_ll + ref$AICc[1L] + 2 * ref$LL[1L] else NA_real_
+      }
+      if (is.finite(y_cut))
+        p <- p + geom_hline(yintercept = y_cut, linetype = "dotted",
+                            color = "grey30", linewidth = 0.7)
+    }
+    p <- p +
       xlab(expression(sigma)) +
       ylab(y_label) +
       ggtitle(v) +

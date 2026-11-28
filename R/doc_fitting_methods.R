@@ -295,9 +295,10 @@
 #' the NB2 dispersion while it profiles each sigma. It reports the connected
 #' likelihood region around the selected solution. Limits that reach a search
 #' bound are labeled `"profile-bound-limited"` and are not fully resolved
-#' confidence limits. [profile_sigma()] instead holds the other kernel
-#' parameters fixed while it reestimates the coefficients and NB2 dispersion.
-#' Neither is guaranteed to find likelihood modes the search never visited.
+#' confidence limits. [profile_sigma()] holds the other kernel parameters
+#' fixed by default while it reestimates the coefficients and NB2 dispersion;
+#' with `method = "profile"` it reoptimizes them as well. Neither is
+#' guaranteed to find likelihood modes the search never visited.
 #'
 #' ## Compare with an ordinary GLM
 #'
@@ -393,8 +394,8 @@
 #' intervals in 115 of 149. Profile limits therefore describe scale
 #' uncertainty better than the Wald limits, but they can still fall short of
 #' nominal coverage, as they did in that scenario. Each profile took a median
-#' of 2 to 5 seconds there. [profile_sigma()] instead holds the other scales
-#' at their estimates.
+#' of 2 to 5 seconds there. [profile_sigma()] holds the other scales at their
+#' estimates unless `method = "profile"`.
 #'
 #' # Conditional-logistic backend
 #'

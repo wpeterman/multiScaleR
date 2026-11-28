@@ -64,6 +64,7 @@ test_that("expected public helpers remain exported", {
     "prepare_unmarked_data",
     "prepare_unmarked_data",
     "profile_sigma",
+    "profile_sigma_pair",
     "response_field_geometry",
     "scale_information",
     "scale_inference",

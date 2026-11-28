@@ -39,7 +39,10 @@
 # could pass for a likelihood. With `reoptimize = TRUE`, a value below the
 # stored optimum by more than `tolerance` also stops, because the fit missed a
 # better optimum. The tolerance exceeds the fit's 1e-5 native audit, so the
-# stored optimum itself never trips it. Values are cached by scale and z.
+# stored optimum itself never trips it. profile_sigma(method = "profile")
+# passes `check_optimum = FALSE` and warns instead, and `details = TRUE`
+# returns list(value, par) with the log scales of every covariate at the
+# solution. Values are cached by scale and z.
 .msr_mixed_profiler <- function(object, tolerance = 1e-4) {
   for (pkg in c("RTMB", "TMB", "glmmTMB"))
     if (!requireNamespace(pkg, quietly = TRUE))
@@ -116,29 +119,30 @@
       if (!is.null(opt) && identical(opt$convergence, 0L) && is.finite(opt$value) &&
           (is.null(best) || opt$value < best$value)) best <- opt
     }
-    if (is.null(best)) return(NA_real_)
+    if (is.null(best)) return(list(value = NA_real_, par = NULL))
     kp <- unname(best$par[tp$ki])
     kp[j] <- z
-    min(best$value, native_value(kp), na.rm = TRUE)
+    list(value = min(best$value, native_value(kp), na.rm = TRUE), par = kp)
   }
 
   cache <- new.env(parent = emptyenv())
-  at <- function(j, z, reoptimize = TRUE) {
+  at <- function(j, z, reoptimize = TRUE, check_optimum = TRUE, details = FALSE) {
     joint <- reoptimize && p > 1L
     key <- paste(j, joint, sprintf("%.17g", z))
-    if (exists(key, envir = cache, inherits = FALSE))
-      return(get(key, envir = cache, inherits = FALSE))
-    kp <- par
-    kp[j] <- z
-    value <- if (joint) joint_value(j, z) else native_value(kp)
-    if (!is.finite(value))
-      stop("The native refit failed at sigma = ",
-           format(signif(exp(z) * unit_conv, 6)), " for ", covs[j], ".", call. = FALSE)
-    if (reoptimize && value < optimum - tolerance)
+    result <- get0(key, envir = cache, inherits = FALSE)
+    if (is.null(result)) {
+      kp <- par
+      kp[j] <- z
+      result <- if (joint) joint_value(j, z) else list(value = native_value(kp), par = kp)
+      if (!is.finite(result$value))
+        stop("The native refit failed at sigma = ",
+             format(signif(exp(z) * unit_conv, 6)), " for ", covs[j], ".", call. = FALSE)
+      assign(key, result, envir = cache)
+    }
+    if (check_optimum && reoptimize && result$value < optimum - tolerance)
       stop("Profiling found a better optimum; refit with additional starts before inference.",
            call. = FALSE)
-    assign(key, value, envir = cache)
-    value
+    if (details) result else result$value
   }
   list(par = par, lower = lower, upper = upper, at = at)
 }

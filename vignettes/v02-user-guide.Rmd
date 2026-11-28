@@ -477,6 +477,11 @@ scale. When the profile keeps falling toward `max_D`, the search limit set the
 estimate and the data did not. With several covariates, `n_cores` profiles them
 in parallel.
 
+These curves hold the other scales at their estimates. When two layers are
+correlated, add `method = "profile"` so that the other scales are refit at
+each value. `vignette("v09-estimates-and-intervals", package = "multiScaleR")`
+shows when the two differ.
+
 # Choose a start strategy
 
 The optimizer follows the likelihood uphill from its starting values. When the

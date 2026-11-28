@@ -110,6 +110,7 @@ reference:
     contents:
       - multiScale_optim
       - profile_sigma
+      - profile_sigma_pair
       - scale_inference
       - multiScale_joint
       - footprint_sd
@@ -181,6 +182,7 @@ reference:
     contents:
       - plot.multiScaleR
       - plot.sigma_profile
+      - plot.sigma_profile_pair
       - plot_kernel
       - plot_marginal_effects
   - title: Simulation

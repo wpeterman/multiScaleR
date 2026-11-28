@@ -106,7 +106,8 @@ parameters given the data and the priors. See \code{\link[=multiScale_bayes]{mul
 \item \strong{Profile likelihood}: the log-likelihood as a function of one parameter,
 with every other parameter re-estimated at each value. Profile-likelihood
 intervals follow the shape of the likelihood instead of assuming it is
-symmetric. See \code{\link[=profile_sigma]{profile_sigma()}}.
+symmetric. See \code{summary(fit, profile = TRUE)}, and \code{\link[=profile_sigma]{profile_sigma()}} with
+\code{method = "profile"}.
 \item \strong{Scale of effect}: the distance over which a landscape variable
 influences the response. multiScaleR estimates it as the sigma of a
 kernel, which \code{\link[=kernel_dist]{kernel_dist()}} converts to an effective distance.

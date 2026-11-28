@@ -10,9 +10,12 @@
 # Profiled fit at one value. A start that misses the convergence checks still
 # bounds the profile from above, so its value counts when it is below
 # `cutoff` (interval searches pass their likelihood cutoff). The default never
-# uses such a start, as profile_sigma() needs converged values.
+# uses such a start, as profile_sigma() slices need converged values. A fit
+# better than the stored optimum stops, unless `on_better = "return"`, which
+# returns it (profile_sigma() warns instead).
 .msr_analytic_profile_fit <- function(object, index, value, starts, reoptimize = TRUE,
-                                      cutoff = -Inf) {
+                                      cutoff = -Inf, on_better = c("stop", "return")) {
+  on_better <- match.arg(on_better)
   pf <- object$profile_fit
   obj <- pf$contract$objective
   fixed <- pf$par
@@ -22,7 +25,7 @@
   if (!length(free)) {
     nll <- tryCatch(obj$fn(fixed), error = function(e) NA_real_)
     if (!is.finite(nll)) return(NULL)
-    if (reoptimize && nll < object$optim_results$value - 1e-5)
+    if (reoptimize && on_better == "stop" && nll < object$optim_results$value - 1e-5)
       stop("Profiling found a better optimum; refit with additional starts before inference.", call. = FALSE)
     return(list(value = nll, par = fixed))
   }
@@ -46,7 +49,7 @@
       best <- list(objective = rec$value[k], par = fits$fits[[k]]$par)
   }
   if (is.null(best)) return(NULL)
-  if (best$objective < object$optim_results$value - 1e-5)
+  if (on_better == "stop" && best$objective < object$optim_results$value - 1e-5)
     stop("Profiling found a better optimum; refit with additional starts before inference.", call. = FALSE)
   list(value = best$objective, par = expand(best$par))
 }
@@ -64,13 +67,29 @@
   limits <- matrix(NA_real_, p, 2L)
   bounded <- matrix(FALSE, p, 2L)
   for (j in seq_len(p)) {
+    # Zero-effect check: when the model without this covariate fits within
+    # the cutoff, every sigma in the search range is supported.
+    if (!mixed) {
+      zero <- .msr_analytic_zero_effect(object, j)
+      if (!is.null(zero) && zero$value < object$optim_results$value - 1e-5)
+        stop("Profiling found a better optimum; refit with additional starts before inference.",
+             call. = FALSE)
+      if (!is.null(zero) && zero$value < target) {
+        limits[j, ] <- c(pf$lower[j], pf$upper[j])
+        bounded[j, ] <- TRUE
+        next
+      }
+    }
+    # With several scales, each refit starts from the nearest solved point,
+    # and a value at or above the cutoff is rechecked from the stored starts.
     at <- if (mixed) function(z, verify = TRUE) pf$at(j, z) else
       .msr_profile_points(function(z, starts)
         .msr_analytic_profile_fit(object, j, z, starts, cutoff = target),
-        rbind(pf$par, pf$starts), target, nearby = p >= 4L)
+        rbind(pf$par, pf$starts), target, nearby = p > 1L)
     for (side in 1:2) {
       bound <- if (side == 1L) pf$lower[j] else pf$upper[j]
-      endpoint <- .msr_profile_limit(at, pf$par[j], bound, target, tol = 1e-5)
+      endpoint <- .msr_profile_limit(at, pf$par[j], bound, target, tol = 1e-5,
+                                     warm_root = !mixed)
       limits[j, side] <- endpoint$endpoint
       bounded[j, side] <- endpoint$bound_limited
     }

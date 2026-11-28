@@ -694,6 +694,11 @@ kernel_scale_fn <- function(par,
   } else {
     scl_df <- scale(cov.w)
   }
+  # The zero-effect check (.msr_refit_zero_effect()) refits the model with a
+  # covariate set to zero after scaling, which removes every term that depends
+  # on it. .msr_zero_effect_ok() confirms that first.
+  zero_covs <- intersect(opt_context$zero_covariates, colnames(scl_df))
+  if (length(zero_covs)) scl_df[, zero_covs] <- 0
   refit_error <- NULL
 
   if(mod_class == 'unmarked'){

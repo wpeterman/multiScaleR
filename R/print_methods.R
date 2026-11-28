@@ -356,14 +356,25 @@ print.summary_multiScaleR <- function(x, dimension = NULL, ...){
 #' interval, even when the optimizer reports that it stopped early. A value
 #' can end the interval only when its refit converged. The default refit
 #' backend restarts a refit that stopped early and rechecks values at or above
-#' the cutoff from the estimate's starting values. With four or more scales,
+#' the cutoff from the estimate's starting values. With two or more scales,
 #' the analytic backends start refits from the nearest solved point to save
-#' time, then recheck each limit from the original starting values.
+#' time, and recheck every value at or above the cutoff from the original
+#' starting values.
+#'
+#' Before it searches, the model is refit with the covariate's terms set to
+#' zero, with the other scales refit. That model fits equally well at every
+#' sigma of the covariate, so when its log-likelihood lies within the cutoff,
+#' every sigma in the search range is supported. Both limits are then the
+#' search bounds, labeled as bound-limited, and no search is needed. This
+#' zero-effect check applies to the default refit and analytic backends when
+#' every term that uses the covariate vanishes at zero; [profile_sigma()]
+#' lists the exceptions.
 #'
 #' Some problems stop with an error instead of giving an `NA` limit. The
 #' default refit backend stops when the stored model call cannot be refitted
 #' at its estimate. The analytic and joint mixed backends stop when the
-#' estimate fails the profile check, or when a profile refit finds a higher
+#' estimate fails the profile check, or when a profile refit (or, on the
+#' analytic backends, the model without a covariate) finds a higher
 #' likelihood than the fit, which means the fit missed a better optimum. The
 #' joint mixed backend also stops when a native refit fails. Refit with
 #' additional starts before inference in those cases.
