@@ -137,7 +137,8 @@ joint mixed backend also stops when a native refit fails. Refit with
 additional starts before inference in those cases.
 
 Exactly repeated points reuse their fitted likelihood within one profile
-calculation. The default refit backend also caches completed interval
+calculation, and on the default refit backend, so does every exactly
+repeated set of parameter values. That backend also caches completed interval
 results during the current R session. Set
 \code{options(multiScaleR.profile_cache_max_bytes = 64 * 1024^2)} to bound the
 retained cache entries (64 MiB by default), or set it to zero to disable

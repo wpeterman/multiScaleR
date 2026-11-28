@@ -38,11 +38,19 @@ multiScaleR (development version)
   `verified`, and `supported` columns, the other scales at each value
   (`ridge`), the log-likelihood of the model without each covariate
   (`zero_effect`), and a warning when a profile beats the fitted model. The
-  default is still `method = "slice"`.
+  default is still `method = "slice"`. On the default backend, `n_cores` runs
+  each covariate's profile as two warm chains, one on each side of the
+  estimate, and exactly repeated refits are reused.
 
 * `profile_sigma(refine = TRUE)` adds sigma values where the curve crosses the
   cutoff set by the new `level` argument, near its peak, and where it bends or
   changes sharply, up to 20 per covariate.
+
+* On the analytic backends, `profile_sigma()` returns a `slope` column, the
+  exact slope of the log-likelihood with respect to log(sigma) from the
+  likelihood's gradient. `plot.sigma_profile()` uses it to draw a cubic curve
+  between values (new argument `smooth`), so a coarse grid still shows the
+  peak and bends.
 
 * New experimental `profile_sigma_pair()` evaluates the likelihood on a grid
   of two scales, and its `plot()` method maps their joint region. It shows when
@@ -53,9 +61,10 @@ multiScaleR (development version)
   the search range is supported, so both limits are the search bounds and no
   search is run. The analytic backends now start refits from the nearest
   solved point with two or more scales (previously four or more), including
-  root-finding steps inside the cutoff. Limits are unchanged; in two test fits
-  the analytic backends used 69% to 82% fewer likelihood evaluations and the
-  refit backend about 20% fewer refits.
+  root-finding steps inside the cutoff, and the refit backend reuses exactly
+  repeated refits. Limits are unchanged; in two test fits the analytic
+  backends used 69% to 82% fewer likelihood evaluations and the refit backend
+  25% to 27% fewer refits.
 
 * A `profile_sigma()` slice now gives `NA` for a value whose refit fails. It
   previously recorded the optimizer penalty (a log-likelihood of -1e60) on the

@@ -36,12 +36,15 @@ sigma.}
 \item{verbose}{Logical. Print a progress message for each covariate.
 Default: \code{TRUE}.}
 
-\item{n_cores}{Optional positive integer. Number of CPU cores used to
-profile covariates in parallel, one covariate per worker (a PSOCK
-cluster). Default: \code{NULL} (serial). Starting the workers takes several
-seconds, so parallel runs pay off only for slow refits, such as a
-profile of an \code{unmarked} model. The analytic, conditional-logistic, and
-joint mixed backends always profile serially.}
+\item{n_cores}{Optional positive integer. Number of CPU cores to use on a
+PSOCK cluster. Default: \code{NULL} (serial). A slice from the default
+backend runs one covariate per worker. A profile (\code{method = "profile"})
+runs each covariate as two warm chains, one on each side of the
+estimate, so up to twice as many workers as covariates help, even with
+one covariate. Starting the workers takes several seconds, so parallel
+runs pay off only for slow refits, such as a profile of an \code{unmarked}
+model. The analytic, conditional-logistic, and joint mixed backends
+always profile serially.}
 
 \item{spacing}{Character. Spacing of the generated grid. \code{"log"} (default)
 places more values at small sigma, where the likelihood usually changes
@@ -89,7 +92,12 @@ and columns \code{variable} (covariate name), \code{sigma} (map units), \code{LL
 where the refit failed. AICc is also \code{NA} when the number of observations
 \code{n} is not larger than \code{K + 1}, where \code{K} is the parameter count. With
 \code{method = "profile"} or \code{refine = TRUE}, the estimate is one of the rows,
-and so are any added values. \code{method = "profile"} adds three columns:
+and so are any added values. On the analytic backends (\code{"profile_glm"}
+and \code{"joint_nb2"}), \code{slope} gives the slope of \code{LL} with respect to
+log(sigma), computed exactly from the likelihood's gradient. Because the
+other parameters sit at their best values, it is also the slope of the
+curve itself, and \code{\link[=plot.sigma_profile]{plot.sigma_profile()}} uses it to draw the curve
+between values. \code{method = "profile"} adds three columns:
 \itemize{
 \item \code{status}: \code{"profile"}; \code{"unconverged"}, a refit that stopped early
 outside the cutoff, so its \code{LL} is only a lower bound; or \code{"failed"},
@@ -185,10 +193,15 @@ passed on to the neighboring values. A \code{"joint_mixed"} profile refits from
 every eligible start of the fit at each value.
 
 A slice costs one refit per value. A profile costs an optimization of the
-other scales at each value: in tests with two or three covariates, about 40
-to 270 refits per value on the default backend, and 25 to 90 evaluations
-of the analytic objective. For slow models such as \code{unmarked} fits, use a
-coarse grid, \code{sigma_values}, or \code{n_cores}.
+other scales at each value: in tests with two or three covariates, about
+20 to 180 refits per value on the default backend, and 25 to 90
+evaluations of the analytic objective. On the default backend, profile
+refits stop at a relative tolerance of about 2e-7 (\code{factr = 1e9} in
+\code{\link[stats:optim]{stats::optim()}}), which moves values by less than 1e-6 log-likelihood
+units, and an exactly repeated refit reuses its stored likelihood. For slow
+models such as \code{unmarked} fits, use a coarse grid, \code{sigma_values}, or
+\code{n_cores}, which runs the two sides of each profile as separate warm
+chains.
 
 \strong{Zero-effect check.} Before it profiles a covariate, \code{method = "profile"}
 refits the model with that covariate's terms set to zero, with the other

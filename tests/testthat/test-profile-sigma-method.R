@@ -158,7 +158,8 @@ test_that("a slice keeps its values and adds the profile settings", {
   expect_identical(prof$method, "slice")
   expect_false(prof$refine)
   expect_equal(nrow(prof$profiles), 8L)
-  expect_named(prof$profiles, c("variable", "sigma", "LL", "AICc"))
+  # The analytic backends add the exact slope of each value.
+  expect_named(prof$profiles, c("variable", "sigma", "LL", "AICc", "slope"))
   expect_null(prof$cutoff)
   expect_null(prof$ridge)
 })
@@ -273,10 +274,10 @@ test_that("a failed profile refit gives NA with a status", {
   unit <- x$kernel_inputs$unit_conv
   prof <- suppressWarnings(with_mocked_bindings(
     profile_sigma(x, sigma_values = c(40, 80, 250), verbose = FALSE, method = "profile"),
-    profile_eval = function(object, fixed_index, fixed_value, start_full, lower, upper) {
+    profile_eval = function(object, fixed_index, fixed_value, start_full, lower, upper, ...) {
       if (identical(fixed_index, 1L) && abs(fixed_value * unit - 250) < 1e-8)
         return(list(value = 1e20, par_full = start_full, convergence = 1))
-      orig(object, fixed_index, fixed_value, start_full, lower, upper)
+      orig(object, fixed_index, fixed_value, start_full, lower, upper, ...)
     },
     .package = "multiScaleR"))
   row <- prof$profiles[prof$profiles$variable == "habA" & prof$profiles$sigma == 250, ]
@@ -371,4 +372,101 @@ test_that("a parallel profile matches the serial profile", {
                                              method = "profile", n_cores = 2))
   expect_equal(parallel$profiles, serial$profiles, tolerance = 1e-8)
   expect_equal(parallel$ridge, serial$ridge, tolerance = 1e-8)
+})
+
+test_that("lower and upper warm chains reproduce the joint curve", {
+  solver <- two_basin_solver()
+  z <- c(-2, -1, 0, 1, 2, 2.5, 3, 3.5, 4, 5)
+  spec <- list(coord = solver$coord, sigma_hat = 1, solver = solver,
+               value_hat = 0, par_hat = c(0, 0))
+  cutoff <- qchisq(.95, 1) / 2
+  both <- multiScaleR:::.msr_profile_curve(1L, exp(z), spec, cutoff)
+  lower <- multiScaleR:::.msr_profile_curve(1L, exp(z), spec, cutoff, side = "lower")
+  upper <- multiScaleR:::.msr_profile_curve(1L, exp(z), spec, cutoff, side = "upper")
+  expect_true(all(lower$sigma <= 1) && all(upper$sigma >= 1))
+  joined <- multiScaleR:::.msr_profile_join(lower, upper)
+  expect_equal(joined$sigma, both$sigma)
+  expect_equal(joined$value, both$value)
+  expect_equal(joined$verified, both$verified)
+})
+
+test_that("analytic slopes match finite differences", {
+  fix <- make_pair_fixture()
+  x <- fix$pglm
+  h <- 1e-4
+  unit <- x$kernel_inputs$unit_conv
+  slice_fn <- multiScaleR:::.msr_backend_slice_fn(x)
+  sl <- profile_sigma(x, sigma_values = c(40, 80, 160), metric = "LL", verbose = FALSE)
+  fd <- vapply(seq_len(nrow(sl$profiles)), function(i) {
+    j <- match(sl$profiles$variable[i], rownames(x$scale_est))
+    z <- log(sl$profiles$sigma[i] / unit)
+    -(as.numeric(slice_fn(j, z + h)) - as.numeric(slice_fn(j, z - h))) / (2 * h)
+  }, numeric(1))
+  expect_equal(sl$profiles$slope, fd, tolerance = 1e-3)
+  # A profile value's slope is the slope of the profile itself.
+  pr <- profile_sigma(x, sigma_values = c(40, 80, 160), metric = "LL", verbose = FALSE,
+                      method = "profile")
+  P <- pr$profiles
+  est <- abs(P$sigma - x$scale_est[P$variable, "Mean"]) < 1e-8
+  expect_equal(P$slope[est], c(0, 0), tolerance = 1e-3)
+  i <- which(P$variable == "habB" & P$sigma == 160)
+  cutoff <- x$optim_results$value + qchisq(.95, 1) / 2
+  solver <- multiScaleR:::.msr_profile_solver(x, cutoff)
+  start <- x$profile_fit$par
+  start[1:2] <- log(unlist(pr$ridge[i, c("habA", "habB")]) / unit)
+  v <- vapply(log(160 / unit) + c(-h, h), function(z)
+    solver$fit(2L, z, rbind(start))$value, numeric(1))
+  expect_equal(P$slope[i], -(v[2] - v[1]) / (2 * h), tolerance = 1e-3)
+})
+
+test_that("Hermite curves pass through the values without overshoot", {
+  x <- log(c(10, 20, 40, 80))
+  y <- c(0, 1, 1.5, 1.6)
+  m <- c(2, 1.2, 0.4, 0.1) / diff(x)[c(1, 1, 2, 3)]
+  cv <- multiScaleR:::.msr_hermite_curve(x, y, m)
+  expect_equal(cv$y[match(x, cv$x)], y)
+  expect_false(is.unsorted(cv$y))   # monotone values give a monotone curve
+  # Slopes that both point against the values are flattened, not followed.
+  bad <- multiScaleR:::.msr_hermite_curve(x[1:2], c(0, 1), c(-1, -1))
+  expect_gte(min(bad$y), 0)
+  expect_lte(max(bad$y), 1)
+  # Slopes of opposite sign mark a turning point, which the curve keeps.
+  dip <- multiScaleR:::.msr_hermite_curve(x[1:2], c(0, 1), c(-5, 1))
+  expect_lt(min(dip$y), 0)
+  # Missing slopes fall back to straight lines.
+  na <- multiScaleR:::.msr_hermite_curve(x, y, c(NA, NA, NA, NA))
+  expect_equal(na$y, y)
+})
+
+test_that("profile_eval reuses exactly repeated refits from its cache", {
+  fix <- make_core_fixture()
+  x <- fix$opt
+  bounds <- multiScaleR:::parameter_bounds(x)
+  calls <- 0L
+  cache <- new.env(parent = emptyenv())
+  orig <- multiScaleR:::kernel_scale_fn
+  with_mocked_bindings({
+    a <- multiScaleR:::profile_eval(x, 1L, x$optim_results$par, x$optim_results$par,
+                                    bounds$lower, bounds$upper, cache = cache)
+    n_first <- calls
+    b <- multiScaleR:::profile_eval(x, 1L, x$optim_results$par, x$optim_results$par,
+                                    bounds$lower, bounds$upper, cache = cache)
+  }, kernel_scale_fn = function(...) { calls <<- calls + 1L; orig(...) },
+  .package = "multiScaleR")
+  expect_equal(n_first, 1L)
+  expect_equal(calls, 1L)
+  expect_identical(a$value, b$value)
+})
+
+test_that("plot.sigma_profile draws smooth curves from analytic slopes", {
+  fix <- make_pair_fixture()
+  prof <- profile_sigma(fix$pglm, n_pts = 4, metric = "LL", verbose = FALSE)
+  open_null_device()
+  on.exit(grDevices::dev.off(), add = TRUE)
+  smooth <- plot(prof)
+  straight <- plot(prof, smooth = FALSE)
+  n_line <- function(p) nrow(p$layers[[1]]$data)
+  expect_gt(n_line(smooth$habA), 4L)
+  expect_equal(nrow(ggplot2::layer_data(straight$habA, 1L)), 4L)
+  expect_error(plot(prof, smooth = NA), "smooth")
 })

@@ -22,12 +22,15 @@
 #'   sigma.
 #' @param verbose Logical. Print a progress message for each covariate.
 #'   Default: `TRUE`.
-#' @param n_cores Optional positive integer. Number of CPU cores used to
-#'   profile covariates in parallel, one covariate per worker (a PSOCK
-#'   cluster). Default: `NULL` (serial). Starting the workers takes several
-#'   seconds, so parallel runs pay off only for slow refits, such as a
-#'   profile of an `unmarked` model. The analytic, conditional-logistic, and
-#'   joint mixed backends always profile serially.
+#' @param n_cores Optional positive integer. Number of CPU cores to use on a
+#'   PSOCK cluster. Default: `NULL` (serial). A slice from the default
+#'   backend runs one covariate per worker. A profile (`method = "profile"`)
+#'   runs each covariate as two warm chains, one on each side of the
+#'   estimate, so up to twice as many workers as covariates help, even with
+#'   one covariate. Starting the workers takes several seconds, so parallel
+#'   runs pay off only for slow refits, such as a profile of an `unmarked`
+#'   model. The analytic, conditional-logistic, and joint mixed backends
+#'   always profile serially.
 #' @param spacing Character. Spacing of the generated grid. `"log"` (default)
 #'   places more values at small sigma, where the likelihood usually changes
 #'   fastest. `"linear"` spaces them evenly. Ignored when `sigma_values` is
@@ -67,7 +70,12 @@
 #'   where the refit failed. AICc is also `NA` when the number of observations
 #'   `n` is not larger than `K + 1`, where `K` is the parameter count. With
 #'   `method = "profile"` or `refine = TRUE`, the estimate is one of the rows,
-#'   and so are any added values. `method = "profile"` adds three columns:
+#'   and so are any added values. On the analytic backends (`"profile_glm"`
+#'   and `"joint_nb2"`), `slope` gives the slope of `LL` with respect to
+#'   log(sigma), computed exactly from the likelihood's gradient. Because the
+#'   other parameters sit at their best values, it is also the slope of the
+#'   curve itself, and [plot.sigma_profile()] uses it to draw the curve
+#'   between values. `method = "profile"` adds three columns:
 #'   - `status`: `"profile"`; `"unconverged"`, a refit that stopped early
 #'     outside the cutoff, so its `LL` is only a lower bound; or `"failed"`,
 #'     every refit failed and `LL` is `NA`.
@@ -150,10 +158,15 @@
 #' every eligible start of the fit at each value.
 #'
 #' A slice costs one refit per value. A profile costs an optimization of the
-#' other scales at each value: in tests with two or three covariates, about 40
-#' to 270 refits per value on the default backend, and 25 to 90 evaluations
-#' of the analytic objective. For slow models such as `unmarked` fits, use a
-#' coarse grid, `sigma_values`, or `n_cores`.
+#' other scales at each value: in tests with two or three covariates, about
+#' 20 to 180 refits per value on the default backend, and 25 to 90
+#' evaluations of the analytic objective. On the default backend, profile
+#' refits stop at a relative tolerance of about 2e-7 (`factr = 1e9` in
+#' [stats::optim()]), which moves values by less than 1e-6 log-likelihood
+#' units, and an exactly repeated refit reuses its stored likelihood. For slow
+#' models such as `unmarked` fits, use a coarse grid, `sigma_values`, or
+#' `n_cores`, which runs the two sides of each profile as separate warm
+#' chains.
 #'
 #' **Zero-effect check.** Before it profiles a covariate, `method = "profile"`
 #' refits the model with that covariate's terms set to zero, with the other
@@ -391,15 +404,19 @@ profile_sigma <- function(x,
     slice_nll <- .msr_backend_slice_fn(x)
     profiles <- do.call(rbind, lapply(seq_len(n_covs), function(j) {
       if (verbose && (clogit || mixed)) cat("Profiling sigma for", covs[j], "\n")
-      ll <- -vapply(log(sigma_seq / unit_conv), function(z) slice_nll(j, z),
-        numeric(1))
+      vals <- lapply(log(sigma_seq / unit_conv), function(z) slice_nll(j, z))
+      ll <- -vapply(vals, function(v) as.numeric(v)[1L], numeric(1))
       if (!any(is.finite(ll)))
         stop(sprintf("Could not profile `%s`: every %s failed.", covs[j],
                      if (mixed || clogit) "native refit" else "profile evaluation"),
              call. = FALSE)
-      data.frame(variable = covs[j], sigma = sigma_seq, LL = ll,
+      out <- data.frame(variable = covs[j], sigma = sigma_seq, LL = ll,
         AICc = if (n > k_total + 1) -2 * ll + 2 * k_total +
           2 * k_total * (k_total + 1) / (n - k_total - 1) else NA_real_)
+      # Exact slopes of the log-likelihood with respect to log sigma.
+      if (!(mixed || clogit)) out$slope <- vapply(vals, function(v)
+        if (is.null(attr(v, "slope"))) NA_real_ else attr(v, "slope"), numeric(1))
+      out
     }))
     return(.msr_sigma_profile_result(profiles, x, metric, grid_type, sigma_seq,
                                      method, refine, level))
@@ -577,6 +594,8 @@ profile_sigma <- function(x,
 # Slice evaluator for the analytic, conditional_logit and joint_mixed
 # backends: the negative log-likelihood at log(sigma / unit_conv) `z` for
 # scale j, with every other scale at its estimate, or NA when the refit fails.
+# On the analytic backends the value carries a "slope" attribute, the exact
+# slope of the log-likelihood with respect to log sigma.
 .msr_backend_slice_fn <- function(x) {
   f <- if (identical(x$backend, "conditional_logit")) {
     ll <- .msr_clogit_profile_loglik(x)
@@ -585,11 +604,21 @@ profile_sigma <- function(x,
     mp <- .msr_mixed_profiler(x)
     function(j, z) mp$at(j, z, reoptimize = FALSE)
   } else {
-    function(j, z) .msr_profile_at(x, j, z, reoptimize = FALSE)
+    pf <- x$profile_fit
+    starts <- rbind(pf$par, pf$starts)
+    function(j, z) {
+      fit <- .msr_analytic_profile_fit(x, j, z, starts, reoptimize = FALSE)
+      if (is.null(fit))
+        stop("No nuisance fit passed the profile convergence checks.", call. = FALSE)
+      structure(fit$value, slope = .msr_analytic_slope(x, j, fit$par))
+    }
   }
   function(j, z) {
-    value <- tryCatch(as.numeric(f(j, z))[1L], error = function(e) NA_real_)
-    if (is.finite(value)) value else NA_real_
+    v <- tryCatch(f(j, z), error = function(e) NA_real_)
+    value <- as.numeric(v)[1L]
+    if (!is.finite(value)) return(NA_real_)
+    if (!is.null(attr(v, "slope"))) attr(value, "slope") <- attr(v, "slope")
+    value
   }
 }
 
@@ -649,36 +678,64 @@ profile_sigma <- function(x,
     vapply(seq_len(p), function(j) solver$sigma(solver$par_hat[j]), numeric(1))
   } else x$scale_est$Mean
 
-  run_one <- function(j) {
+  # Each covariate runs as two warm chains, one on each side of the estimate,
+  # which share nothing but the estimate and the zero-effect fit. Each chain
+  # refines with up to 10 added values, so a covariate gains at most 20.
+  tasks <- lapply(seq_len(2L * p), function(i)
+    list(j = (i + 1L) %/% 2L, side = if (i %% 2L) "lower" else "upper"))
+  run_chain <- function(task) {
+    j <- task$j
     spec <- list(coord = coord, sigma_hat = sigma_hat[j])
     if (profile) {
       spec$solver <- solver
       spec$value_hat <- value_hat
       spec$par_hat <- solver$par_hat
+      spec$zero <- zeros[[j]]
     } else {
       spec$slice_nll <- function(z) slice_fn(j, z)
     }
-    .msr_profile_curve(j, sigma_seq, spec, cutoff, refine = refine)
+    .msr_profile_curve(j, sigma_seq, spec, cutoff, refine = refine, max_added = 10L,
+                       side = task$side)
   }
 
-  use_parallel <- refit && !is.null(n_cores) && n_cores > 1L && p > 1L
+  # Profiles on the default backend can run the zero-effect fits, then the
+  # 2p chains, on a PSOCK cluster. Slices stay serial: one refit per value
+  # costs less than starting the workers.
+  use_parallel <- refit && profile && !is.null(n_cores) && n_cores > 1L
+  zeros <- vector("list", p)
   if (use_parallel) {
+    workers <- min(n_cores, 2L * p)
     if (isTRUE(verbose))
-      cat(sprintf("Profiling %d covariates in parallel using %d cores...\n", p, n_cores))
-    cl <- parallel::makeCluster(n_cores)
+      cat(sprintf("Profiling %d covariate%s as %d warm chains on %d cores...
+",
+                  p, if (p == 1L) "" else "s", 2L * p, workers))
+    cl <- parallel::makeCluster(workers)
     on.exit(parallel::stopCluster(cl), add = TRUE)
     cluster_prep(x$opt_mod, cl)
-    curves <- try(parallel::parLapply(cl = cl, X = seq_len(p), fun = run_one), silent = TRUE)
-    if (inherits(curves, "try-error"))
+    chains <- try({
+      zeros <- parallel::parLapply(cl, seq_len(p), function(j) solver$zero(j))
+      parallel::parLapply(cl, tasks, run_chain)
+    }, silent = TRUE)
+    if (inherits(chains, "try-error"))
       stop("Parallel sigma profiling failed: ",
-           conditionMessage(attr(curves, "condition")), call. = FALSE)
+           conditionMessage(attr(chains, "condition")), call. = FALSE)
   } else {
-    curves <- vector("list", p)
-    for (j in seq_len(p)) {
-      if (isTRUE(verbose)) cat(sprintf("Profiling '%s' (%d of %d)...\n", covs[j], j, p))
-      curves[[j]] <- run_one(j)
+    chains <- vector("list", length(tasks))
+    for (i in seq_along(tasks)) {
+      j <- tasks[[i]]$j
+      if (tasks[[i]]$side == "lower") {
+        if (isTRUE(verbose)) cat(sprintf("Profiling '%s' (%d of %d)...
+", covs[j], j, p))
+        # The model without the covariate: from the estimate on the default
+        # backend, and from the stored starts on the analytic backends.
+        # (zeros[j] <- list(...) keeps a NULL fit in place.)
+        if (profile) zeros[j] <- list(solver$zero(j))
+      }
+      chains[[i]] <- run_chain(tasks[[i]])
     }
   }
+  curves <- lapply(seq_len(p), function(j)
+    .msr_profile_join(chains[[2L * j - 1L]], chains[[2L * j]]))
 
   aicc <- function(ll) if (n > k_total + 1) -2 * ll + 2 * k_total +
     2 * k_total * (k_total + 1) / (n - k_total - 1) else rep(NA_real_, length(ll))
@@ -691,6 +748,7 @@ profile_sigma <- function(x,
     }
     out <- data.frame(variable = covs[j], sigma = cv$sigma, LL = -cv$value,
                       AICc = aicc(-cv$value), stringsAsFactors = FALSE)
+    if (analytic) out$slope <- cv$slope
     if (profile) {
       out$status <- ifelse(is.na(cv$value), "failed",
                            ifelse(cv$usable, "profile", "unconverged"))
@@ -749,6 +807,9 @@ profile_sigma <- function(x,
 #' dashed red vertical line at the estimated sigma.
 #'
 #' @param x A `sigma_profile` object from [profile_sigma()].
+#' @param smooth Logical. When the profile has exact slopes (the `slope`
+#'   column from the analytic backends), join the values with cubic segments
+#'   that match each slope instead of straight lines. Default: `TRUE`.
 #' @param ... Not used.
 #'
 #' @return A named list of `ggplot` objects, one per covariate, returned
@@ -764,9 +825,13 @@ profile_sigma <- function(x,
 #' `profile_sigma(method = "profile")`, a dotted horizontal line marks the
 #' cutoff: sigma values above it in log-likelihood (or below it in AICc,
 #' which sits `qchisq(level, 1)` above the minimum) are supported. Values
-#' whose refit failed are left out. Points are joined with straight lines, so
-#' a hard-radius covariate's stepped likelihood is not shown between grid
-#' values. See [profile_sigma()] for how the values are computed.
+#' whose refit failed are left out. On the analytic backends, the curve
+#' between values is a cubic that matches the exact slope at each value, so a
+#' coarse grid still draws the peak and bends closely. Where the values rise
+#' or fall steadily, the cubic is kept from overshooting them. Otherwise,
+#' points are joined with straight lines, so a hard-radius covariate's
+#' stepped likelihood is not shown between grid values. See
+#' [profile_sigma()] for how the values are computed.
 #'
 #' @seealso [profile_sigma()]
 #'
@@ -786,11 +851,12 @@ profile_sigma <- function(x,
 #'
 #' @importFrom ggplot2 ggplot aes geom_line geom_vline geom_hline geom_point xlab ylab ggtitle
 #' @importFrom cowplot theme_cowplot
-plot.sigma_profile <- function(x, ...) {
+plot.sigma_profile <- function(x, smooth = TRUE, ...) {
 
   if (!inherits(x, "sigma_profile")) {
     stop("`x` must be a `sigma_profile` object.", call. = FALSE)
   }
+  validate_scalar_logical(smooth, "smooth")
 
   profiles  <- x$profiles
   opt_sigma <- x$opt_sigma
@@ -814,8 +880,17 @@ plot.sigma_profile <- function(x, ...) {
     # Values whose refit failed are NA and are left out of the drawing.
     df <- df[is.finite(df$y_val), , drop = FALSE]
 
+    # With exact slopes (analytic backends), join the values with cubic
+    # segments that match each slope; otherwise with straight lines.
+    line_df <- df
+    if (smooth && "slope" %in% names(df) && any(is.finite(df$slope)) && nrow(df) > 1L) {
+      m <- if (metric == "LL") df$slope else -2 * df$slope
+      curve <- .msr_hermite_curve(log(df$sigma), df$y_val, m)
+      line_df <- data.frame(sigma = exp(curve$x), y_val = curve$y)
+    }
+
     p <- ggplot(df, aes(x = sigma, y = y_val)) +
-      geom_line(linewidth = 1) +
+      geom_line(data = line_df, linewidth = 1) +
       geom_point(size = 2) +
       geom_vline(xintercept = opt_sigma[v],
                  linetype = "dashed",
@@ -845,6 +920,49 @@ plot.sigma_profile <- function(x, ...) {
 }
 
 utils::globalVariables(c("sigma", "y_val"))
+
+
+# Dense points of a piecewise cubic Hermite curve through (x, y) with slopes
+# m (dy/dx). An interval whose slopes keep one sign uses the Fritsch-Carlson
+# limits, so the curve does not overshoot between monotone values; an
+# interval whose slopes change sign holds a turning point and keeps its exact
+# slopes. Intervals without both slopes are straight lines.
+.msr_hermite_curve <- function(x, y, m, n = 25L) {
+  out_x <- x[1L]
+  out_y <- y[1L]
+  t <- seq(0, 1, length.out = n)[-1L]
+  for (i in seq_len(length(x) - 1L)) {
+    h <- x[i + 1L] - x[i]
+    m0 <- m[i]
+    m1 <- m[i + 1L]
+    if (!is.finite(m0) || !is.finite(m1) || h <= 0) {
+      out_x <- c(out_x, x[i + 1L])
+      out_y <- c(out_y, y[i + 1L])
+      next
+    }
+    s <- (y[i + 1L] - y[i]) / h
+    if (m0 * m1 >= 0) {
+      if (s == 0) {
+        m0 <- m1 <- 0
+      } else {
+        if (sign(m0) != sign(s)) m0 <- 0
+        if (sign(m1) != sign(s)) m1 <- 0
+        r <- (m0 / s)^2 + (m1 / s)^2
+        if (r > 9) {
+          m0 <- 3 * m0 / sqrt(r)
+          m1 <- 3 * m1 / sqrt(r)
+        }
+      }
+    }
+    h00 <- 2 * t^3 - 3 * t^2 + 1
+    h10 <- t^3 - 2 * t^2 + t
+    h01 <- -2 * t^3 + 3 * t^2
+    h11 <- t^3 - t^2
+    out_x <- c(out_x, x[i] + t * h)
+    out_y <- c(out_y, h00 * y[i] + h10 * h * m0 + h01 * y[i + 1L] + h11 * h * m1)
+  }
+  list(x = out_x, y = out_y)
+}
 
 
 # Build a profile function for a conditional_logit fit. The fitted result

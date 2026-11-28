@@ -248,6 +248,9 @@ profile_sigma_intervals <- function(object,
                       ncol = 2,
                       dimnames = list(row.names(object$scale_est),
                                       c("2.5%", "97.5%")))
+  # Exactly repeated parameter vectors reuse their likelihood across every
+  # covariate's search. A custom refit_fn might not be deterministic.
+  refit_cache <- if (is.null(object$opt_context$refit_fn)) new.env(parent = emptyenv())
   method <- rep("profile-unresolved", n_covs)
   names(method) <- row.names(object$scale_est)
 
@@ -273,7 +276,8 @@ profile_sigma_intervals <- function(object,
                            upper = bounds$upper,
                            cutoff = cutoff,
                            max_expand = max_expand,
-                           refine_steps = refine_steps),
+                           refine_steps = refine_steps,
+                           cache = refit_cache),
       silent = TRUE
     )
 
@@ -295,16 +299,18 @@ profile_single_sigma <- function(object,
                                  upper,
                                  cutoff,
                                  max_expand = 5,
-                                 refine_steps = 4) {
+                                 refine_steps = 4,
+                                 cache = NULL) {
 
   mle_sigma <- mle_fit$par_full[fixed_index]
-  cache <- new.env(parent = emptyenv())
-  point <- .msr_refit_profile_point(object, fixed_index, lower, upper, cutoff)
+  points <- new.env(parent = emptyenv())
+  point <- .msr_refit_profile_point(object, fixed_index, lower, upper, cutoff,
+                                    cache = cache)
 
   eval_point <- function(candidate, start_full) {
     key <- .msr_profile_point_key(candidate)
-    if (exists(key, envir = cache, inherits = FALSE)) {
-      return(get(key, envir = cache, inherits = FALSE))
+    if (exists(key, envir = points, inherits = FALSE)) {
+      return(get(key, envir = points, inherits = FALSE))
     }
 
     # A warm fit can establish support. Check the original start before
@@ -313,7 +319,7 @@ profile_single_sigma <- function(object,
     fallback <- if (!identical(start_full[-fixed_index], mle_fit$par_full[-fixed_index]))
       rbind(mle_fit$par_full)
     fit <- point(candidate, rbind(start_full), fallback, force_fallback = bound)
-    if (.msr_refit_profile_ok(fit, cutoff)) assign(key, fit, envir = cache)
+    if (.msr_refit_profile_ok(fit, cutoff)) assign(key, fit, envir = points)
     fit
   }
 
@@ -383,9 +389,10 @@ profile_single_sigma <- function(object,
 # at a minimum. So an unconverged value at or above the cutoff gets one
 # restart from its own end point, and a restart that cannot lower it confirms
 # the point (`settled`).
-.msr_refit_profile_point <- function(object, fixed_index, lower, upper, cutoff) {
+.msr_refit_profile_point <- function(object, fixed_index, lower, upper, cutoff,
+                                     control = list(maxit = 250), cache = NULL) {
   evaluate <- function(candidate, start)
-    profile_eval(object, fixed_index, candidate, start, lower, upper)
+    profile_eval(object, fixed_index, candidate, start, lower, upper, control, cache)
   function(candidate, starts, fallback = NULL, force_fallback = FALSE) {
     # Starts that differ only in the fixed coordinates are the same start.
     free <- setdiff(seq_len(ncol(starts)), fixed_index)
@@ -493,12 +500,18 @@ profile_sigma_side <- function(direction,
 }
 
 
+# One profile refit: hold `fixed_index` at `fixed_value` and minimize over the
+# other parameters with L-BFGS-B from `start_full`. `control` goes to optim().
+# With a `cache` environment, exactly repeated parameter vectors reuse their
+# likelihood (kernel_scale_fn() is deterministic for a given vector).
 profile_eval <- function(object,
                          fixed_index,
                          fixed_value,
                          start_full,
                          lower,
-                         upper) {
+                         upper,
+                         control = list(maxit = 250),
+                         cache = NULL) {
 
   total_params <- seq_along(start_full)
   free_index <- total_params[-fixed_index]
@@ -510,6 +523,11 @@ profile_eval <- function(object,
                                  fixed_index = fixed_index,
                                  par_free = par_free,
                                  fixed_value = fixed_value)
+    key <- if (!is.null(cache)) paste(sprintf("%a", as.double(full_par)), collapse = ",")
+    if (!is.null(key)) {
+      hit <- cache[[key]]
+      if (!is.null(hit)) return(hit)
+    }
 
     value <- try(withCallingHandlers(
       kernel_scale_fn(par = full_par,
@@ -525,11 +543,10 @@ profile_eval <- function(object,
       }
     ), silent = TRUE)
 
-    if (inherits(value, "try-error") || !is.finite(value)) {
-      return(1e20)
-    }
-
-    as.numeric(value)[1]
+    value <- if (inherits(value, "try-error") || !is.finite(value)) 1e20 else
+      as.numeric(value)[1]
+    if (!is.null(key)) assign(key, value, envir = cache)
+    value
   }
 
   if (length(free_index) == 0) {
@@ -551,7 +568,7 @@ profile_eval <- function(object,
           lower = lower[free_index],
           upper = upper[free_index],
           method = "L-BFGS-B",
-          control = list(maxit = 250)),
+          control = control),
     silent = TRUE
   )
 

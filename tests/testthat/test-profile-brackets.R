@@ -33,7 +33,7 @@ test_that("refits that stop early keep the limits found by converged refits", {
   run <- function(code) {
     calls <- new.env()
     local_mocked_bindings(profile_eval = function(object, fixed_index, fixed_value, start_full,
-                                                  lower, upper) {
+                                                  lower, upper, ...) {
       key <- format(fixed_value, digits = 17)
       calls[[key]] <- (if (is.null(calls[[key]])) 0L else calls[[key]]) + 1L
       value <- 4 * (fixed_value - 1)^2
@@ -59,7 +59,7 @@ test_that("refits that stop early keep the limits found by converged refits", {
   # unresolved, not a limit.
   calls <- new.env()
   local_mocked_bindings(profile_eval = function(object, fixed_index, fixed_value, start_full,
-                                                lower, upper) {
+                                                lower, upper, ...) {
     key <- format(fixed_value, digits = 17)
     calls[[key]] <- (if (is.null(calls[[key]])) 0L else calls[[key]]) + 1L
     value <- 4 * (fixed_value - 1)^2
