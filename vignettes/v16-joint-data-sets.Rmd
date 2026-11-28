@@ -245,10 +245,12 @@ common
   sets. Here `habitat` has one common scale used by both surveys.
 * **Joint parameters** are the estimated parameters. `sigma:habitat` is the
   common scale of effect in map units (meters here), with its standard error
-  and 95% profile-likelihood limits. A *profile-likelihood interval* contains
-  every value of sigma whose joint log-likelihood lies within the chi-square
-  cutoff of the maximum, so it can be asymmetric, as scale intervals usually
-  are.
+  and 95% profile-likelihood limits. A *profile-likelihood interval* is the
+  range of sigma around the estimate whose joint log-likelihood stays within
+  the chi-square cutoff of the maximum (1.92 units for 95% limits), so it can
+  be asymmetric, as scale intervals usually are. If the likelihood comes back
+  within the cutoff farther out, the `disconnected` column of
+  `$parameters` flags that second supported region.
 * **Apparent scale in each data set** gives the scale each survey sees. With
   a common scale, every survey sees the same value.
 * **logLik, df, AIC, n** describe the whole joint model. `df` counts every
@@ -456,7 +458,8 @@ is the common scale.
 ```{r footprint-scaled}
 scaled3 <- multiScale_joint(three, scales = "footprint_scaled", footprint = tau,
                             verbose = FALSE)
-scaled3$parameters[, c("parameter", "estimate", "profile_lower", "profile_upper")]
+scaled3$parameters[, c("parameter", "estimate", "profile_lower", "profile_upper",
+                       "disconnected")]
 anova(common3, scaled3)    # tests kappa = 0, the common scale
 ```
 
@@ -467,7 +470,9 @@ the data support. Here `kappa` is
 `r round(scaled3$parameters$profile_upper[2], 2)`. The interval covers 1, so
 the data are consistent with the stated 300 m detection radius, and it
 excludes 0, so the recorders do see a wider landscape than the point surveys.
-`anova()` makes the second point a formal test. A common scale is the
+`disconnected` is `FALSE`, so the likelihood at `kappa = 0` also lies outside
+the cutoff rather than forming a second supported region. `anova()` makes the
+second point a formal test. A common scale is the
 footprint model with `kappa = 0`, and because `kappa` cannot be negative,
 that value lies on the boundary of the parameter space. `anova()` therefore
 reports half the usual chi-square p-value, and its heading says so.

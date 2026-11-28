@@ -126,6 +126,37 @@
 #' center and spread pooled across the data sets, evaluated at the ecological
 #' scale, so the coefficient has the same meaning in every data set.
 #'
+#' **Profile limits.** A profile-likelihood interval for one parameter holds
+#' the values whose joint log-likelihood, with every other parameter refitted,
+#' stays within half the chi-square quantile of the maximum (1.92 units for a
+#' 95% interval). For each parameter the search starts at the estimate and
+#' moves outward on each side, on the log scale for sigma, until it first
+#' finds a value outside that cutoff. It then locates the crossing, which is
+#' the reported limit, so the limits bound the supported region around the
+#' estimate. After finding a limit, the search refits once at that side's
+#' search bound when the bound is finite. If the likelihood is within the
+#' cutoff again there, the `disconnected` column of `$parameters` is `TRUE` and
+#' the printed notes name the parameter. A second region is then also
+#' supported, for example the common scale (`kappa = 0`) under
+#' `scales = "footprint_scaled"`. Compare those structures directly with
+#' `anova()`.
+#'
+#' A limit at the search bound with `bound_limited = TRUE` means the likelihood
+#' stays within the cutoff all the way to that bound, so the bound is not a
+#' confidence limit. Widen `max_D` (and run [kernel_prep()] again) before you
+#' rely on it. A limit is `NA` when no refit could settle it, either because a
+#' refit failed before the cutoff was reached or because a refit found a
+#' higher likelihood than the joint fit. The second case also gives a warning,
+#' because the joint fit missed a better optimum. Refit with additional starts
+#' before you report it.
+#' Any refit with a valid likelihood below the cutoff shows that a value lies
+#' inside the interval, but a value can end the interval only when its refit
+#' converged. Refits start from the estimate, the optimizer's starting values,
+#' a start with every scale at the middle of its search range, and copies of
+#' these with `kappa = 0`. Later refits also start from the nearest solved
+#' point. Sampling the profile at a finite set of points can still miss a
+#' narrow dip in the likelihood.
+#'
 #' **Component fits.** `$fits` holds one `multiScaleR` object per data set at
 #' the jointly estimated scales, with standard errors from the joint fit. Use
 #' them with [plot.multiScaleR()], [plot_marginal_effects()],
@@ -136,8 +167,13 @@
 #' that covariate are not yet available from the component.
 #'
 #' @return An object of class `multiScaleR_joint`, a list with
-#' * `parameters`: estimated parameters (scales in map units, `kappa`, shared
-#'   coefficients) with standard errors and Wald and profile-likelihood limits.
+#' * `parameters`: one row per estimated parameter (scales in map units,
+#'   `kappa`, shared coefficients) with `estimate`, `SE`, and Wald limits
+#'   (`wald_lower`, `wald_upper`). With `profile = TRUE` it adds the profile
+#'   limits (`profile_lower`, `profile_upper`), `bound_limited` (a limit stopped
+#'   at the search bound), and `disconnected` (the likelihood is supported again
+#'   beyond a limit). `at_bound` marks an estimate at a search bound. See
+#'   **Profile limits** in Details.
 #' * `scales`: the apparent scale of each covariate in each data set.
 #' * `fits`: named list of component `multiScaleR` fits.
 #' * `comparison`: log-likelihoods, parameter counts, and the likelihood-ratio
@@ -904,53 +940,116 @@ footprint_sd <- function(type = c("point", "disk", "square", "rectangle", "halfn
 
 
 # Profile-likelihood limits for every parameter, on the optimizer scale.
+# Each limit is the first crossing of the cutoff on its side of the estimate.
+# A verified refit at the search bound beyond that crossing sets
+# `disconnected` when the likelihood is supported again there. A parameter
+# whose profile finds a better optimum, or fails, keeps NA limits with a
+# warning, so the joint fit itself is still returned.
 .msr_joint_profile <- function(fn, theta, value, par, level) {
-  crit <- stats::qchisq(level, 1)
+  cutoff <- value + stats::qchisq(level, 1) / 2
   p <- length(theta)
   limits <- matrix(NA_real_, p, 2L, dimnames = list(names(theta), c("lower", "upper")))
-  limited <- matrix(FALSE, p, 2L, dimnames = dimnames(limits))
+  limited <- disconnected <- matrix(FALSE, p, 2L, dimnames = dimnames(limits))
+  status <- stats::setNames(rep("profile", p), names(theta))
+  midpoint <- theta
+  scales <- which(par$type == "log_sigma")
+  midpoint[scales] <- (par$lower[scales] + par$upper[scales]) / 2
+  starts <- rbind(theta, par$start, midpoint)
+  # Repeat each start with kappa = 0, as .msr_joint_optimize() does, so a
+  # profile refit can reach the common-scale optimum that footprint_scaled
+  # nests.
+  kappa <- par$type == "kappa"
+  if (any(kappa)) {
+    zero <- starts
+    zero[, kappa] <- 0
+    starts <- rbind(starts, zero)
+  }
+  # A refit below the joint optimum, beyond the optimizer's tolerance, means
+  # the joint fit missed a better optimum and its limits would be invalid.
+  optimum_floor <- value - 1e-3
   for (i in seq_len(p)) {
-    others <- setdiff(seq_len(p), i)
-    warm <- theta[others]
-    profile_value <- function(psi) {
-      th <- theta
-      th[i] <- psi
-      if (!length(others)) return(fn(th))
-      g <- function(x) { th[others] <- x; fn(th) }
-      r <- tryCatch(stats::optim(warm, g, method = "L-BFGS-B", lower = par$lower[others],
-                                 upper = par$upper[others], control = list(maxit = 200)),
-                    error = function(e) NULL)
-      if (is.null(r) || !is.finite(r$value)) return(.msr_joint_penalty)
-      warm <<- r$par
-      r$value
+    better <- FALSE
+    fit_at <- function(z, seeds) {
+      fit <- .msr_joint_profile_fit(fn, theta, i, z, par, seeds, cutoff)
+      if (!is.null(fit) && fit$value < optimum_floor) better <<- TRUE
+      fit
     }
-    h <- function(psi) 2 * (profile_value(psi) - value) - crit
-    for (side in 1:2) {
-      warm <- theta[others]
-      end <- if (side == 1L) par$lower[i] else par$upper[i]
-      if (!is.finite(end)) {
-        step <- 0.5
-        end <- theta[[i]] + if (side == 1L) -step else step
-        tries <- 0L
-        while (h(end) < 0 && tries < 12L) {
-          step <- step * 2
-          end <- theta[[i]] + if (side == 1L) -step else step
-          tries <- tries + 1L
-        }
+    sides <- tryCatch({
+      at <- .msr_profile_points(fit_at, starts, cutoff, nearby = p > 1L)
+      lapply(1:2, function(side) {
+        end <- if (side == 1L) par$lower[i] else par$upper[i]
+        .msr_profile_limit(at, theta[[i]], end, cutoff, tol = 1e-4, check_bound = TRUE)
+      })
+    }, error = function(e) e)
+    if (better) {
+      status[i] <- "better_optimum"
+    } else if (inherits(sides, "error")) {
+      status[i] <- "failed"
+    } else {
+      for (side in 1:2) {
+        limits[i, side] <- sides[[side]]$endpoint
+        limited[i, side] <- sides[[side]]$bound_limited
+        disconnected[i, side] <- sides[[side]]$disconnected
       }
-      h_end <- h(end)
-      if (!is.finite(h_end) || h_end < 0) {
-        limits[i, side] <- end
-        limited[i, side] <- TRUE
-        next
-      }
-      warm <- theta[others]
-      root <- tryCatch(stats::uniroot(h, sort(c(theta[[i]], end)), tol = 1e-4)$root,
-                       error = function(e) NA_real_)
-      limits[i, side] <- root
     }
   }
-  list(limits = limits, bound_limited = limited)
+  if (any(status == "better_optimum"))
+    warning("A profile refit found a higher joint likelihood than the fit for ",
+            paste(names(status)[status == "better_optimum"], collapse = ", "),
+            ". Their profile limits are NA. Refit with additional starts before inference.",
+            call. = FALSE)
+  if (any(status == "failed"))
+    warning("Profile limits could not be computed for ",
+            paste(names(status)[status == "failed"], collapse = ", "),
+            " and are NA.", call. = FALSE)
+  list(limits = limits, bound_limited = limited, disconnected = disconnected, status = status)
+}
+
+
+# Refit every other parameter with parameter `index` held at `value`. Keep the
+# lowest converged refit. A refit that stopped early still bounds the profile
+# from above, so it also counts when its value is below `cutoff`. Above the
+# cutoff it counts after one restart from its solution, when that restart
+# converges or cannot lower the value (L-BFGS-B reports code 52 even when it
+# starts at a minimum).
+.msr_joint_profile_fit <- function(fn, theta, index, value, par, starts, cutoff = -Inf) {
+  theta[index] <- value
+  free <- setdiff(seq_along(theta), index)
+  expand <- function(x) { th <- theta; th[free] <- x; th }
+  objective <- function(x) {
+    val <- tryCatch(fn(expand(x)), error = function(e) .msr_joint_penalty)
+    if (is.finite(val)) val else .msr_joint_penalty
+  }
+  if (!length(free)) {
+    val <- objective(numeric())
+    if (val < .msr_joint_penalty) return(list(value = val, par = theta))
+    return(NULL)
+  }
+  lower <- par$lower[free]
+  upper <- par$upper[free]
+  seeds <- unique(starts[, free, drop = FALSE])
+  refit <- function(start) tryCatch(stats::optim(start, objective, method = "L-BFGS-B",
+                                                 lower = lower, upper = upper,
+                                                 control = list(maxit = 200)),
+                                    error = function(e) NULL)
+  best <- NULL
+  for (j in seq_len(nrow(seeds))) {
+    fit <- refit(seeds[j, ])
+    if (is.null(fit) || !is.finite(fit$value) || fit$value >= .msr_joint_penalty) next
+    val <- objective(fit$par)
+    if (!(val < .msr_joint_penalty)) next
+    if (fit$convergence != 0L && !(val < cutoff)) {
+      again <- refit(fit$par)
+      if (is.null(again) || !is.finite(again$value) || again$value >= .msr_joint_penalty) next
+      if (again$convergence != 0L && again$value < val - 1e-6 * max(1, abs(val))) next
+      if (again$value < val) {
+        fit <- again
+        val <- objective(again$par)
+      }
+    }
+    if (is.null(best) || val < best$value) best <- list(value = val, par = expand(fit$par))
+  }
+  best
 }
 
 
@@ -974,6 +1073,7 @@ footprint_sd <- function(type = c("point", "disk", "square", "rectangle", "halfn
     out$profile_lower <- unname(.msr_joint_natural(prof$limits[, 1], par$type))
     out$profile_upper <- unname(.msr_joint_natural(prof$limits[, 2], par$type))
     out$bound_limited <- unname(apply(prof$bound_limited, 1L, any))
+    out$disconnected <- unname(apply(prof$disconnected, 1L, any))
   }
   out$at_bound <- unname(at_bound)
   out

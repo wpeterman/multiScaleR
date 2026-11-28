@@ -1,6 +1,41 @@
 multiScaleR (development version)
 ---------------------------------
 
+* `summary(fit, profile = TRUE)` no longer turns a failed profile refit into
+  a limit. With the default refit backend, a failed refit counted as lying
+  outside the interval, so a limit could land next to the failure. With the
+  analytic backends (`"profile_glm"` and `"joint_nb2"`), a failed nuisance
+  refit stopped `summary()` with an error. Such a limit is now `NA`, and its
+  row is labeled `"profile-unresolved"` in the `interval_method` attribute of
+  `opt_scale`. A refit whose likelihood is below the cutoff still counts
+  toward the interval when the optimizer stops early, and the refit backend
+  restarts such a refit before its value can end the interval, so optimizer
+  warnings alone do not remove a limit. Repeated sigma values reuse cached
+  refits exactly. With four or more scales, the analytic backends start
+  refits from the nearest solved point and recheck each limit from the
+  original starts. In a four-scale test this cut likelihood evaluations by
+  about 45% with identical limits.
+
+* `multiScale_joint()` profile limits now bound the region around the
+  estimate where the likelihood stays within the cutoff. Previously a limit
+  could jump to the search bound when the likelihood came back within the
+  cutoff farther out. A new `disconnected` column in `$parameters`, and a
+  printed note, flag such a second supported region, for example the common
+  scale at `kappa = 0` under `scales = "footprint_scaled"`. Profile refits
+  also start with `kappa = 0`, as the optimizer has since 1.1.0. A profile
+  refit that finds a higher likelihood than the joint fit leaves that
+  parameter's limits `NA` with a warning, instead of reporting limits around
+  a fit that missed its optimum, and a profile that fails no longer stops the
+  joint fit. Printed tables keep profile limits when only some limits are
+  resolved, and a note names any unresolved (`NA`) limit.
+
+* New experimental `scale_information()` measures, before any responses are
+  collected, how much a set of survey sites is expected to tell you about a
+  Gaussian or negative exponential kernel scale. It ranks candidate sites by
+  the information they would add, and allocates additional sites across
+  several plausible scales, optionally within stratum budgets. It takes
+  inputs from `kernel_prep()` or `kernel_prep_by_group()` with `bin = TRUE`.
+
 multiScaleR 1.1.0
 -----------------
 

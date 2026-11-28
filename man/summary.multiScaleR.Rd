@@ -32,7 +32,8 @@ report. Its elements:
 such as \code{"wald"}, \code{"log_wald"}, \code{"profile"}, or \code{"unavailable"}.
 Profile limits that reach a search bound are labeled \code{"profile_bound"}
 by the default refit backend and \code{"profile-bound-limited"} by the
-analytic and joint mixed backends.
+analytic and joint mixed backends. A row with an unresolved endpoint
+has \code{NA} for that endpoint and uses \code{"profile-unresolved"}.
 \item \code{opt_shape}: the same table for the shape parameter under
 \code{kernel = "expow"}, otherwise \code{NULL}.
 \item \code{opt_dist_1d}: distances in map units, with columns \code{Mean}, \verb{2.5\%}, and
@@ -73,8 +74,7 @@ when to use each definition and for the formulas.
 Kernel-scale limits default to Wald intervals from the Hessian. For
 hard-radius landscape and unweighted surface metrics, and every radius
 estimated under \code{kernel = "fixed"}, Hessian standard errors and Wald limits
-are shown as \code{NA}; use \code{profile = TRUE} for profile-likelihood limits. An
-error during profiling is reported rather than returning invalid limits.
+are shown as \code{NA}. Set \code{profile = TRUE} for profile-likelihood limits.
 
 Set \code{dimension = "1d"} to keep the original \code{opt_dist} and \code{opt_distance}
 values in existing scripts. For extraction that does not depend on the
@@ -85,14 +85,54 @@ can change the realized weight in the prepared data.
 }
 
 \section{Profile-likelihood intervals}{
-The default refit backend caches profile results during the current R
-session; the analytic and joint mixed backends recompute them. Set
+A profile-likelihood interval for sigma holds the values whose
+log-likelihood, with the model's other parameters refitted, stays within
+1.92 units of the maximum (half the 95\% chi-square quantile with one degree
+of freedom). The search starts at the estimated sigma and moves outward on
+each side until it first finds a value outside that cutoff, then locates
+the crossing. Each limit therefore bounds the supported range next to the
+estimate. Sampling the curve at a finite set of points can miss a narrow
+dip, or a second supported range farther out. \code{\link[=profile_sigma]{profile_sigma()}} draws the
+curve across the whole search range.
+
+The \code{interval_method} attribute of \code{opt_scale} labels each row:
+\itemize{
+\item \code{"profile"}: both limits were located.
+\item \code{"profile_bound"} (default refit backend) or \code{"profile-bound-limited"}
+(analytic and joint mixed backends): the log-likelihood stays within the
+cutoff all the way to \code{min_D} or \code{max_D}, so that limit is the search
+bound, not a confidence limit. Increase \code{max_D} in \code{\link[=kernel_prep]{kernel_prep()}} and
+refit before you rely on it.
+\item \code{"profile-unresolved"}: no refit could settle a limit, so it is \code{NA}.
+Draw that covariate with \code{\link[=profile_sigma]{profile_sigma()}}, then refit with more starting
+values or a wider search range before you report it.
+}
+
+For the default refit and analytic backends, any refit with a valid
+likelihood below the cutoff shows that a sigma value lies inside the
+interval, even when the optimizer reports that it stopped early. A value
+can end the interval only when its refit converged. The default refit
+backend restarts a refit that stopped early and rechecks values at or above
+the cutoff from the estimate's starting values. With four or more scales,
+the analytic backends start refits from the nearest solved point to save
+time, then recheck each limit from the original starting values.
+
+Some problems stop with an error instead of giving an \code{NA} limit. The
+default refit backend stops when the stored model call cannot be refitted
+at its estimate. The analytic and joint mixed backends stop when the
+estimate fails the profile check, or when a profile refit finds a higher
+likelihood than the fit, which means the fit missed a better optimum. The
+joint mixed backend also stops when a native refit fails. Refit with
+additional starts before inference in those cases.
+
+Exactly repeated points reuse their fitted likelihood within one profile
+calculation. The default refit backend also caches completed interval
+results during the current R session. Set
 \code{options(multiScaleR.profile_cache_max_bytes = 64 * 1024^2)} to bound the
 retained cache entries (64 MiB by default), or set it to zero to disable
 caching and clear retained entries at the next profile request. Oversized
 entries and custom refits are computed without the cache. A failure to
-store a cache key warns and computes the same intervals directly, while
-numerical profile failures still raise errors. The returned refit scale
+store a cache key warns and computes the intervals directly. The refit scale
 table records cache availability in its \code{profile_cache} attribute. The
 option bounds retained entries, not temporary key construction or the
 memory used by the numerical profile.

@@ -49,8 +49,9 @@ This vignette shows what each estimate and interval includes, what it leaves
 out, and how to choose the one your question needs. It works through three
 examples. The first fits a count model and compares two intervals for the same
 prediction. The second checks how well the data locate a single scale of
-effect. The third uses a stored Bayesian fit to separate an expected count from
-a count you might record.
+effect, and how to choose survey sites that would locate it better. The third
+uses a stored Bayesian fit to separate an expected count from a count you might
+record.
 
 Read `vignette("v01-quickstart", package = "multiScaleR")` first. The Bayesian
 example reuses the fitted model from
@@ -277,6 +278,87 @@ direct test at the true scale accepted it in 13 of 16. Test specific scales
 directly rather than reading the grid set as an interval. `?scale_inference`
 describes every element of the result.
 
+## Plan sites that would narrow the interval
+
+The intervals above describe data you already have. Before a survey,
+`scale_information()` estimates how much a set of sites would tell you about
+one scale. It needs only the prepared rasters and the site locations, because
+it measures how strongly each site's kernel mean changes as sigma changes,
+after the coefficients are allowed to adjust. `scale_information()` is
+experimental, and its arguments and output may change.
+
+Suppose only the first 30 of the 100 sites had been surveyed, and the budget
+allows 10 more. The example asks which 10 would best locate the `land2` scale
+if its true value were 250, 500, or 1,000 m. The `land1` kernel mean enters as
+a nuisance column, so its coefficient can change, but its scale stays at the
+value used to prepare the inputs.
+
+```{r plan-sites}
+surveyed  <- 1:30                    # sites already in the design
+reference <- c(250, 500, 1000)       # plausible sigma values for land2, in meters
+nuisance  <- cbind(intercept = 1, land1 = inputs$kernel_dat$land1)
+
+# Information about log sigma at each reference scale with the current sites
+current <- scale_information(inputs, "land2", sigma = reference,
+                             nuisance = nuisance, selected = surveyed)
+
+# Weight each reference scale by 1 / its current information, so each counts
+# equally in proportional terms, then add the 10 sites with the largest
+# average gain, one at a time
+balance <- matrix(1 / current$information$initial, nrow(inputs$kernel_dat),
+                  length(reference), byrow = TRUE)
+plan <- scale_information(inputs, "land2", sigma = reference,
+                          nuisance = nuisance, weights = balance,
+                          selected = surveyed, add = 10)
+plan$added$row                       # sites chosen, in order
+
+# Standard error of log sigma after the additions, as a fraction of the
+# standard error with the 30 current sites
+plan_se <- sqrt(plan$information$initial / plan$information$final)
+round(plan_se, 2)
+
+# The same budget spent on 200 random sets of 10 sites
+set.seed(30)
+candidates <- setdiff(seq_len(nrow(inputs$kernel_dat)), surveyed)
+random_se <- replicate(200, {
+  pick <- c(surveyed, sample(candidates, 10))
+  r <- scale_information(inputs, "land2", sigma = reference,
+                         nuisance = nuisance, weights = balance,
+                         selected = pick)
+  # Relative to the 30 current sites, as for the plan
+  sqrt(plan$information$initial / r$information$final)
+})
+round(apply(random_se, 1, median), 2)     # median random set
+rowMeans(random_se < plan_se)             # share of random sets that do better
+```
+
+**How to read the output:** `plan$added$row` lists the chosen sites in the
+order the search added them. Each later choice accounts for the sites already
+added. The next line gives the standard error of log sigma at each reference
+scale after the additions, as a fraction of its value with the 30 current
+sites. At 500 m, for example, the planned sites shrink it to
+`r round(plan_se[2], 2)` of its current value, which narrows a 95% interval
+for sigma on the log scale by the same proportion. The median random set of 10
+sites reaches only `r round(median(random_se[2, ]), 2)`, and
+`r round(100 * mean(random_se[2, ] < plan_se[2]))`% of the random sets do
+better at that scale. Across the three scales, between
+`r round(100 * min(rowMeans(random_se < plan_se)))`% and
+`r round(100 * max(rowMeans(random_se < plan_se)))`% of random sets beat the
+plan.
+
+Information usually falls steeply as sigma grows, because kernel means differ
+less among sites when each one averages a wider area. Without the `balance`
+weights, the average gain would be dominated by the 250 m reference, and the
+plan would do little for 500 or 1,000 m. Information is linear in the weights,
+so this rescaling changes which sites are chosen but not the ratio between two
+designs at any one scale. These calculations use the default working habitat
+slope of 1 and unit weights, so only the ratios are meaningful here. For
+absolute precision, supply a working slope and weights from a pilot fit, as
+`?scale_information` describes, and read 1 / sqrt(information) as the standard
+error of log sigma. Treat the result as a way to rank designs under a working
+model. After the survey, check the realized interval with
+`summary(fit, profile = TRUE)`.
+
 # Separate an expected count from a count you might record
 
 An interval for an expected count describes uncertainty about a mean. Because a
@@ -436,6 +518,15 @@ scan <- scale_inference(fit_nb, grid_points = 21)
 scan$diagnostics$profile_status   # "localized", "disconnected", "bound_limited", "unresolved"
 scan$profile_set                  # supported regions, in map units
 
+# Before a survey: sites that would best locate one scale (experimental)
+current <- scale_information(inputs, "land2", sigma = c(250, 500, 1000),
+                             selected = 1:30)
+balance <- matrix(1 / current$information$initial, nrow(inputs$kernel_dat), 3,
+                  byrow = TRUE)                  # equal weight for each sigma
+plan <- scale_information(inputs, "land2", sigma = c(250, 500, 1000),
+                          weights = balance, selected = 1:30, add = 10)
+plan$added                                       # sites to add, in order
+
 # 3. Expected response with two kinds of interval
 predict(fit, interval = "confidence", uncertainty = "conditional")  # scales fixed
 predict(fit, interval = "confidence", uncertainty = "joint")        # scales uncertain
@@ -456,6 +547,7 @@ attr(predict(bfit, newdata, kernel_inputs = new_inputs, row_id = "site_year"),
 | `diagnostics()` | Report whether a fit passed the checks a joint interval requires |
 | `summary()`, `kernel_dist()` | Report sigma and the effective distance with their intervals |
 | `scale_inference()` | Scan the likelihood for one scale across the whole search range, with optional bootstrap tests |
+| `scale_information()` | Before a survey, rank or add sites by how much they would tell you about one scale (experimental) |
 | `predict()` | Expected response, with a conditional or joint confidence interval |
 | `multiScale_bayes()` | Estimate a posterior for scales and coefficients |
 | `predict_scales()` | Posterior for the scale of effect in observed or new groups |

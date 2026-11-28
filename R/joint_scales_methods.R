@@ -78,7 +78,9 @@ print.multiScaleR_joint <- function(x, digits = 4, ...) {
 
 .msr_joint_print_table <- function(tab, keep, level, digits) {
   out <- tab[, intersect(keep, names(tab)), drop = FALSE]
-  use_profile <- "profile_lower" %in% names(tab) && any(is.finite(tab$profile_lower))
+  # Show profile limits whenever any limit was resolved, on either side.
+  use_profile <- all(c("profile_lower", "profile_upper") %in% names(tab)) &&
+    any(is.finite(tab$profile_lower) | is.finite(tab$profile_upper))
   lo <- if (use_profile) tab$profile_lower else tab$wald_lower
   hi <- if (use_profile) tab$profile_upper else tab$wald_upper
   label <- if (use_profile) "profile" else "Wald"
@@ -113,6 +115,19 @@ print.multiScaleR_joint <- function(x, digits = 4, ...) {
     notes <- c(notes, paste0("Profile interval reaches a search bound for: ",
                              paste(x$parameters$parameter[x$parameters$bound_limited],
                                    collapse = ", "), "."))
+  if (all(c("profile_lower", "profile_upper") %in% names(x$parameters))) {
+    unresolved <- is.na(x$parameters$profile_lower) | is.na(x$parameters$profile_upper)
+    if (any(unresolved))
+      notes <- c(notes, paste0("Profile limit unresolved (NA) for: ",
+                               paste(x$parameters$parameter[unresolved], collapse = ", "),
+                               ". A refit failed before the likelihood cutoff, or the profile ",
+                               "found a better optimum (see the warning from multiScale_joint())."))
+  }
+  if ("disconnected" %in% names(x$parameters) && any(x$parameters$disconnected))
+    notes <- c(notes, paste0("Likelihood also supported beyond the profile limits for: ",
+                             paste(x$parameters$parameter[x$parameters$disconnected],
+                                   collapse = ", "),
+                             ". The limits cover the region around the estimate; see ?multiScale_joint."))
   if (identical(x$uncertainty$method, "hessian"))
     notes <- c(notes, "Standard errors assume the data sets are independent given the covariates.")
   if (identical(x$uncertainty$method, "jackknife"))

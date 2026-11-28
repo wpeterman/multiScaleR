@@ -97,6 +97,12 @@ reference:
       - prepare_unmarked_data
       - validate_unmarked_data
       - estimate_multiscale_ram
+  - title: Plan surveys
+    desc: >
+      Measure how much candidate survey sites can tell you about a kernel
+      scale before you collect responses (experimental).
+    contents:
+      - scale_information
   - title: Optimize scales of effect
     desc: >
       Estimate the scale of effect for each covariate by maximum likelihood

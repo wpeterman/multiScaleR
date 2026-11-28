@@ -248,7 +248,7 @@ profile_sigma_intervals <- function(object,
                       ncol = 2,
                       dimnames = list(row.names(object$scale_est),
                                       c("2.5%", "97.5%")))
-  method <- rep("wald", n_covs)
+  method <- rep("profile-unresolved", n_covs)
   names(method) <- row.names(object$scale_est)
 
   for (idx in seq_len(n_covs)) {
@@ -288,18 +288,29 @@ profile_single_sigma <- function(object,
   cache <- new.env(parent = emptyenv())
 
   eval_point <- function(candidate, start_full) {
-    key <- format(signif(candidate, 12), scientific = FALSE, trim = TRUE)
+    key <- .msr_profile_point_key(candidate)
     if (exists(key, envir = cache, inherits = FALSE)) {
       return(get(key, envir = cache, inherits = FALSE))
     }
 
-    fit <- profile_eval(object = object,
-                        fixed_index = fixed_index,
-                        fixed_value = candidate,
-                        start_full = start_full,
-                        lower = lower,
-                        upper = upper)
-    assign(key, fit, envir = cache)
+    evaluate <- function(start) profile_eval(object, fixed_index, candidate, start, lower, upper)
+    fit <- evaluate(start_full)
+    # A warm fit can establish support. Check the original start before
+    # rejecting a candidate or using its likelihood at a search bound.
+    bound <- candidate == lower[fixed_index] || candidate == upper[fixed_index]
+    if ((bound || !.msr_refit_profile_ok(fit, cutoff) || fit$value >= cutoff) &&
+        !identical(start_full[-fixed_index], mle_fit$par_full[-fixed_index])) {
+      fit <- .msr_better_refit(fit, evaluate(mle_fit$par_full), cutoff)
+    }
+    # L-BFGS-B often ends refit likelihoods with code 52, an abnormal line
+    # search, including when it starts at a minimum. Restart once from the
+    # returned point before a value at or above the cutoff can end the
+    # interval. A restart that cannot lower the value confirms the point.
+    if (.msr_refit_profile_value_ok(fit) && fit$value >= cutoff &&
+        !isTRUE(fit$convergence == 0L)) {
+      fit <- .msr_better_refit(fit, .msr_settle_refit(fit, evaluate(fit$par_full)), cutoff)
+    }
+    if (.msr_refit_profile_ok(fit, cutoff)) assign(key, fit, envir = cache)
     fit
   }
 
@@ -321,15 +332,42 @@ profile_single_sigma <- function(object,
                                    max_expand = max_expand,
                                    refine_steps = refine_steps)
 
-  list(
-    interval = c(lower_side$endpoint, upper_side$endpoint),
-    method = if (identical(lower_side$method, "profile") &&
-                 identical(upper_side$method, "profile")) {
-      "profile"
-    } else {
-      "profile_bound"
-    }
-  )
+  sides <- c(lower_side$method, upper_side$method)
+  method <- if ("profile-unresolved" %in% sides) "profile-unresolved" else
+    if ("profile_bound" %in% sides) "profile_bound" else "profile"
+  list(interval = c(lower_side$endpoint, upper_side$endpoint), method = method)
+}
+
+
+# A refit value is valid when it is finite and below the optimizer penalty
+# (kernel_scale_fn() returns 1e60 and profile_eval() 1e20 for failed refits).
+.msr_refit_profile_value_ok <- function(fit) {
+  is.list(fit) && is.numeric(fit$value) && length(fit$value) == 1L &&
+    is.finite(fit$value) && fit$value < 1e20
+}
+
+# Any valid refit value bounds the profile from above, so a value below the
+# cutoff places sigma inside the interval whatever the optimizer code. A value
+# at or above the cutoff can end the interval only when its refit converged,
+# or when a restart from it could not lower the value (`settled`).
+.msr_refit_profile_ok <- function(fit, cutoff) {
+  .msr_refit_profile_value_ok(fit) &&
+    (fit$value < cutoff || isTRUE(fit$convergence == 0L) || isTRUE(fit$settled))
+}
+
+# Mark a restart that did not lower the value of an unconverged refit beyond
+# a relative 1e-6 as settled.
+.msr_settle_refit <- function(fit, again) {
+  if (.msr_refit_profile_value_ok(again) && !isTRUE(again$convergence == 0L) &&
+      again$value >= fit$value - 1e-6 * max(1, abs(fit$value)))
+    again$settled <- TRUE
+  again
+}
+
+# Keep the usable refit with the lower value.
+.msr_better_refit <- function(fit, other, cutoff) {
+  if (.msr_refit_profile_ok(other, cutoff) &&
+      (!.msr_refit_profile_ok(fit, cutoff) || other$value < fit$value)) other else fit
 }
 
 
@@ -344,7 +382,8 @@ profile_sigma_side <- function(direction,
                                factor = 1.5) {
 
   tol <- sqrt(.Machine$double.eps)
-  if (abs(mle_sigma - boundary) <= tol) {
+  unresolved <- list(endpoint = NA_real_, method = "profile-unresolved")
+  if (mle_sigma == boundary) {
     return(list(endpoint = boundary, method = "profile_bound"))
   }
 
@@ -352,9 +391,7 @@ profile_sigma_side <- function(direction,
   inside_fit <- mle_fit
   candidate <- next_profile_point(mle_sigma, boundary, direction, factor)
 
-  if (abs(candidate - inside_value) <= tol) {
-    return(list(endpoint = boundary, method = "profile_bound"))
-  }
+  if (candidate == inside_value) candidate <- boundary
 
   outside_value <- NA_real_
   outside_fit <- NULL
@@ -362,7 +399,8 @@ profile_sigma_side <- function(direction,
   for (step in seq_len(max_expand)) {
     fit <- eval_point(candidate, inside_fit$par_full)
 
-    if (!is.finite(fit$value) || fit$value >= cutoff) {
+    if (!.msr_refit_profile_ok(fit, cutoff)) return(unresolved)
+    if (fit$value >= cutoff) {
       outside_value <- candidate
       outside_fit <- fit
       break
@@ -371,21 +409,20 @@ profile_sigma_side <- function(direction,
     inside_value <- candidate
     inside_fit <- fit
 
-    if (abs(candidate - boundary) <= tol) {
+    if (candidate == boundary) {
       return(list(endpoint = boundary, method = "profile_bound"))
     }
 
     next_candidate <- next_profile_point(candidate, boundary, direction, factor)
-    if (abs(next_candidate - candidate) <= tol) {
-      return(list(endpoint = boundary, method = "profile_bound"))
-    }
-    candidate <- next_candidate
+    candidate <- if (next_candidate == candidate) boundary else next_candidate
   }
 
   if (is.null(outside_fit)) {
     boundary_fit <- eval_point(boundary, inside_fit$par_full)
-    if (is.finite(boundary_fit$value) && boundary_fit$value >= cutoff) {
+    if (!.msr_refit_profile_ok(boundary_fit, cutoff)) return(unresolved)
+    if (boundary_fit$value >= cutoff) {
       outside_value <- boundary
+      outside_fit <- boundary_fit
     } else {
       return(list(endpoint = boundary, method = "profile_bound"))
     }
@@ -398,11 +435,15 @@ profile_sigma_side <- function(direction,
     }
 
     mid_fit <- eval_point(mid, inside_fit$par_full)
-    if (is.finite(mid_fit$value) && mid_fit$value < cutoff) {
+    if (!.msr_refit_profile_ok(mid_fit, cutoff) && !identical(inside_fit$par_full, outside_fit$par_full))
+      mid_fit <- eval_point(mid, outside_fit$par_full)
+    if (!.msr_refit_profile_ok(mid_fit, cutoff)) return(unresolved)
+    if (mid_fit$value < cutoff) {
       inside_value <- mid
       inside_fit <- mid_fit
     } else {
       outside_value <- mid
+      outside_fit <- mid_fit
     }
   }
 
