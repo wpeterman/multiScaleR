@@ -78,6 +78,30 @@ multiScaleR (development version)
   several plausible scales, optionally within stratum budgets. It takes
   inputs from `kernel_prep()` or `kernel_prep_by_group()` with `bin = TRUE`.
 
+* `kernel_scale.raster()` maps Gaussian kernel means with `terra::focal()`
+  when terra 1.9-50 or later is installed, also under the default
+  `fft = TRUE`. The Gaussian window is separable, and terra evaluates it as
+  two one-dimensional passes on several threads. On a 1000 x 1000 layer with
+  missing cells, a Gaussian kernel mean took 0.05 to 0.11 s instead of 0.5 to
+  2.4 s (8 to 22 times faster), with the same values to rounding error. Other
+  kernels, `match_buffer = TRUE`, and the landscape and surface metrics keep
+  the FFT.
+
+* The FFT used by `kernel_scale.raster()` is faster. A kernel mean takes its
+  value and weight sums from one complex transform instead of two
+  (`match_buffer = TRUE` kernel means from one convolution instead of two),
+  which made kernel means 1.3 to 2 times faster on a 1000 x 1000 layer. When
+  a transform length has a prime factor above 100, which slows R's FFT
+  sharply, it is now padded to the next length whose only prime factors are
+  2, 3, and 5. At such lengths, kernel means and landscape and surface
+  metrics ran 7 to 8.5 times faster. Values are centered before the
+  transform, so layers with large values, such as elevation, lose less
+  precision. Results agree with the previous version to rounding error.
+
+* `plot.multiScaleR()` draws its interval band once. It drew one copy per
+  plotted distance (200), whose transparency stacked into the solid band you
+  see. The band looks the same.
+
 multiScaleR 1.1.0
 -----------------
 

@@ -132,6 +132,24 @@ test_that("plot.multiScaleR includes the dimensional definition in its caption",
   expect_match(opt_plots[[1]]$labels$caption, "95% CI")
 })
 
+test_that("plot.multiScaleR draws its interval band as one rectangle", {
+  fix <- make_core_fixture()
+
+  open_null_device()
+  on.exit(grDevices::dev.off(), add = TRUE)
+
+  opt_plots <- plot(fix$opt)
+  layers <- opt_plots[[1]]$layers
+  band <- which(vapply(layers, function(l) inherits(l$geom, "GeomRect"), logical(1)))
+  expect_length(band, 1L)
+  band_data <- ggplot2::layer_data(opt_plots[[1]], band)
+  expect_equal(nrow(band_data), 1L)
+  # The band spans the distance interval in the summary table.
+  dist_ci <- summary(fix$opt)$opt_dist[1, 2:3]
+  expect_equal(unname(unlist(band_data[1, c("xmin", "xmax")])), unname(unlist(dist_ci)),
+               tolerance = 1e-10)
+})
+
 test_that("plot_marginal_effects covers unmarked and zeroinfl models", {
   unmark <- make_unmarked_fixture()
 

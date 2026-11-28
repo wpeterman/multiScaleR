@@ -45,7 +45,10 @@
 #'   `match_buffer = TRUE` and by hard-radius metrics. Default: `0.975`.
 #' @param fft Logical. If `TRUE` (default), smoothing uses fast Fourier
 #'   transform (FFT) convolution, which is much faster for large rasters and
-#'   wide kernels. Set `FALSE` for direct moving-window (focal) calculations.
+#'   wide kernels. One exception: with terra 1.9-50 or later, Gaussian kernel
+#'   means (without `match_buffer`) use [terra::focal()], which handles the
+#'   separable Gaussian window faster still and gives the same values. Set
+#'   `FALSE` for direct moving-window (focal) calculations of every covariate.
 #'   Both engines support kernel means and the declared surface and landscape
 #'   metrics, with the same support and missing-value rules.
 #' @param scale_center Logical. If `TRUE`, each smoothed layer is centered and
@@ -181,6 +184,14 @@
 #' map, return `NA`. Weighted SQ over constant values returns zero, while the
 #' standardized higher moments stay undefined when the spread is zero. Use
 #' `fft = FALSE` mainly to confirm a result, because it can be much slower.
+#'
+#' The Gaussian kernel is the exception. Its square window is separable: each
+#' weight is the product of a row weight and a column weight. terra 1.9-50 and
+#' later evaluate such a window in [terra::focal()] as two one-dimensional
+#' passes, on several threads and block by block. That is faster than the FFT
+#' and needs less memory for large rasters, so `fft = TRUE` sends Gaussian
+#' kernel means there. The windows of the other kernels, and the circular
+#' `match_buffer` footprint, are not separable and keep the FFT.
 #'
 #' # Standardize and clamp for prediction
 #'
@@ -591,72 +602,18 @@ kernel_scale.raster <- function(raster_stack,
   }
 
 
-  smooth_list <- wt_list <-  vector('list', length(sigma))
-  out <- rast(raster_stack[[1]])
+  smooth_list <- vector('list', length(sigma))
 
-  for(i in 1:length(sigma)){
-    # lyr <- covs[i]
+  for(i in seq_along(sigma)){
     lyr <- var[i]
-
-    if (match_buffer) {
-      smooth_list[[i]] <- .msr_kernel_raster_one(raster_stack[[lyr]], sigma[i],
-        shape[i], kernel, pct_wt, fft, na.rm, buffer_radius = buffer_radius)
-      next
-    }
-
-    mx <- kernel_dist(kernel = kernel,
-                      dimension = "1d",
-                      sigma = sigma[i],
-                      shape = shape[i],
-                      prob = pct_wt)
-
-    r_res <- res(raster_stack)[1]
-    focal_d <- ceiling(mx / r_res) * 2
-
-    if((focal_d %% 2) == 0) {
-      focal_d <- focal_d + 1
-    }
-
-    mat <- matrix(0, focal_d, focal_d)
-    r_wt <- rast(mat)
-    crs(r_wt) <- crs(raster_stack)
-    cntr_crd <- cellFromRowCol(r_wt, focal_d/2, focal_d/2)
-    cntr_crd <- xyFromCell(r_wt, ceiling(length(mat)/2))
-    cell_crds <- crds(r_wt)
-    r_wt[] <- rdist(cntr_crd, cell_crds)[1,] * r_res
-    r_wt[] <- scale_type_r(d = as.vector(r_wt),
-                           kernel = kernel,
-                           sigma = sigma[i],
-                           shape = shape[i],
-                           output = 'wts')
-
-
-    wt_mat <- as.matrix(r_wt, wide = T)
-
-    if(verbose){
+    if(verbose && !match_buffer){
       cat(paste0("\nSmoothing spatRaster ",i, " of ", length(sigma), ": ",lyr," at sigma = ",floor(sigma[i]),"\n"))
     }
-    if(isTRUE(fft)){
-      mat <- as.matrix(raster_stack[[lyr]], wide = T)
-
-      fft_mat <- fft_convolution(mat,
-                                 wt_mat,
-                                 fun = "mean",
-                                 na.rm = na.rm)
-      values(out) <- as.vector(fft_mat)
-
-      smooth_list[[i]] <- out
-    } else {
-      # Name the window and raster sizes before terra refuses a large window.
-      .msr_check_focal_window(wt_mat, raster_stack[[lyr]])
-      smooth_list[[i]] <- focal(raster_stack[[lyr]],
-                                w = wt_mat,
-                                fun = "mean",
-                                na.rm = na.rm,
-                                na.policy = "omit",
-                                expand = F)
-    }
-
+    # One kernel mean per layer, with the window and smoothing-engine rules
+    # shared with the scale_vars path (.msr_kernel_raster_one()). Without
+    # match_buffer, buffer_radius is NULL and the pct_wt window is used.
+    smooth_list[[i]] <- .msr_kernel_raster_one(raster_stack[[lyr]], sigma[i],
+      shape[i], kernel, pct_wt, fft, na.rm, buffer_radius = buffer_radius)
   }
   smooth_stack <- rast(smooth_list)
   names(smooth_stack) <- names(raster_stack)

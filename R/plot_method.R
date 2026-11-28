@@ -155,11 +155,15 @@ plot.multiScaleR <- function(x,
       label <- paste0(label, "\n95% CI: ", round(scale_lci, 2), " - ", round(scale_uci, 2))
     }
 
+    # Draw the interval band once. A geom_rect() that inherits the curve data
+    # draws one copy per row (200); at alpha = 0.25 those copies stacked into
+    # an opaque band, which is the look this single opaque rectangle keeps.
+    # Fixed (unmapped) limits leave the axis ranges to the curve, as before.
     plot_ <- ggplot(data = df, aes(x = dist, y = wt)) +
       {if(isTRUE(scale_dist) && all(is.finite(c(scale_lci, scale_uci))))
-        geom_rect(xmin = scale_lci, xmax = scale_uci, ymin = -Inf, ymax = Inf,
-                  fill = 'lightgrey', alpha = 0.25)
-
+        geom_rect(data = data.frame(band = 1), inherit.aes = FALSE,
+                  xmin = scale_lci, xmax = scale_uci, ymin = -Inf, ymax = Inf,
+                  fill = 'lightgrey')
       } +
       {if(isTRUE(scale_dist))
         geom_vline(xintercept = scale_d,

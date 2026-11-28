@@ -70,7 +70,10 @@ is not the share of planar weight within the window. Ignored when
 
 \item{fft}{Logical. If \code{TRUE} (default), smoothing uses fast Fourier
 transform (FFT) convolution, which is much faster for large rasters and
-wide kernels. Set \code{FALSE} for direct moving-window (focal) calculations.
+wide kernels. One exception: with terra 1.9-50 or later, Gaussian kernel
+means (without \code{match_buffer}) use \code{\link[terra:focal]{terra::focal()}}, which handles the
+separable Gaussian window faster still and gives the same values. Set
+\code{FALSE} for direct moving-window (focal) calculations of every covariate.
 Both engines support kernel means and the declared surface and landscape
 metrics, with the same support and missing-value rules.}
 
@@ -229,6 +232,14 @@ missing in the output, so smoothing never fills unmapped locations. With
 map, return \code{NA}. Weighted SQ over constant values returns zero, while the
 standardized higher moments stay undefined when the spread is zero. Use
 \code{fft = FALSE} mainly to confirm a result, because it can be much slower.
+
+The Gaussian kernel is the exception. Its square window is separable: each
+weight is the product of a row weight and a column weight. terra 1.9-50 and
+later evaluate such a window in \code{\link[terra:focal]{terra::focal()}} as two one-dimensional
+passes, on several threads and block by block. That is faster than the FFT
+and needs less memory for large rasters, so \code{fft = TRUE} sends Gaussian
+kernel means there. The windows of the other kernels, and the circular
+\code{match_buffer} footprint, are not separable and keep the FFT.
 }
 
 \section{Standardize and clamp for prediction}{

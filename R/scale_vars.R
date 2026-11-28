@@ -1132,21 +1132,29 @@ print.multiScaleR_vars <- function(x, ...) {
   if (!is.null(buffer_radius)) {
     if (!isTRUE(na.rm))
       stop("Prepared-buffer projection requires finite-cell normalization.", call. = FALSE)
-    convolve <- if (isTRUE(fft)) fft_convolution else .msr_focal_convolution
     weights <- .surface_kernel_weight_matrix(raster, sigma, shape, kernel,
                                               pct_wt, buffer_radius)
     values <- terra::as.matrix(raster, wide = TRUE)
     valid <- is.finite(values)
-    zeroed <- values
-    zeroed[!valid] <- 0
-    # Sum convolutions normalize against actual mapped finite support, including
-    # raster edges. Keep the original central-cell mask as the projection domain.
-    s0 <- convolve(matrix(as.numeric(valid), nrow(values), ncol(values)),
-                           weights, fun = "sum", na.rm = TRUE)
-    s1 <- convolve(zeroed, weights, fun = "sum", na.rm = TRUE)
-    result <- s1 / s0
-    result[!is.finite(s0) | s0 <= 0] <- NA_real_
-    result[t(!valid)] <- NA_real_
+    if (isTRUE(fft)) {
+      # The finite-support mean of fft_convolution() is the ratio s1 / s0
+      # below, with both sums taken from one transform. Non-finite cells are
+      # set to NA so that it masks the same cells.
+      values[!valid] <- NA_real_
+      result <- fft_convolution(values, weights, fun = "mean", na.rm = TRUE)
+    } else {
+      zeroed <- values
+      zeroed[!valid] <- 0
+      # Sum convolutions normalize against actual mapped finite support,
+      # including raster edges. Keep the original central-cell mask as the
+      # projection domain.
+      s0 <- .msr_focal_convolution(matrix(as.numeric(valid), nrow(values), ncol(values)),
+                                   weights, fun = "sum", na.rm = TRUE)
+      s1 <- .msr_focal_convolution(zeroed, weights, fun = "sum", na.rm = TRUE)
+      result <- s1 / s0
+      result[!is.finite(s0) | s0 <= 0] <- NA_real_
+      result[t(!valid)] <- NA_real_
+    }
     out <- terra::rast(raster)
     terra::values(out) <- as.vector(result)
     return(out)
@@ -1176,7 +1184,10 @@ print.multiScaleR_vars <- function(x, ...) {
                          output = "wts")
 
   wt_mat <- terra::as.matrix(r_wt, wide = TRUE)
-  if (isTRUE(fft)) {
+  # With fft = TRUE, a separable (Gaussian) window still goes to
+  # terra::focal(), which is faster for it and gives the same values. See
+  # .msr_use_separable_focal().
+  if (isTRUE(fft) && !.msr_use_separable_focal(kernel, wt_mat, raster)) {
     mat <- terra::as.matrix(raster, wide = TRUE)
     out_mat <- fft_convolution(mat,
                                wt_mat,
@@ -1194,4 +1205,27 @@ print.multiScaleR_vars <- function(x, ...) {
                  na.policy = "omit",
                  expand = FALSE)
   }
+}
+
+
+# Should a kernel-mean window go to terra::focal() even when fft = TRUE?
+# For fun = "sum" or "mean", terra::focal() tests whether the weight window is
+# rank one (an outer product of a column and a row) and, if so, evaluates it
+# as two one-dimensional passes, multithreaded and block by block. It then
+# needs neither the whole raster in memory nor padded transforms. A Gaussian
+# window is the outer product of two one-dimensional Gaussians, so a Gaussian
+# kernel mean is faster through focal() than through the FFT and gives the
+# same values to rounding error. terra's test allows an absolute deviation of
+# 1e-10 per weight when no weight exceeds 1 (our windows sum to 1), and a
+# Gaussian window departs from an outer product only by rounding, so it always
+# takes the separable path. That path is the default since terra 1.9-25,
+# 1.9-46 fixed a focal() error at chunk boundaries, and 1.9-50 is the version
+# verified here. Older
+# versions, the other kernels (whose windows are not separable, so focal()
+# would sum every window cell directly), and windows larger than focal()
+# accepts keep the FFT.
+.msr_use_separable_focal <- function(kernel, w, raster) {
+  identical(kernel, "gaussian") &&
+    utils::packageVersion("terra") >= "1.9-50" &&
+    nrow(w) <= 2 * terra::nrow(raster) && ncol(w) <= 2 * terra::ncol(raster)
 }
