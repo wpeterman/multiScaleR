@@ -67,12 +67,14 @@
 #'   (`256`) reproduces exact optimization results to several significant
 #'   figures. Ignored when `bin = FALSE`.
 #' @param store_cell_data Logical. If `TRUE` (default), the per-cell distances
-#'   (`d_list`) and values (`raw_cov`) are kept. If `FALSE`, they are dropped
-#'   after binning, often shrinking the object by one to two orders of
-#'   magnitude. This lean mode needs `bin = TRUE` and only kernel means. With
-#'   landscape or surface metrics, or `bin = FALSE`, the cell data are kept
-#'   and a message says so. The bins suffice for optimization,
-#'   [profile_sigma()], and the final refit.
+#'   (`d_list`) and values (`raw_cov`) are kept. If `FALSE`, only the distance
+#'   bins are kept, often shrinking the object by one to two orders of
+#'   magnitude. This lean mode needs `bin = TRUE` and only kernel means. It
+#'   also prepares the inputs faster and in much less memory, because each
+#'   point's cells are binned as they are read instead of being stored first
+#'   (see "Manage memory" below). With landscape or surface metrics, or
+#'   `bin = FALSE`, the cell data are kept and a message says so. The bins
+#'   suffice for optimization, [profile_sigma()], and the final refit.
 #'
 #' @return An object of class `multiScaleR_data`, a list. Its full structure
 #' is described in [multiScaleR_data-class]. The parts you use directly:
@@ -114,6 +116,23 @@
 #' object and the memory needed for parallel optimization with
 #' [estimate_multiscale_ram()]. When every covariate is a kernel mean,
 #' `store_cell_data = FALSE` keeps only the bins.
+#'
+#' Lean mode also reads the cells differently. The full preparation extracts
+#' every buffer with `exactextractr` and holds all points' cells until the
+#' bins are built, so its memory grows with the number of points times the
+#' cells per buffer. In lean mode, `kernel_prep()` instead finds each buffer's
+#' cells directly on the raster grid, reads the raster in windows of about
+#' 64 MB (larger only when a single buffer needs more), and adds each point's
+#' cells to its bins as it reads them. Memory then depends on the number of
+#' points and bins rather than on the number of cells, and preparation is
+#' many times faster. The cells, distances, and bins
+#' are the same as those of the extraction: each buffer is the 120-sided
+#' polygon that `sf::st_buffer()` builds, and every cell that shares area with
+#' it is included. The starting covariates in `kernel_dat` agree to rounding
+#' error. This applies to point geometries in a projected CRS shared with the
+#' raster. In other cases, or after `options(multiScaleR.fast_bins = FALSE)`,
+#' lean mode extracts the cells as the full preparation does and drops them
+#' after binning.
 #'
 #' # Related preparation functions
 #'
@@ -303,17 +322,8 @@ kernel_prep <- function(pts,
                           "sf"), collapse = "|"), class(pts))))
       stop("`pts` must be terra or sf class object")
 
-    # if (class(pts)[1] == "sf") {
-    if(any(grep(paste(c("sfc", "sfc_MULTIPOINT", "sf"), collapse = "|"),
-                class(pts)))){
-      buff_poly <- st_buffer(pts,
-                             dist = max_D)
-    }
-
     if(class(pts)[1] == "SpatVector"){
       pts <- st_as_sf(pts)
-      buff_poly <- st_buffer(pts,
-                             dist = max_D)
     }
 
     if(nrow(pts) == 0){
@@ -324,18 +334,6 @@ kernel_prep <- function(pts,
       cat(paste0("\nExtracting values from raster layers...\n"))
     }
 
-    # Extract, convert, and compute distances in batches of points so the full
-    # extraction table (values, x, y, coverage fraction, and cell for every cell
-    # in every buffer) never sits in memory at once. Each point's buffer is
-    # extracted independently, so results are identical to a single call.
-    n_pts_all <- dim(pts)[1]
-    batch_size <- 25L
-    batches <- split(seq_len(n_pts_all),
-                     ceiling(seq_len(n_pts_all) / batch_size))
-    need_cells <- .msr_needs_cells(scale_vars)
-    single_layer <- nlyr(raster_stack) == 1
-    cell_list <- vector("list", n_pts_all)
-    D <- vector("list", n_pts_all)
     # The lower bound of the sigma search is one cell width, as in
     # kernel_prep_by_group(). It used to be the distance between the first two
     # cells extracted for the first point. Those are neighbors in one row
@@ -343,90 +341,129 @@ kernel_prep <- function(pts,
     # cell lies on the next row and min_D became several cells wide.
     min_D <- floor(terra::res(raster_stack)[1])
 
-    if(isTRUE(progress)){
-      pb = txtProgressBar(min = 0,
-                          max = n_pts_all,
-                          initial = 0,
-                          char = "*",
-                          style = 3)
+    n_pts <- dim(pts)[1]
+    point_ids <- row.names(pts)
+    if (is.null(point_ids) || length(point_ids) != n_pts ||
+        anyNA(point_ids) || any(!nzchar(point_ids)) || anyDuplicated(point_ids)) {
+      point_ids <- as.character(seq_len(n_pts))
     }
 
-    for (b in batches) {
-      r_ext <- exact_extract(raster_stack,
-                             buff_poly[b, ],
-                             include_xy = T,
-                             include_cell = need_cells,
-                             progress = FALSE)
-      for (j in seq_along(b)) {
-        i <- b[j]
-        df <- r_ext[[j]]
-        if (single_layer) {
-          c_names <- colnames(df)
-          c_names[1] <- names(raster_stack)
-          colnames(df) <- c_names
-        }
-        xy <- df[, c("x", "y")]
-        cell_list[[i]] <- df_to_values(df)
-        D[[i]] <- rdist(st_coordinates(pts[i,]), xy)[1,] / unit_conv
-        r_ext[j] <- list(NULL)
-      }
-      rm(r_ext, df, xy)
-      if(isTRUE(progress)){
-        setTxtProgressBar(pb, max(b))
-      }
+    # Lean preparation of kernel means bins each point's cells as they are
+    # read and never stores them. It gives the same bins as the extraction
+    # below in a fraction of the time and memory (R/kernel_bins_fast.R).
+    fast <- NULL
+    if (.msr_fast_bins_ok(pts, list(raster_stack), scale_vars, bin,
+                          store_cell_data)) {
+      fast <- .msr_fast_kernel_bins(
+        xy = st_coordinates(pts), rasters = list(main = raster_stack),
+        group = rep("main", n_pts), max_D = max_D, scale_vars = scale_vars,
+        sigma = sigma / unit_conv, shape = shape, kernel = kernel,
+        nbins = nbins, point_ids = point_ids, progress = progress
+      )
     }
-    if(isTRUE(progress)){
-      close(pb)
+    D <- cell_list <- NULL
+
+    if (is.null(fast)) {
+      buff_poly <- st_buffer(pts,
+                             dist = max_D)
+
+      # Extract, convert, and compute distances in batches of points so the
+      # full extraction table (values, x, y, coverage fraction, and cell for
+      # every cell in every buffer) never sits in memory at once. Each point's
+      # buffer is extracted independently, so results are identical to a
+      # single call.
+      n_pts_all <- dim(pts)[1]
+      batch_size <- 25L
+      batches <- split(seq_len(n_pts_all),
+                       ceiling(seq_len(n_pts_all) / batch_size))
+      need_cells <- .msr_needs_cells(scale_vars)
+      single_layer <- nlyr(raster_stack) == 1
+      cell_list <- vector("list", n_pts_all)
+      D <- vector("list", n_pts_all)
+
+      if(isTRUE(progress)){
+        pb = txtProgressBar(min = 0,
+                            max = n_pts_all,
+                            initial = 0,
+                            char = "*",
+                            style = 3)
+      }
+
+      for (b in batches) {
+        r_ext <- exact_extract(raster_stack,
+                               buff_poly[b, ],
+                               include_xy = T,
+                               include_cell = need_cells,
+                               progress = FALSE)
+        for (j in seq_along(b)) {
+          i <- b[j]
+          df <- r_ext[[j]]
+          if (single_layer) {
+            c_names <- colnames(df)
+            c_names[1] <- names(raster_stack)
+            colnames(df) <- c_names
+          }
+          xy <- df[, c("x", "y")]
+          cell_list[[i]] <- df_to_values(df)
+          D[[i]] <- rdist(st_coordinates(pts[i,]), xy)[1,] / unit_conv
+          r_ext[j] <- list(NULL)
+        }
+        rm(r_ext, df, xy)
+        if(isTRUE(progress)){
+          setTxtProgressBar(pb, max(b))
+        }
+      }
+      if(isTRUE(progress)){
+        close(pb)
+      }
     }
   } ## End ifelse for projected points
-
-  n_pts <- dim(pts)[1]
-  point_ids <- row.names(pts)
-  if (is.null(point_ids) || length(point_ids) != n_pts ||
-      anyNA(point_ids) || any(!nzchar(point_ids)) || anyDuplicated(point_ids)) {
-    point_ids <- as.character(seq_len(n_pts))
-  }
 
   cov.w <- matrix(NA_real_,
                   nrow = n_pts,
                   ncol = nrow(scale_vars))
   colnames(cov.w) <- scale_vars$covariate
   rownames(cov.w) <- point_ids
-  names(D) <- point_ids
-  names(cell_list) <- point_ids
   sigma <- sigma / unit_conv
 
-  if(isTRUE(progress)){
-    cat(paste0("\nCalculating weights...\n"))
+  if (!is.null(fast)) {
+    # The fast engine already returned the starting kernel means.
+    cov.w[] <- fast$cov
+  } else {
+    names(D) <- point_ids
+    names(cell_list) <- point_ids
 
-
-    pb = txtProgressBar(min = 0,
-                        max = dim(pts)[1],
-                        initial = 0,
-                        char = "*",
-                        style = 3)
-  }
-  # system.time(
-  for(i in seq_len(n_pts)){
     if(isTRUE(progress)){
-      setTxtProgressBar(pb,i)
+      cat(paste0("\nCalculating weights...\n"))
+
+
+      pb = txtProgressBar(min = 0,
+                          max = dim(pts)[1],
+                          initial = 0,
+                          char = "*",
+                          style = 3)
     }
+    for(i in seq_len(n_pts)){
+      if(isTRUE(progress)){
+        setTxtProgressBar(pb,i)
+      }
 
-    cov.w[i,] <- .msr_eval_scale_vars(
-      d = D[[i]],
-      cov_df = cell_list[[i]],
-      scale_vars = scale_vars,
-      sigma = sigma,
-      shape = shape,
-      kernel = kernel,
-      unit_conv = unit_conv,
-      resolution = terra::res(raster_stack)[[1]],
-      n_cols = terra::ncol(raster_stack)
-    )
+      cov.w[i,] <- .msr_eval_scale_vars(
+        d = D[[i]],
+        cov_df = cell_list[[i]],
+        scale_vars = scale_vars,
+        sigma = sigma,
+        shape = shape,
+        kernel = kernel,
+        unit_conv = unit_conv,
+        resolution = terra::res(raster_stack)[[1]],
+        n_cols = terra::ncol(raster_stack)
+      )
 
-  }
-  if(isTRUE(progress)){
-    close(pb)
+    }
+    if(isTRUE(progress)){
+      close(pb)
+    }
   }
 
   validate_covariates_before_scale(cov.w,
@@ -440,7 +477,9 @@ kernel_prep <- function(pts,
   # of O(n_cells). See R/kernel_bins.R.
   binned <- NULL
   kernel_specs <- scale_vars[scale_vars$type == "kernel", , drop = FALSE]
-  if (isTRUE(bin) && nrow(kernel_specs) > 0) {
+  if (!is.null(fast)) {
+    binned <- fast$binned
+  } else if (isTRUE(bin) && nrow(kernel_specs) > 0) {
     binned <- .msr_build_kernel_bins(
       d_list = D,
       value_list = cell_list,

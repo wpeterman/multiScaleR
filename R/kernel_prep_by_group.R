@@ -29,7 +29,10 @@
 #' @param nbins Number of distance bins when \code{bin = TRUE}; default 256.
 #' @param store_cell_data Logical. Retain per-cell values and distances. Default:
 #'   \code{TRUE}. Set \code{FALSE} for a lean kernel-only binned object; metrics
-#'   requiring cell detail retain it regardless.
+#'   requiring cell detail retain it regardless. Lean mode bins each point's
+#'   cells as they are read from its group's map, so it also prepares the
+#'   inputs faster and in much less memory, with the same bins (see "Manage
+#'   memory" in [kernel_prep()]).
 #' @param progress Logical. Display extraction progress. Default \code{FALSE}.
 #' @param verbose Logical. Print preparation messages. Default \code{TRUE}.
 #'
@@ -176,46 +179,65 @@ kernel_prep_by_group <- function(pts, raster_stacks, group, max_D,
   point_ids <- row.names(pts)
   if (is.null(point_ids) || anyNA(point_ids) || anyDuplicated(point_ids) ||
       any(!nzchar(point_ids))) point_ids <- as.character(seq_len(nrow(pts)))
-  distances <- values <- vector("list", nrow(pts))
-  names(distances) <- names(values) <- point_ids
-  for (g in unique(group)) {
-    idx <- which(group == g)
-    if (verbose) message("Extracting raster group: ", g)
-    extracted <- exactextractr::exact_extract(
-      raster_stacks[[g]], sf::st_buffer(pts[idx, ], dist = max_D),
-      include_xy = TRUE, include_cell = .msr_needs_cells(scale_vars),
-      progress = progress
-    )
-    for (j in seq_along(idx)) {
-      i <- idx[[j]]
-      cells <- extracted[[j]]
-      if (nrow(cells) < 2L) {
-        stop(sprintf("Point %s has fewer than two raster cells in its buffer.",
-                     point_ids[[i]]), call. = FALSE)
-      }
-      values[[i]] <- df_to_values(cells)
-      if (terra::nlyr(ref) == 1L) colnames(values[[i]])[1] <- names(ref)
-      distances[[i]] <- fields::rdist(
-        sf::st_coordinates(pts[i, ]), cells[, c("x", "y")]
-      )[1, ] / max_D
-    }
-  }
   cov_raw <- matrix(NA_real_, nrow = nrow(pts), ncol = nrow(scale_vars),
                     dimnames = list(point_ids, scale_vars$covariate))
-  for (i in seq_len(nrow(pts))) {
-    cov_raw[i, ] <- .msr_eval_scale_vars(
-      d = distances[[i]], cov_df = values[[i]],
-      scale_vars = scale_vars, sigma = sigma / max_D, shape = shape,
-      kernel = kernel, unit_conv = max_D,
-      resolution = terra::res(ref)[1], n_cols = terra::ncol(ref)
+  # Lean preparation of kernel means bins each point's cells as they are read
+  # and never stores them. It gives the same bins as the extraction below in a
+  # fraction of the time and memory (R/kernel_bins_fast.R).
+  fast <- NULL
+  if (.msr_fast_bins_ok(pts, raster_stacks, scale_vars, bin, store_cell_data)) {
+    fast <- .msr_fast_kernel_bins(
+      xy = sf::st_coordinates(pts), rasters = raster_stacks, group = group,
+      max_D = max_D, scale_vars = scale_vars, sigma = sigma / max_D,
+      shape = shape, kernel = kernel, nbins = nbins, point_ids = point_ids,
+      progress = progress, group_message = verbose
     )
+  }
+  distances <- values <- NULL
+  if (!is.null(fast)) {
+    cov_raw[] <- fast$cov
+  } else {
+    distances <- values <- vector("list", nrow(pts))
+    names(distances) <- names(values) <- point_ids
+    for (g in unique(group)) {
+      idx <- which(group == g)
+      if (verbose) message("Extracting raster group: ", g)
+      extracted <- exactextractr::exact_extract(
+        raster_stacks[[g]], sf::st_buffer(pts[idx, ], dist = max_D),
+        include_xy = TRUE, include_cell = .msr_needs_cells(scale_vars),
+        progress = progress
+      )
+      for (j in seq_along(idx)) {
+        i <- idx[[j]]
+        cells <- extracted[[j]]
+        if (nrow(cells) < 2L) {
+          stop(sprintf("Point %s has fewer than two raster cells in its buffer.",
+                       point_ids[[i]]), call. = FALSE)
+        }
+        values[[i]] <- df_to_values(cells)
+        if (terra::nlyr(ref) == 1L) colnames(values[[i]])[1] <- names(ref)
+        distances[[i]] <- fields::rdist(
+          sf::st_coordinates(pts[i, ]), cells[, c("x", "y")]
+        )[1, ] / max_D
+      }
+    }
+    for (i in seq_len(nrow(pts))) {
+      cov_raw[i, ] <- .msr_eval_scale_vars(
+        d = distances[[i]], cov_df = values[[i]],
+        scale_vars = scale_vars, sigma = sigma / max_D, shape = shape,
+        kernel = kernel, unit_conv = max_D,
+        resolution = terra::res(ref)[1], n_cols = terra::ncol(ref)
+      )
+    }
   }
   validate_covariates_before_scale(cov_raw,
                                    context = "pooled group covariates",
                                    scale_vars = scale_vars)
   scaled <- scale(cov_raw)
   kernel_specs <- scale_vars[scale_vars$type == "kernel", , drop = FALSE]
-  binned <- if (isTRUE(bin) && nrow(kernel_specs)) {
+  binned <- if (!is.null(fast)) {
+    fast$binned
+  } else if (isTRUE(bin) && nrow(kernel_specs)) {
     .msr_build_kernel_bins(distances, values, kernel_specs$covariate,
                            kernel_specs$source, nbins, point_ids)
   } else NULL

@@ -82,8 +82,9 @@
 #'   Gaussian around its peak. See
 #'   `vignette("v15-bayesian-computation", package = "multiScaleR")`.
 #' * **Lean mode**: preparing inputs with `store_cell_data = FALSE`, which
-#'   keeps only the binned summaries to save memory. It works only when every
-#'   covariate is a kernel-weighted mean.
+#'   keeps only the binned summaries to save memory. Each point's cells are
+#'   binned as they are read, so preparation is also faster. It works only
+#'   when every covariate is a kernel-weighted mean.
 #' * **Link scale and response scale**: a generalized linear model works on
 #'   the link scale (for example log counts or log odds) and reports
 #'   predictions on the response scale (counts or probabilities) after

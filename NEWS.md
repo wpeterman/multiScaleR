@@ -102,6 +102,23 @@ multiScaleR (development version)
   plotted distance (200), whose transparency stacked into the solid band you
   see. The band looks the same.
 
+* In lean mode (`store_cell_data = FALSE` with only kernel means),
+  `kernel_prep()` and `kernel_prep_by_group()` no longer extract and store
+  every point's cells before binning them. They find each buffer's cells
+  directly on the raster grid, read the raster in windows of about 64 MB,
+  and add each point's cells to its bins as they are read, so memory during
+  preparation no longer grows with the number of cells per buffer. On a
+  13-layer stack of 90-m cells with `max_D` = 8 km (about 25,000 cells per
+  buffer), 1,000 points took 6 s instead of 79 s, and the R process peaked at
+  1.3 GB instead of 5.9 GB. On three layers of 30-m cells, 1,000 points took
+  0.7 s instead of 8.7 s with `max_D` = 1.5 km, and 2 s instead of 20 s with
+  `max_D` = 3 km. The bins are identical, because each buffer is still the
+  polygon `sf::st_buffer()` builds and every cell that shares area with it
+  counts, so optimization starts from the same inputs. The starting
+  covariates in `kernel_dat` agree to rounding error (within 1e-13).
+  Unprojected points, points whose CRS differs from the raster's, and runs
+  after `options(multiScaleR.fast_bins = FALSE)` still extract the cells.
+
 multiScaleR 1.1.0
 -----------------
 

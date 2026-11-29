@@ -249,7 +249,11 @@ c(full = as.numeric(object.size(kernel_inputs)),
 ```
 
 **How to read the output:** The lean object is a small fraction of the full
-one. Lean storage is available only when every covariate is kernel-weighted.
+one. Its preparation is also faster and needs less memory while it runs,
+because `kernel_prep()` adds each point's cells to the distance bins as it
+reads them instead of storing every buffer first. The bins are the same as
+those of the full object. Lean storage is available only when every
+covariate is kernel-weighted.
 Landscape and surface metrics need the cell values, and `kernel_prep()` keeps
 them automatically (see
 `vignette("v04-landscape-metrics", package = "multiScaleR")`). For

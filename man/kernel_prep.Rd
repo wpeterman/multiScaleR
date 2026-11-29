@@ -93,12 +93,14 @@ metrics from every cell. \code{FALSE} forces exact cell-by-cell evaluation.}
 figures. Ignored when \code{bin = FALSE}.}
 
 \item{store_cell_data}{Logical. If \code{TRUE} (default), the per-cell distances
-(\code{d_list}) and values (\code{raw_cov}) are kept. If \code{FALSE}, they are dropped
-after binning, often shrinking the object by one to two orders of
-magnitude. This lean mode needs \code{bin = TRUE} and only kernel means. With
-landscape or surface metrics, or \code{bin = FALSE}, the cell data are kept
-and a message says so. The bins suffice for optimization,
-\code{\link[=profile_sigma]{profile_sigma()}}, and the final refit.}
+(\code{d_list}) and values (\code{raw_cov}) are kept. If \code{FALSE}, only the distance
+bins are kept, often shrinking the object by one to two orders of
+magnitude. This lean mode needs \code{bin = TRUE} and only kernel means. It
+also prepares the inputs faster and in much less memory, because each
+point's cells are binned as they are read instead of being stored first
+(see "Manage memory" below). With landscape or surface metrics, or
+\code{bin = FALSE}, the cell data are kept and a message says so. The bins
+suffice for optimization, \code{\link[=profile_sigma]{profile_sigma()}}, and the final refit.}
 }
 \value{
 An object of class \code{multiScaleR_data}, a list. Its full structure
@@ -149,6 +151,23 @@ A larger \code{max_D} extracts more cells per point. Check the size of the
 object and the memory needed for parallel optimization with
 \code{\link[=estimate_multiscale_ram]{estimate_multiscale_ram()}}. When every covariate is a kernel mean,
 \code{store_cell_data = FALSE} keeps only the bins.
+
+Lean mode also reads the cells differently. The full preparation extracts
+every buffer with \code{exactextractr} and holds all points' cells until the
+bins are built, so its memory grows with the number of points times the
+cells per buffer. In lean mode, \code{kernel_prep()} instead finds each buffer's
+cells directly on the raster grid, reads the raster in windows of about
+64 MB (larger only when a single buffer needs more), and adds each point's
+cells to its bins as it reads them. Memory then depends on the number of
+points and bins rather than on the number of cells, and preparation is
+many times faster. The cells, distances, and bins
+are the same as those of the extraction: each buffer is the 120-sided
+polygon that \code{sf::st_buffer()} builds, and every cell that shares area with
+it is included. The starting covariates in \code{kernel_dat} agree to rounding
+error. This applies to point geometries in a projected CRS shared with the
+raster. In other cases, or after \code{options(multiScaleR.fast_bins = FALSE)},
+lean mode extracts the cells as the full preparation does and drops them
+after binning.
 }
 
 \section{Related preparation functions}{

@@ -56,7 +56,10 @@ Default: \code{TRUE}. All observations use one set of bin definitions.}
 
 \item{store_cell_data}{Logical. Retain per-cell values and distances. Default:
 \code{TRUE}. Set \code{FALSE} for a lean kernel-only binned object; metrics
-requiring cell detail retain it regardless.}
+requiring cell detail retain it regardless. Lean mode bins each point's
+cells as they are read from its group's map, so it also prepares the
+inputs faster and in much less memory, with the same bins (see "Manage
+memory" in \code{\link[=kernel_prep]{kernel_prep()}}).}
 
 \item{progress}{Logical. Display extraction progress. Default \code{FALSE}.}
 

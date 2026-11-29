@@ -5,6 +5,22 @@ ci_func_cpp <- function(x, df, min_D = NULL, names = NULL) {
     .Call(`_multiScaleR_ci_func_cpp`, x, df, min_D, names)
 }
 
+msr_fast_bins_extent_cpp <- function(px, py, grid, max_D) {
+    .Call(`_multiScaleR_msr_fast_bins_extent_cpp`, px, py, grid, max_D)
+}
+
+msr_fast_bins_cells_cpp <- function(px, py, grid, max_D) {
+    .Call(`_multiScaleR_msr_fast_bins_cells_cpp`, px, py, grid, max_D)
+}
+
+msr_fast_bins_tile_cpp <- function(values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel) {
+    .Call(`_multiScaleR_msr_fast_bins_tile_cpp`, values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel)
+}
+
+msr_fast_bins_pool_cpp <- function(x) {
+    .Call(`_multiScaleR_msr_fast_bins_pool_cpp`, x)
+}
+
 msr_kernel_validate_cpp <- function(v, c, rows) {
     .Call(`_multiScaleR_msr_kernel_validate_cpp`, v, c, rows)
 }

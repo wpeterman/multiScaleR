@@ -25,6 +25,68 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// msr_fast_bins_extent_cpp
+List msr_fast_bins_extent_cpp(NumericVector px, NumericVector py, NumericVector grid, double max_D);
+RcppExport SEXP _multiScaleR_msr_fast_bins_extent_cpp(SEXP pxSEXP, SEXP pySEXP, SEXP gridSEXP, SEXP max_DSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type px(pxSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type py(pySEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type grid(gridSEXP);
+    Rcpp::traits::input_parameter< double >::type max_D(max_DSEXP);
+    rcpp_result_gen = Rcpp::wrap(msr_fast_bins_extent_cpp(px, py, grid, max_D));
+    return rcpp_result_gen;
+END_RCPP
+}
+// msr_fast_bins_cells_cpp
+IntegerVector msr_fast_bins_cells_cpp(double px, double py, NumericVector grid, double max_D);
+RcppExport SEXP _multiScaleR_msr_fast_bins_cells_cpp(SEXP pxSEXP, SEXP pySEXP, SEXP gridSEXP, SEXP max_DSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type px(pxSEXP);
+    Rcpp::traits::input_parameter< double >::type py(pySEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type grid(gridSEXP);
+    Rcpp::traits::input_parameter< double >::type max_D(max_DSEXP);
+    rcpp_result_gen = Rcpp::wrap(msr_fast_bins_cells_cpp(px, py, grid, max_D));
+    return rcpp_result_gen;
+END_RCPP
+}
+// msr_fast_bins_tile_cpp
+List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window, NumericVector grid, double max_D, NumericVector px, NumericVector py, NumericVector breaks, IntegerVector src_cols, IntegerVector cov_cols, IntegerVector cov_group, NumericVector group_sigma, NumericVector group_shape, int kernel);
+RcppExport SEXP _multiScaleR_msr_fast_bins_tile_cpp(SEXP valuesSEXP, SEXP windowSEXP, SEXP gridSEXP, SEXP max_DSEXP, SEXP pxSEXP, SEXP pySEXP, SEXP breaksSEXP, SEXP src_colsSEXP, SEXP cov_colsSEXP, SEXP cov_groupSEXP, SEXP group_sigmaSEXP, SEXP group_shapeSEXP, SEXP kernelSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type values(valuesSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type window(windowSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type grid(gridSEXP);
+    Rcpp::traits::input_parameter< double >::type max_D(max_DSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type px(pxSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type py(pySEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type breaks(breaksSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type src_cols(src_colsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type cov_cols(cov_colsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type cov_group(cov_groupSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type group_sigma(group_sigmaSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type group_shape(group_shapeSEXP);
+    Rcpp::traits::input_parameter< int >::type kernel(kernelSEXP);
+    rcpp_result_gen = Rcpp::wrap(msr_fast_bins_tile_cpp(values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel));
+    return rcpp_result_gen;
+END_RCPP
+}
+// msr_fast_bins_pool_cpp
+NumericVector msr_fast_bins_pool_cpp(NumericMatrix x);
+RcppExport SEXP _multiScaleR_msr_fast_bins_pool_cpp(SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(msr_fast_bins_pool_cpp(x));
+    return rcpp_result_gen;
+END_RCPP
+}
 // msr_kernel_validate_cpp
 Rcpp::LogicalVector msr_kernel_validate_cpp(Rcpp::NumericMatrix v, Rcpp::NumericMatrix c, Rcpp::IntegerVector rows);
 RcppExport SEXP _multiScaleR_msr_kernel_validate_cpp(SEXP vSEXP, SEXP cSEXP, SEXP rowsSEXP) {
