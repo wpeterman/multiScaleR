@@ -17,7 +17,8 @@ kernel_prep(
   verbose = TRUE,
   bin = TRUE,
   nbins = 256L,
-  store_cell_data = TRUE
+  store_cell_data = TRUE,
+  bin_domain = c("observed", "envelope")
 )
 }
 \arguments{
@@ -100,7 +101,15 @@ also prepares the inputs faster and in much less memory, because each
 point's cells are binned as they are read instead of being stored first
 (see "Manage memory" below). With landscape or surface metrics, or
 \code{bin = FALSE}, the cell data are kept and a message says so. The bins
-suffice for optimization, \code{\link[=profile_sigma]{profile_sigma()}}, and the final refit.}
+suffice for optimization, \code{\link[=profile_sigma]{profile_sigma()}}, and the final refit.
+Cross-validation of a lean object also needs \code{bin_domain = "envelope"}.}
+
+\item{bin_domain}{Character. Where the distance bins end when
+\code{bin = TRUE}. The default \code{"observed"} ends them at the largest cell
+distance found around any point. \code{"envelope"} ends them at \code{max_D} plus
+half a cell diagonal, the edges that \code{\link[=cross_validate]{cross_validate()}} uses, and also
+stores what a lean object needs to be cross-validated without its cells.
+See "Bin edges for cross-validation" below. Ignored when \code{bin = FALSE}.}
 }
 \value{
 An object of class \code{multiScaleR_data}, a list. Its full structure
@@ -168,6 +177,32 @@ error. This applies to point geometries in a projected CRS shared with the
 raster. In other cases, or after \code{options(multiScaleR.fast_bins = FALSE)},
 lean mode extracts the cells as the full preparation does and drops them
 after binning.
+}
+
+\section{Bin edges for cross-validation}{
+\code{\link[=cross_validate]{cross_validate()}} and \code{\link[=cross_validate_bayes]{cross_validate_bayes()}} rebuild the distance bins
+inside every fold, so that the representative distance of each bin comes
+from the analysis points alone. Their bins span 0 to \code{max_D} plus half a
+cell diagonal, the farthest that the center of a cell intersecting the
+buffer can lie. These edges depend on \code{max_D} and the cell size only,
+never on the points.
+
+The default \code{bin_domain = "observed"} instead ends the bins at the largest
+cell distance around any point. A fold cannot reuse those bins, so it needs
+the cell data, and a lean object cannot be cross-validated. With
+\code{bin_domain = "envelope"}, the bins use the cross-validation edges, and
+\code{binned} also keeps, for each point, the sum of its cell distances and the
+number of its cells in every bin, and its starting kernel means. A fold
+then pools the distances of its own analysis points, and a lean object
+gives the same cross-validation results, to rounding error, as an object
+that keeps its cells. Preparation stops if a cell lies outside the
+envelope.
+
+The extra summaries add 12 bytes per point and bin, about 6\% of the bins
+with 13 kernel means and more with fewer. Because the edges move, a fit
+from envelope bins differs slightly from a fit from observed bins, within
+the approximation that binning itself makes. Use one rule for every model
+you compare.
 }
 
 \section{Related preparation functions}{

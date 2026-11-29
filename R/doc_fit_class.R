@@ -191,7 +191,13 @@ NULL
 #' * `binned`: when `bin = TRUE`, a list of distance-binned summaries
 #'   (representative bin distances and value and count matrices for each
 #'   covariate) that speed up the search. `NULL` when `bin = FALSE` or when no
-#'   covariate is a kernel-weighted mean.
+#'   covariate is a kernel-weighted mean. With `bin_domain = "envelope"` it
+#'   also holds `domain` and `breaks` (the bin edges, in distances divided by
+#'   `unit_conv`), `dsum` and `dcnt` (each point's sum of cell distances and
+#'   integer count of cells in each bin, points by bins), and `start` (each
+#'   point's unscaled kernel means at the starting scales, points by binned
+#'   covariates). Cross-validation uses them to rebuild training-only bins
+#'   without the cells.
 #' * `surface_binned`: when `bin = TRUE`, linearly binned power sums for
 #'   kernel-weighted surface metrics (`surface_var(weighted = TRUE)` with
 #'   `"sq"`, `"ssk"`, or `"sku"`) that speed up the refit search. Each cell's
@@ -207,8 +213,10 @@ NULL
 #'
 #' Lean mode keeps only the binned summaries. It works only when every
 #' covariate is a kernel-weighted mean, because landscape and surface metrics
-#' need the cell-level data. Printing the object reports the number of points
-#' and covariates, the kernel, the binning, and the distance bounds.
+#' need the cell-level data. A lean object can be cross-validated only when it
+#' was prepared with `bin_domain = "envelope"`. Printing the object reports
+#' the number of points and covariates, the kernel, the binning, and the
+#' distance bounds.
 #'
 #' @seealso [kernel_prep()], [kernel_prep_by_group()], [msr_vars()],
 #'   [multiScaleR-class], and

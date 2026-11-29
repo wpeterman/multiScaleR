@@ -43,11 +43,15 @@ holds for them are ignored. Rows with missing values are never dropped
 silently, so a fold that contains one fails.}
 
 \item{kernel_inputs}{A \code{multiScaleR_data} object from \code{\link[=kernel_prep]{kernel_prep()}} or
-\code{\link[=kernel_prep_by_group]{kernel_prep_by_group()}} for the same observations. It must keep the
-cell-level distances and values (\code{store_cell_data = TRUE}, the default),
-because every fold rebuilds its covariates from the raw cells. Lean
-objects are rejected. Choose \code{max_D}, the starting scales, and any metric
-definitions without looking at the assessment outcomes.}
+\code{\link[=kernel_prep_by_group]{kernel_prep_by_group()}} for the same observations. Every fold rebuilds
+its covariates, either from the cell-level distances and values
+(\code{store_cell_data = TRUE}, the default) or, for a lean object
+(\code{store_cell_data = FALSE}), from bins prepared with
+\code{bin_domain = "envelope"}. Both give the same results, to rounding error.
+Other lean objects are rejected, and lean objects cannot use
+\code{radius_grid}. See "Distance bins and the extraction envelope". Choose
+\code{max_D}, the starting scales, and any metric definitions without looking
+at the assessment outcomes.}
 
 \item{folds}{Named list of explicit splits, for example from
 \code{\link[=grouped_cv_folds]{grouped_cv_folds()}} or \code{\link[=spatial_cv_folds]{spatial_cv_folds()}}. Each split is a list of two
@@ -174,9 +178,10 @@ already have helped choose the scale that defines its own predictors, and
 the scores would flatter the model. \code{cross_validate()} avoids this by
 repeating the whole fit inside each fold, using the analysis rows alone.
 \enumerate{
-\item Rebuild each spatial covariate from the raw cells at the starting scales
-in \code{kernel_inputs}, then center and scale it with the analysis-row mean
-and standard deviation. Each covariate must have a positive, finite
+\item Rebuild each spatial covariate at the starting scales in
+\code{kernel_inputs}, from the raw cells or, for lean inputs, from the stored
+starting kernel means. Then center and scale it with the analysis-row
+mean and standard deviation. Each covariate must have a positive, finite
 standard deviation in the analysis rows.
 \item Fit the initial GLM to the analysis rows.
 \item Estimate the scales and coefficients with \code{\link[=multiScale_optim]{multiScale_optim()}}. No fit
@@ -352,6 +357,19 @@ analysis rows, and the assessment rows reuse it. Inputs saved by older
 versions of \code{\link[=kernel_prep]{kernel_prep()}} lack the cell geometry and keep the stricter
 rule that every cell center lies within \code{max_D}. If such inputs are
 rejected, prepare them again with the current \code{\link[=kernel_prep]{kernel_prep()}}.
+
+Lean inputs keep no cells, so a fold cannot rebuild their bins from them.
+Prepare them with
+\code{kernel_prep(..., store_cell_data = FALSE, bin_domain = "envelope")}. Each
+point's bins then use the edges above, and the object also stores each
+point's distance sums and cell counts by bin and its kernel means at the
+starting scales. A fold takes the rows of its own points, pools the
+analysis rows into representative distances, and starts from the stored
+kernel means, so it gets the same bins and starting values as it would
+from the cells. When the lean inputs came from the faster lean engine (see
+"Manage memory" in \code{\link[=kernel_prep]{kernel_prep()}}), the starting kernel means can differ
+from those computed from stored cells in the last digits, and the results
+then agree to rounding error.
 }
 
 \section{Check every fold before comparing models}{

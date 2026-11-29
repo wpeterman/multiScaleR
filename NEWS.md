@@ -119,6 +119,22 @@ multiScaleR (development version)
   Unprojected points, points whose CRS differs from the raster's, and runs
   after `options(multiScaleR.fast_bins = FALSE)` still extract the cells.
 
+* `cross_validate()` and `cross_validate_bayes()` now accept lean inputs
+  (`store_cell_data = FALSE`) prepared with the new argument
+  `bin_domain = "envelope"` of `kernel_prep()` and `kernel_prep_by_group()`.
+  The default `bin_domain = "observed"` ends the distance bins at the largest
+  cell distance, as before, so existing objects and fits do not change.
+  `"envelope"` ends them at `max_D` plus half a cell diagonal, the edges every
+  CV fold uses, and `binned` also keeps each point's distance sums, cell
+  counts, and starting kernel means. A fold then builds its training-only
+  bins and starting values from those rows, and lean CV gives the same
+  results as CV from the cells, to rounding error. The extra summaries add
+  12 bytes per point and bin, about 6% of the bins with 13 kernel means. Fits
+  from envelope bins differ slightly from fits from observed bins. Lean
+  inputs still cannot use `radius_grid`, and `cross_validate_mixed()`,
+  `cross_validate_field()`, and `cross_validate_clogit()` still need the
+  cells.
+
 multiScaleR 1.1.0
 -----------------
 

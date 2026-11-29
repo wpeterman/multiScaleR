@@ -84,7 +84,8 @@
 #' * **Lean mode**: preparing inputs with `store_cell_data = FALSE`, which
 #'   keeps only the binned summaries to save memory. Each point's cells are
 #'   binned as they are read, so preparation is also faster. It works only
-#'   when every covariate is a kernel-weighted mean.
+#'   when every covariate is a kernel-weighted mean. Cross-validation of lean
+#'   inputs also needs `bin_domain = "envelope"` in [kernel_prep()].
 #' * **Link scale and response scale**: a generalized linear model works on
 #'   the link scale (for example log counts or log odds) and reports
 #'   predictions on the response scale (counts or probabilities) after

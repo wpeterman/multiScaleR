@@ -25,6 +25,53 @@
 # the exact path.
 
 
+# The declared extraction envelope, in scaled distance units (map units divided
+# by unit_conv). Extraction keeps every cell that intersects the max_D buffer,
+# so a kept cell's center can lie up to half a cell diagonal beyond max_D. The
+# envelope depends only on the declared geometry, never on the data, so
+# cross-validation folds and lean preparation (`bin_domain = "envelope"`) share
+# it. Objects saved without `cell_size` keep the stricter domain
+# max_D / unit_conv. Returns list(domain, cell_size).
+.msr_bin_envelope <- function(max_D, unit_conv, cell_size = NULL) {
+  domain <- max_D / unit_conv
+  if (!is.null(cell_size)) {
+    if (!is.numeric(cell_size) || length(cell_size) != 2L ||
+        any(!is.finite(cell_size) | cell_size <= 0))
+      stop("CV cell_size must declare two finite positive grid dimensions.", call. = FALSE)
+    cell_size <- unname(as.numeric(cell_size))
+    half_diagonal <- (max(cell_size) / 2) * sqrt(sum((cell_size / max(cell_size))^2))
+    domain <- (max_D + half_diagonal) / unit_conv
+    if (!is.finite(domain) || domain <= 0)
+      stop("Invalid declared CV extraction geometry.", call. = FALSE)
+  }
+  list(domain = domain, cell_size = cell_size)
+}
+
+# Equal-width bin edges over [0, domain]. The top edge is nudged so that a cell
+# at exactly the domain falls in the last bin of `.bincode(..., include.lowest
+# = TRUE)`.
+.msr_envelope_breaks <- function(domain, nbins) {
+  seq(0, domain * (1 + 1e-9), length.out = nbins + 1L)
+}
+
+# Both preparation engines refuse a cell outside the envelope rather than drop
+# it, because cross-validation would then rebuild different bins.
+.msr_envelope_outside <- function() {
+  stop("A raster cell center lies beyond the declared extraction envelope ",
+       "(max_D plus half a cell diagonal), so `bin_domain = \"envelope\"` ",
+       "cannot bin it.", call. = FALSE)
+}
+
+# Envelope geometry for `bin_domain` in kernel_prep() and
+# kernel_prep_by_group(): NULL for the default "observed" rule.
+.msr_prep_envelope <- function(bin_domain, max_D, cell_size) {
+  if (identical(bin_domain, "envelope")) {
+    .msr_bin_envelope(max_D, max_D, cell_size)
+  } else {
+    NULL
+  }
+}
+
 # Sum `values` into `nbins` bins indexed by integer `bins` (NA bins dropped).
 .msr_bin_accumulate <- function(values, bins, nbins) {
   out <- numeric(nbins)
@@ -48,16 +95,27 @@
 # covariates  : character vector of kernel-covariate names to bin.
 # sources     : character vector (same length) of source raster-layer names.
 # nbins       : number of equal-width distance bins.
+# envelope    : NULL (the default) for breaks over the largest observed
+#               distance, or `.msr_bin_envelope()` output for breaks over the
+#               declared extraction envelope (`bin_domain = "envelope"`).
+# start       : with `envelope`, the unscaled starting kernel means (points x
+#               covariates, columns in `covariates` order).
 #
 # Returns NULL when there is nothing to bin, otherwise a list with `bin_rep`
 # (length nbins), `vsum`/`csum` (named lists of n_points x nbins matrices), and
-# bookkeeping fields.
+# bookkeeping fields. With `envelope`, the list also holds `domain`, `breaks`,
+# each point's distance sums (`dsum`, double) and cell counts (`dcnt`,
+# integer) by bin, and `start`. Any set of points can then pool its own
+# representative distances from those rows, which is what lets
+# cross_validate() rebuild training-only bins without the cells.
 .msr_build_kernel_bins <- function(d_list,
                                    value_list,
                                    covariates,
                                    sources,
                                    nbins = 256L,
-                                   point_ids = NULL) {
+                                   point_ids = NULL,
+                                   envelope = NULL,
+                                   start = NULL) {
   n_pts <- length(d_list)
   if (n_pts == 0 || length(covariates) == 0) {
     return(NULL)
@@ -75,24 +133,39 @@
   }
 
   # Equal-width breaks over [0, max_d]; nudge the top edge so the farthest cell
-  # is included by `.bincode(..., include.lowest = TRUE)`.
-  breaks <- seq(0, max_d * (1 + 1e-9), length.out = nbins + 1L)
+  # is included by `.bincode(..., include.lowest = TRUE)`. The envelope rule
+  # spans the declared extraction geometry instead, as cross_validate() does.
+  breaks <- if (is.null(envelope)) {
+    seq(0, max_d * (1 + 1e-9), length.out = nbins + 1L)
+  } else {
+    .msr_envelope_breaks(envelope$domain, nbins)
+  }
   mids <- (breaks[-1L] + breaks[-length(breaks)]) / 2
 
   # Cache each point's bin codes once; accumulate the pooled representative
-  # distance per bin (count-weighted mean of the actual cell distances).
+  # distance per bin (count-weighted mean of the actual cell distances). Under
+  # the envelope rule each point's own distance sums and counts are kept too.
   bcode_list <- vector("list", n_pts)
   d_sum <- numeric(nbins)
   d_cnt <- numeric(nbins)
+  if (!is.null(envelope)) {
+    dsum <- matrix(0, nrow = n_pts, ncol = nbins)
+    dcnt <- matrix(0L, nrow = n_pts, ncol = nbins)
+  }
   for (i in seq_len(n_pts)) {
     di <- d_list[[i]]
     b <- .bincode(di, breaks, include.lowest = TRUE)
+    if (!is.null(envelope) && anyNA(b)) .msr_envelope_outside()
     bcode_list[[i]] <- b
-    d_sum <- d_sum + .msr_bin_accumulate(di, b, nbins)
+    point_sum <- .msr_bin_accumulate(di, b, nbins)
+    d_sum <- d_sum + point_sum
     keep <- !is.na(b)
     if (any(keep)) {
-      d_cnt <- d_cnt + tabulate(b[keep], nbins)
+      point_cnt <- tabulate(b[keep], nbins)
+      d_cnt <- d_cnt + point_cnt
+      if (!is.null(envelope)) dcnt[i, ] <- point_cnt
     }
+    if (!is.null(envelope)) dsum[i, ] <- point_sum
   }
   bin_rep <- d_sum / d_cnt
   empty <- !is.finite(bin_rep)
@@ -124,7 +197,7 @@
     point_ids <- names(d_list)
   }
 
-  list(
+  out <- list(
     bin_rep = bin_rep,
     vsum = vsum,
     csum = csum,
@@ -134,6 +207,32 @@
     n_points = n_pts,
     point_ids = point_ids
   )
+  if (!is.null(envelope)) {
+    out <- .msr_envelope_bin_fields(out, envelope, breaks, dsum, dcnt, start)
+  }
+  out
+}
+
+
+# Add the fields that `bin_domain = "envelope"` records in `binned`: the
+# envelope domain and breaks, each point's distance sums and integer cell
+# counts by bin, and the unscaled starting kernel means (one column per binned
+# covariate). Both preparation engines call this, so their objects match.
+.msr_envelope_bin_fields <- function(binned, envelope, breaks, dsum, dcnt, start) {
+  covariates <- binned$covariates
+  if (is.null(start) || !is.matrix(start) || nrow(start) != binned$n_points ||
+      !all(covariates %in% colnames(start)))
+    stop("Envelope bins need the starting kernel means of every binned covariate.",
+         call. = FALSE)
+  start <- start[, covariates, drop = FALSE]
+  dimnames(start) <- list(NULL, covariates)
+  storage.mode(dcnt) <- "integer"
+  binned$domain <- envelope$domain
+  binned$breaks <- breaks
+  binned$dsum <- dsum
+  binned$dcnt <- dcnt
+  binned$start <- start
+  binned
 }
 
 
@@ -216,6 +315,7 @@
   binned$vsum <- binned$vsum[keep]
   binned$csum <- binned$csum[keep]
   binned$sources <- binned$sources[keep]
+  if (!is.null(binned$start)) binned$start <- binned$start[, keep, drop = FALSE]
   binned
 }
 

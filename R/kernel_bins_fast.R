@@ -67,6 +67,8 @@
 # window_cells: largest raster window to read at once, in cells. The default
 #               holds 64 MB of values (terra copies a window once while
 #               reading it).
+# envelope    : NULL for breaks over the largest observed distance, or
+#               `.msr_bin_envelope()` output for `bin_domain = "envelope"`.
 #
 # Returns list(cov, binned, n_cells): the unscaled starting covariates (points
 # x covariates), the structure .msr_build_kernel_bins() returns, and the cells
@@ -75,7 +77,7 @@
 .msr_fast_kernel_bins <- function(xy, rasters, group, max_D, scale_vars, sigma,
                                   shape, kernel, nbins, point_ids,
                                   progress = FALSE, group_message = FALSE,
-                                  window_cells = NULL) {
+                                  window_cells = NULL, envelope = NULL) {
   ref <- rasters[[1]]
   e <- as.vector(terra::ext(ref))
   cell_size <- terra::res(ref)
@@ -84,13 +86,20 @@
   n <- nrow(xy)
 
   # Pass 1 reads no raster values. The breaks depend on the largest distance
-  # over all points, so they are fixed before any point is binned.
+  # over all points, so they are fixed before any point is binned. Envelope
+  # breaks depend on the declared geometry only; the largest distance then
+  # only checks that every cell lies inside the envelope.
   geometry <- msr_fast_bins_extent_cpp(xy[, 1], xy[, 2], grid, max_D)
   if (any(geometry$n_cells < 2)) return(NULL)
   max_d <- max(geometry$max_d)
   if (!is.finite(max_d) || max_d <= 0) return(NULL)
   nbins <- as.integer(nbins)
-  breaks <- seq(0, max_d * (1 + 1e-9), length.out = nbins + 1L)
+  if (is.null(envelope)) {
+    breaks <- seq(0, max_d * (1 + 1e-9), length.out = nbins + 1L)
+  } else {
+    breaks <- .msr_envelope_breaks(envelope$domain, nbins)
+    if (max_d > breaks[[nbins + 1L]]) .msr_envelope_outside()
+  }
   mids <- (breaks[-1L] + breaks[-length(breaks)]) / 2
 
   covariates <- scale_vars$covariate
@@ -113,6 +122,8 @@
   C <- replicate(length(src), matrix(0, nrow = n, ncol = nbins), simplify = FALSE)
   dist_sum <- matrix(0, nrow = n, ncol = nbins)
   d_cnt <- numeric(nbins)
+  # Per-point cell counts by bin are kept only under the envelope rule.
+  dist_cnt <- if (is.null(envelope)) NULL else matrix(0L, nrow = n, ncol = nbins)
   num <- den <- matrix(0, nrow = n, ncol = length(covariates))
   n_cells <- numeric(n)
 
@@ -160,7 +171,8 @@
         C[[s]][ii, ] <- res$csum[, cols, drop = FALSE]
       }
       dist_sum[ii, ] <- res$dsum
-      d_cnt <- d_cnt + res$dcnt
+      d_cnt <- d_cnt + colSums(res$dcnt)
+      if (!is.null(dist_cnt)) dist_cnt[ii, ] <- res$dcnt
       num[ii, ] <- res$num
       den[ii, ] <- res$den
       n_cells[ii] <- res$n_cells
@@ -195,5 +207,9 @@
   cov <- num / den
   cov[!(is.finite(den) & den > 0)] <- NA_real_
   dimnames(cov) <- list(point_ids, covariates)
+  if (!is.null(envelope)) {
+    binned <- .msr_envelope_bin_fields(binned, envelope, breaks, dist_sum,
+                                       dist_cnt, cov)
+  }
   list(cov = cov, binned = binned, n_cells = n_cells)
 }

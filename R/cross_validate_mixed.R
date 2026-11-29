@@ -224,6 +224,8 @@ cross_validate_mixed <- function(formula, data, folds,
   family <- match.arg(family)
   prediction <- match.arg(prediction)
   validate_scalar_logical(keep_fits, "keep_fits")
+  if (.msr_cv_lean(kernel_inputs))
+    stop(.msr_cv_lean_unsupported("cross_validate_mixed()"), call. = FALSE)
   if (!requireNamespace("glmmTMB", quietly = TRUE))
     stop("Mixed CV requires the glmmTMB package.", call. = FALSE)
   if (!is.data.frame(data) || !nrow(data) || anyDuplicated(names(data)))

@@ -715,6 +715,8 @@ print.multiScaleR_data <- function(x, ...){
   if (!is.null(x$binned) || !is.null(x$surface_binned)) {
     nb <- if (!is.null(x$binned)) x$binned$nbins else x$surface_binned$nbins
     cat(paste0("enabled (", nb, " distance bins per covariate)"))
+    if (!is.null(x$binned$breaks))
+      cat("\nBin edges: declared extraction envelope (bin_domain = \"envelope\")")
     if (!is.null(x$surface_binned))
       cat(paste0("\nBinned weighted surface metrics: ",
                  paste(x$surface_binned$covariates, collapse = ", ")))

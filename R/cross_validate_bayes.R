@@ -11,10 +11,14 @@
   out$scl_params <- list(mean = numeric(), sd = numeric())
   if (!is.null(inputs$binned)) {
     if (bin_reference == "training") {
+      # Lean envelope inputs pool their stored rows (see .msr_cv_bins()).
       out$binned <- .msr_cv_bins(out, reference)
     } else {
       for (nm in c("vsum", "csum"))
         out$binned[[nm]] <- lapply(inputs$binned[[nm]], function(z) z[rows, , drop = FALSE])
+      # Envelope bins also hold one row per point; keep those rows aligned.
+      for (nm in intersect(c("dsum", "dcnt", "start"), names(inputs$binned)))
+        out$binned[[nm]] <- inputs$binned[[nm]][rows, , drop = FALSE]
       out$binned$point_ids <- selected
       out$binned$n_points <- length(selected)
     }
@@ -137,9 +141,11 @@
 #'   observations share one prepared point.
 #' @param kernel_inputs Prepared landscape inputs from [kernel_prep()] or
 #'   [kernel_prep_by_group()]. For the default training-only rebinning,
-#'   prepare kernel means with `bin = TRUE` and `store_cell_data = TRUE` (both
-#'   defaults of [kernel_prep()]). Weighted SQ and fixed-radius metrics also
-#'   use the raw cells.
+#'   prepare kernel means with `bin = TRUE` and either keep the cells with
+#'   `store_cell_data = TRUE` (both defaults of [kernel_prep()]) or prepare
+#'   lean inputs with `store_cell_data = FALSE` and
+#'   `bin_domain = "envelope"`. Weighted SQ and fixed-radius metrics also use
+#'   the raw cells.
 #' @param folds Uniquely named list of splits. Each split holds nonempty,
 #'   disjoint character vectors `analysis` and `assessment` of row names of
 #'   `data`, as returned by [grouped_cv_folds()] or [spatial_cv_folds()].
@@ -180,11 +186,14 @@
 #'   "Compare models".
 #' @param bin_reference `"training"` (default) computes the representative
 #'   bin distances from the unique analysis points of each fold and freezes
-#'   them for its assessment points. It needs the raw cells, so it refuses
-#'   inputs prepared with `store_cell_data = FALSE`, such as lean inputs from
-#'   [kernel_prep_by_group()]. `"fixed"` uses the prepared bin distances as
-#'   given, so lean inputs of kernel means work with it. Use `"fixed"` only
-#'   when the supplied bins were fixed independently of all analysis and
+#'   them for its assessment points. It needs the raw cells or lean inputs
+#'   prepared with `bin_domain = "envelope"`, which store each point's
+#'   distance sums and cell counts by bin, and both give the same bins. It
+#'   refuses other inputs prepared with `store_cell_data = FALSE`, such as
+#'   lean inputs from [kernel_prep_by_group()] with the default
+#'   `bin_domain = "observed"`. `"fixed"` uses the prepared bin distances as
+#'   given, so any lean inputs of kernel means work with it. Use `"fixed"`
+#'   only when the supplied bins were fixed independently of all analysis and
 #'   assessment data.
 #' @param seed Optional positive integer seed. It generates distinct fitting
 #'   and scoring seeds for every fold, and your own random-number state is
@@ -368,9 +377,11 @@ cross_validate_bayes <- function(formula, data, kernel_inputs, folds, scales = N
   if (!is.null(kernel_inputs$raster_group) &&
       !identical(names(kernel_inputs$raster_group), point_ids))
     stop("Raster groups must be named in prepared point-ID order.", call. = FALSE)
+  # Lean inputs prepared with bin_domain = "envelope" rebin from stored rows.
+  lean_ready <- !raw && .msr_cv_lean_ready(kernel_inputs)
   if (bin_reference == "training" && !is.null(kernel_inputs$binned) &&
-      (!raw || is.null(kernel_inputs$scale_vars)))
-    stop("Training binning needs declared spatial predictors and raw cells. Supply inputs prepared with store_cell_data = TRUE, or set bin_reference = 'fixed' to score with the prepared bins as given (appropriate only when those bins were fixed independently of the analysis and assessment data).", call. = FALSE)
+      ((!raw && !lean_ready) || is.null(kernel_inputs$scale_vars)))
+    stop("Training binning needs declared spatial predictors and either raw cells or lean bins prepared with bin_domain = \"envelope\". Supply inputs prepared with store_cell_data = TRUE or bin_domain = \"envelope\", or set bin_reference = 'fixed' to score with the prepared bins as given (appropriate only when those bins were fixed independently of the analysis and assessment data).", call. = FALSE)
   if (!is.null(assessment_group) && (!is.character(assessment_group) ||
       length(assessment_group) != 1L || !assessment_group %in% names(data) ||
       assessment_group %in% response))

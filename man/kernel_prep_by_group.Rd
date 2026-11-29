@@ -17,7 +17,8 @@ kernel_prep_by_group(
   nbins = 256L,
   store_cell_data = TRUE,
   progress = FALSE,
-  verbose = TRUE
+  verbose = TRUE,
+  bin_domain = c("observed", "envelope")
 )
 }
 \arguments{
@@ -59,11 +60,21 @@ Default: \code{TRUE}. All observations use one set of bin definitions.}
 requiring cell detail retain it regardless. Lean mode bins each point's
 cells as they are read from its group's map, so it also prepares the
 inputs faster and in much less memory, with the same bins (see "Manage
-memory" in \code{\link[=kernel_prep]{kernel_prep()}}).}
+memory" in \code{\link[=kernel_prep]{kernel_prep()}}). Cross-validation of a lean object also needs
+\code{bin_domain = "envelope"}.}
 
 \item{progress}{Logical. Display extraction progress. Default \code{FALSE}.}
 
 \item{verbose}{Logical. Print preparation messages. Default \code{TRUE}.}
+
+\item{bin_domain}{Character. Where the distance bins end when
+\code{bin = TRUE}. The default \code{"observed"} ends them at the largest cell
+distance found around any point. \code{"envelope"} ends them at \code{max_D} plus
+half a cell diagonal, the edges that \code{\link[=cross_validate]{cross_validate()}} uses, and also
+stores each point's distance sums, cell counts, and starting kernel
+means, so that a lean object can be cross-validated without its cells.
+See "Bin edges for cross-validation" in \code{\link[=kernel_prep]{kernel_prep()}}. Ignored when
+\code{bin = FALSE}.}
 }
 \value{
 A \code{multiScaleR_data} list with the same structure as the

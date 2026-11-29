@@ -229,8 +229,9 @@ inline double kernel_weight(double d, double sigma, double shape, int kernel) {
 
 // Geometry-only pass: the largest scaled distance and the number of kept
 // cells for each point, without reading raster values. kernel_prep() takes
-// the bin breaks from the largest distance over all points, so the breaks are
-// fixed before any point is binned.
+// the bin breaks from the largest distance over all points, or, under
+// bin_domain = "envelope", checks that distance against the declared
+// envelope, so the breaks are fixed before any point is binned.
 // [[Rcpp::export]]
 List msr_fast_bins_extent_cpp(NumericVector px, NumericVector py,
                               NumericVector grid, double max_D) {
@@ -301,9 +302,9 @@ IntegerVector msr_fast_bins_cells_cpp(double px, double py, NumericVector grid,
 //
 // Returns, for the points in order, the finite-value sums and counts by bin
 // (`vsum`, `csum`: points x (nbins * sources), source s in columns
-// s * nbins + 0, ..., s * nbins + nbins - 1), the distance sums by bin
-// (`dsum`: points x nbins, every kept cell), the pooled cell counts by bin
-// (`dcnt`), the numerators and denominators of the starting kernel means
+// s * nbins + 0, ..., s * nbins + nbins - 1), the distance sums and the cell
+// counts by bin (`dsum`, double, and `dcnt`, integer: points x nbins, every
+// kept cell), the numerators and denominators of the starting kernel means
 // (`num`, `den`: points x means; finite cells only), and the kept cells per
 // point (`n_cells`). The kernel-mean sums accumulate in long double, as R's
 // sum() does, so each mean equals scale_type()'s dense calculation.
@@ -348,11 +349,13 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
 
   NumericMatrix vsum(n, nb * n_src), csum(n, nb * n_src), dsum(n, nb);
   NumericMatrix num(n, n_cov), den(n, n_cov);
-  NumericVector dcnt(nb), n_cells(n);
+  IntegerMatrix dcnt(n, nb);
+  NumericVector n_cells(n);
 
   std::vector<double> lv(static_cast<size_t>(nb) * n_src);
   std::vector<double> lc(static_cast<size_t>(nb) * n_src);
   std::vector<double> ld(nb);
+  std::vector<int> lk(nb);
   std::vector<long double> snum(n_cov), sden(n_cov);
   std::vector<double> run_d, run_w;
   std::vector<int> run_b;
@@ -363,6 +366,7 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
     std::fill(lv.begin(), lv.end(), 0.0);
     std::fill(lc.begin(), lc.end(), 0.0);
     std::fill(ld.begin(), ld.end(), 0.0);
+    std::fill(lk.begin(), lk.end(), 0);
     std::fill(snum.begin(), snum.end(), 0.0L);
     std::fill(sden.begin(), sden.end(), 0.0L);
     double count = 0.0;
@@ -380,8 +384,8 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
         count += len;
         run_d.resize(len);
         run_b.resize(len);
-        // Distances and bins of the run; pooled distance sums and counts
-        // include cells with missing values, as in .msr_build_kernel_bins().
+        // Distances and bins of the run; distance sums and counts include
+        // cells with missing values, as in .msr_build_kernel_bins().
         for (int j = 0; j < len; ++j) {
           const double d = scaled_distance(x, y, col_x(g, c0 + j), cy, max_D);
           const int bb = bin_of(d, br, nb, inv_width);
@@ -389,7 +393,7 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
           run_b[j] = bb;
           if (bb >= 0) {
             ld[bb] += d;
-            dcnt[bb] += 1.0;
+            lk[bb] += 1;
           }
         }
         const R_xlen_t first = static_cast<R_xlen_t>(r - w_r0) * w_nc + (c0 - w_c0);
@@ -442,7 +446,10 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
         csum(i, s * nb + bb) = lc[idx];
       }
     }
-    for (int bb = 0; bb < nb; ++bb) dsum(i, bb) = ld[bb];
+    for (int bb = 0; bb < nb; ++bb) {
+      dsum(i, bb) = ld[bb];
+      dcnt(i, bb) = lk[bb];
+    }
     for (int k = 0; k < n_cov; ++k) {
       num(i, k) = static_cast<double>(snum[k]);
       den(i, k) = static_cast<double>(sden[k]);

@@ -32,7 +32,16 @@
 #'   requiring cell detail retain it regardless. Lean mode bins each point's
 #'   cells as they are read from its group's map, so it also prepares the
 #'   inputs faster and in much less memory, with the same bins (see "Manage
-#'   memory" in [kernel_prep()]).
+#'   memory" in [kernel_prep()]). Cross-validation of a lean object also needs
+#'   `bin_domain = "envelope"`.
+#' @param bin_domain Character. Where the distance bins end when
+#'   `bin = TRUE`. The default `"observed"` ends them at the largest cell
+#'   distance found around any point. `"envelope"` ends them at `max_D` plus
+#'   half a cell diagonal, the edges that [cross_validate()] uses, and also
+#'   stores each point's distance sums, cell counts, and starting kernel
+#'   means, so that a lean object can be cross-validated without its cells.
+#'   See "Bin edges for cross-validation" in [kernel_prep()]. Ignored when
+#'   `bin = FALSE`.
 #' @param progress Logical. Display extraction progress. Default \code{FALSE}.
 #' @param verbose Logical. Print preparation messages. Default \code{TRUE}.
 #'
@@ -109,8 +118,10 @@ kernel_prep_by_group <- function(pts, raster_stacks, group, max_D,
                                  scale_vars = NULL, sigma = NULL, shape = NULL,
                                  bin = TRUE, nbins = 256L,
                                  store_cell_data = TRUE,
-                                 progress = FALSE, verbose = TRUE) {
+                                 progress = FALSE, verbose = TRUE,
+                                 bin_domain = c("observed", "envelope")) {
   kernel <- match.arg(kernel)
+  bin_domain <- match.arg(bin_domain)
   validate_scalar_numeric(max_D, "max_D", positive = TRUE)
   validate_scalar_logical(bin, "bin")
   validate_scalar_logical(store_cell_data, "store_cell_data")
@@ -181,6 +192,13 @@ kernel_prep_by_group <- function(pts, raster_stacks, group, max_D,
       any(!nzchar(point_ids))) point_ids <- as.character(seq_len(nrow(pts)))
   cov_raw <- matrix(NA_real_, nrow = nrow(pts), ncol = nrow(scale_vars),
                     dimnames = list(point_ids, scale_vars$covariate))
+  # Bin edges: NULL keeps the observed-distance rule; otherwise the declared
+  # extraction envelope that cross_validate() also uses (R/kernel_bins.R).
+  envelope <- if (isTRUE(bin)) {
+    .msr_prep_envelope(bin_domain, max_D, terra::res(ref))
+  } else {
+    NULL
+  }
   # Lean preparation of kernel means bins each point's cells as they are read
   # and never stores them. It gives the same bins as the extraction below in a
   # fraction of the time and memory (R/kernel_bins_fast.R).
@@ -190,7 +208,7 @@ kernel_prep_by_group <- function(pts, raster_stacks, group, max_D,
       xy = sf::st_coordinates(pts), rasters = raster_stacks, group = group,
       max_D = max_D, scale_vars = scale_vars, sigma = sigma / max_D,
       shape = shape, kernel = kernel, nbins = nbins, point_ids = point_ids,
-      progress = progress, group_message = verbose
+      progress = progress, group_message = verbose, envelope = envelope
     )
   }
   distances <- values <- NULL
@@ -239,7 +257,9 @@ kernel_prep_by_group <- function(pts, raster_stacks, group, max_D,
     fast$binned
   } else if (isTRUE(bin) && nrow(kernel_specs)) {
     .msr_build_kernel_bins(distances, values, kernel_specs$covariate,
-                           kernel_specs$source, nbins, point_ids)
+                           kernel_specs$source, nbins, point_ids,
+                           envelope = envelope,
+                           start = if (is.null(envelope)) NULL else cov_raw)
   } else NULL
   drop_cells <- isFALSE(store_cell_data) && !is.null(binned) &&
     all(scale_vars$type == "kernel")

@@ -90,12 +90,19 @@
   glm_control <- do.call(stats::glm.control, glm_control)
   covariates <- if ("." %in% all.vars(formula)) spatial else intersect(spatial, all.vars(formula))
   if (!is.null(inputs)) {
-    if (!inherits(inputs, "multiScaleR_data") || !is.list(inputs$raw_cov) || !is.list(inputs$d_list) ||
-        length(inputs$raw_cov) != nrow(inputs$kernel_dat) || length(inputs$d_list) != nrow(inputs$kernel_dat) ||
+    # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
+    lean <- .msr_cv_lean(inputs)
+    if (lean && !.msr_cv_lean_ready(inputs)) stop(.msr_cv_lean_message(), call. = FALSE)
+    if (lean && is.list(optim_args) && !is.null(optim_args$radius_grid))
+      stop("radius_grid profiles hard radii from the cell data, which lean inputs do not keep; prepare the inputs with store_cell_data = TRUE.", call. = FALSE)
+    if (!inherits(inputs, "multiScaleR_data") ||
+        (!lean && (!is.list(inputs$raw_cov) || !is.list(inputs$d_list) ||
+          length(inputs$raw_cov) != nrow(inputs$kernel_dat) ||
+          length(inputs$d_list) != nrow(inputs$kernel_dat))) ||
         !.msr_valid_observation_ids(rownames(inputs$kernel_dat), nrow(inputs$kernel_dat)) ||
         !setequal(ids, rownames(inputs$kernel_dat)) || !length(covariates) ||
         !any(inputs$scale_vars$optimize[match(covariates, spatial)]))
-      stop("Spatial CV requires matching raw-cell inputs and an optimized formula predictor.", call. = FALSE)
+      stop("Spatial CV requires matching raw-cell inputs or lean envelope bins, and an optimized formula predictor.", call. = FALSE)
     if (!is.null(inputs$raster_group) && (!is.character(inputs$raster_group) ||
         !identical(names(inputs$raster_group), rownames(inputs$kernel_dat)) ||
         anyNA(inputs$raster_group) || any(!nzchar(inputs$raster_group))))

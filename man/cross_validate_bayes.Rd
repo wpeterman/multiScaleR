@@ -35,9 +35,11 @@ observations share one prepared point.}
 
 \item{kernel_inputs}{Prepared landscape inputs from \code{\link[=kernel_prep]{kernel_prep()}} or
 \code{\link[=kernel_prep_by_group]{kernel_prep_by_group()}}. For the default training-only rebinning,
-prepare kernel means with \code{bin = TRUE} and \code{store_cell_data = TRUE} (both
-defaults of \code{\link[=kernel_prep]{kernel_prep()}}). Weighted SQ and fixed-radius metrics also
-use the raw cells.}
+prepare kernel means with \code{bin = TRUE} and either keep the cells with
+\code{store_cell_data = TRUE} (both defaults of \code{\link[=kernel_prep]{kernel_prep()}}) or prepare
+lean inputs with \code{store_cell_data = FALSE} and
+\code{bin_domain = "envelope"}. Weighted SQ and fixed-radius metrics also use
+the raw cells.}
 
 \item{folds}{Uniquely named list of splits. Each split holds nonempty,
 disjoint character vectors \code{analysis} and \code{assessment} of row names of
@@ -89,11 +91,14 @@ to reduce the simulation error of the average over new groups. See
 
 \item{bin_reference}{\code{"training"} (default) computes the representative
 bin distances from the unique analysis points of each fold and freezes
-them for its assessment points. It needs the raw cells, so it refuses
-inputs prepared with \code{store_cell_data = FALSE}, such as lean inputs from
-\code{\link[=kernel_prep_by_group]{kernel_prep_by_group()}}. \code{"fixed"} uses the prepared bin distances as
-given, so lean inputs of kernel means work with it. Use \code{"fixed"} only
-when the supplied bins were fixed independently of all analysis and
+them for its assessment points. It needs the raw cells or lean inputs
+prepared with \code{bin_domain = "envelope"}, which store each point's
+distance sums and cell counts by bin, and both give the same bins. It
+refuses other inputs prepared with \code{store_cell_data = FALSE}, such as
+lean inputs from \code{\link[=kernel_prep_by_group]{kernel_prep_by_group()}} with the default
+\code{bin_domain = "observed"}. \code{"fixed"} uses the prepared bin distances as
+given, so any lean inputs of kernel means work with it. Use \code{"fixed"}
+only when the supplied bins were fixed independently of all analysis and
 assessment data.}
 
 \item{seed}{Optional positive integer seed. It generates distinct fitting

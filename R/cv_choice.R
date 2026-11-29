@@ -340,6 +340,8 @@ cross_validate_clogit <- function(formula, data, folds, kernel_inputs = NULL,
     cox_control = survival::coxph.control(), optim_args = list(), keep_fits = FALSE, keep_selection = FALSE) {
   if (!requireNamespace("survival", quietly = TRUE)) stop("Choice CV requires survival.", call. = FALSE)
   backend <- match.arg(backend); method <- match.arg(method)
+  if (.msr_cv_lean(kernel_inputs))
+    stop(.msr_cv_lean_unsupported("cross_validate_clogit()"), call. = FALSE)
   validate_scalar_logical(keep_fits, "keep_fits"); validate_scalar_logical(keep_selection, "keep_selection")
   # A tibble (for example from amt::random_steps()) drops row names when
   # subset; use the equivalent data frame so fold rows keep their IDs.

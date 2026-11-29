@@ -75,6 +75,13 @@
 #'   (see "Manage memory" below). With landscape or surface metrics, or
 #'   `bin = FALSE`, the cell data are kept and a message says so. The bins
 #'   suffice for optimization, [profile_sigma()], and the final refit.
+#'   Cross-validation of a lean object also needs `bin_domain = "envelope"`.
+#' @param bin_domain Character. Where the distance bins end when
+#'   `bin = TRUE`. The default `"observed"` ends them at the largest cell
+#'   distance found around any point. `"envelope"` ends them at `max_D` plus
+#'   half a cell diagonal, the edges that [cross_validate()] uses, and also
+#'   stores what a lean object needs to be cross-validated without its cells.
+#'   See "Bin edges for cross-validation" below. Ignored when `bin = FALSE`.
 #'
 #' @return An object of class `multiScaleR_data`, a list. Its full structure
 #' is described in [multiScaleR_data-class]. The parts you use directly:
@@ -133,6 +140,32 @@
 #' raster. In other cases, or after `options(multiScaleR.fast_bins = FALSE)`,
 #' lean mode extracts the cells as the full preparation does and drops them
 #' after binning.
+#'
+#' # Bin edges for cross-validation
+#'
+#' [cross_validate()] and [cross_validate_bayes()] rebuild the distance bins
+#' inside every fold, so that the representative distance of each bin comes
+#' from the analysis points alone. Their bins span 0 to `max_D` plus half a
+#' cell diagonal, the farthest that the center of a cell intersecting the
+#' buffer can lie. These edges depend on `max_D` and the cell size only,
+#' never on the points.
+#'
+#' The default `bin_domain = "observed"` instead ends the bins at the largest
+#' cell distance around any point. A fold cannot reuse those bins, so it needs
+#' the cell data, and a lean object cannot be cross-validated. With
+#' `bin_domain = "envelope"`, the bins use the cross-validation edges, and
+#' `binned` also keeps, for each point, the sum of its cell distances and the
+#' number of its cells in every bin, and its starting kernel means. A fold
+#' then pools the distances of its own analysis points, and a lean object
+#' gives the same cross-validation results, to rounding error, as an object
+#' that keeps its cells. Preparation stops if a cell lies outside the
+#' envelope.
+#'
+#' The extra summaries add 12 bytes per point and bin, about 6% of the bins
+#' with 13 kernel means and more with fewer. Because the edges move, a fit
+#' from envelope bins differs slightly from a fit from observed bins, within
+#' the approximation that binning itself makes. Use one rule for every model
+#' you compare.
 #'
 #' # Related preparation functions
 #'
@@ -196,10 +229,12 @@ kernel_prep <- function(pts,
                         verbose = TRUE,
                         bin = TRUE,
                         nbins = 256L,
-                        store_cell_data = TRUE){
+                        store_cell_data = TRUE,
+                        bin_domain = c("observed", "envelope")){
   unit_conv <- max_D
 
   kernel <- match.arg(kernel)
+  bin_domain <- match.arg(bin_domain)
   validate_scalar_numeric(max_D, "max_D", positive = TRUE)
   validate_scalar_logical(projected, "projected")
   validate_scalar_logical(progress, "progress")
@@ -262,6 +297,14 @@ kernel_prep <- function(pts,
                             "shape",
                             length_ = n_optimized,
                             positive = TRUE)
+  }
+
+  # Bin edges: NULL keeps the observed-distance rule; otherwise the declared
+  # extraction envelope that cross_validate() also uses (R/kernel_bins.R).
+  envelope <- if (isTRUE(bin)) {
+    .msr_prep_envelope(bin_domain, max_D, terra::res(raster_stack))
+  } else {
+    NULL
   }
 
   if(isFALSE(projected)){
@@ -358,7 +401,8 @@ kernel_prep <- function(pts,
         xy = st_coordinates(pts), rasters = list(main = raster_stack),
         group = rep("main", n_pts), max_D = max_D, scale_vars = scale_vars,
         sigma = sigma / unit_conv, shape = shape, kernel = kernel,
-        nbins = nbins, point_ids = point_ids, progress = progress
+        nbins = nbins, point_ids = point_ids, progress = progress,
+        envelope = envelope
       )
     }
     D <- cell_list <- NULL
@@ -486,7 +530,9 @@ kernel_prep <- function(pts,
       covariates = kernel_specs$covariate,
       sources = kernel_specs$source,
       nbins = nbins,
-      point_ids = point_ids
+      point_ids = point_ids,
+      envelope = envelope,
+      start = if (is.null(envelope)) NULL else cov.w
     )
   }
 

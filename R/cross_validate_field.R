@@ -280,6 +280,8 @@ cross_validate_field <- function(formula, data, coords, folds, audit_dir, crs = 
     family = c("gaussian", "poisson", "binomial", "nbinom2", "Gamma")) {
   covariance <- match.arg(covariance)
   family <- match.arg(family)
+  if (.msr_cv_lean(kernel_inputs))
+    stop(.msr_cv_lean_unsupported("cross_validate_field()"), call. = FALSE)
   provider <- .msr_field_cv_provider()
   validate_scalar_logical(keep_fits, "keep_fits")
   validate_scalar_numeric(max_refits, "max_refits", positive = TRUE, integerish = TRUE)

@@ -78,29 +78,25 @@
 
 # Binning is itself learned preparation. Its physical domain is declared by
 # max_D; representative distances use training buffers only and stay frozen.
+# Lean inputs prepared with bin_domain = "envelope" already hold every point's
+# bins on these edges, with its distance sums and counts, so a fold takes its
+# own rows and pools them in the same order as the cells would be. The result
+# is identical to rebinning the cells.
 .msr_cv_bins <- function(inputs, reference = NULL) {
   specs <- inputs$scale_vars[inputs$scale_vars$type == "kernel", , drop = FALSE]
   if (is.null(inputs$binned) || !nrow(specs)) return(NULL)
-  n <- length(inputs$d_list)
+  lean <- is.null(inputs$d_list)
+  n <- if (lean) nrow(inputs$kernel_dat) else length(inputs$d_list)
   nb <- inputs$binned$nbins
   if (!is.numeric(nb) || length(nb) != 1L || !is.finite(nb) || nb < 2 || nb != floor(nb))
     stop("CV binning requires a valid prepared nbins value.", call. = FALSE)
-  domain <- inputs$max_D / inputs$unit_conv
   # Extraction selects intersecting cells, whose centers may exceed max_D.
   # A fixed cell-diagonal envelope retains them without using assessment data.
-  cell_size <- inputs$cell_size
-  if (!is.null(cell_size)) {
-    if (!is.numeric(cell_size) || length(cell_size) != 2L ||
-        any(!is.finite(cell_size) | cell_size <= 0))
-      stop("CV cell_size must declare two finite positive grid dimensions.", call. = FALSE)
-    cell_size <- unname(as.numeric(cell_size))
-    half_diagonal <- (max(cell_size) / 2) * sqrt(sum((cell_size / max(cell_size))^2))
-    domain <- (inputs$max_D + half_diagonal) / inputs$unit_conv
-    if (!is.finite(domain) || domain <= 0)
-      stop("Invalid declared CV extraction geometry.", call. = FALSE)
-  }
+  envelope <- .msr_bin_envelope(inputs$max_D, inputs$unit_conv, inputs$cell_size)
+  domain <- envelope$domain
+  cell_size <- envelope$cell_size
   if (is.null(reference)) {
-    breaks <- seq(0, domain * (1 + 1e-9), length.out = nb + 1L)
+    breaks <- .msr_envelope_breaks(domain, nb)
   } else {
     breaks <- reference$breaks
     if (length(breaks) != nb + 1L || any(!is.finite(breaks)) || any(diff(breaks) <= 0) ||
@@ -108,16 +104,36 @@
         !identical(reference$domain, domain) || !identical(reference$cell_size, cell_size))
       stop("Invalid frozen training bin reference.", call. = FALSE)
   }
-  codes <- lapply(inputs$d_list, function(d) {
-    if (any(!is.finite(d) | d < 0 | d > domain * (1 + 1e-9)))
-      stop("Prepared cell distances must lie inside the declared extraction envelope; rebuild legacy inputs with kernel_prep() to record grid geometry.", call. = FALSE)
-    .bincode(d, breaks, include.lowest = TRUE)
-  })
+  if (lean) {
+    # Rows of the prepared bins, in fold order. Preparation already refused
+    # cells outside the envelope.
+    stored <- inputs$binned
+    rows <- match(rownames(inputs$kernel_dat), stored$point_ids)
+    if (anyNA(rows) || !identical(stored$breaks, breaks))
+      stop("Lean CV requires bins prepared on the declared extraction envelope; prepare the inputs again with bin_domain = \"envelope\".", call. = FALSE)
+  } else {
+    codes <- lapply(inputs$d_list, function(d) {
+      if (any(!is.finite(d) | d < 0 | d > domain * (1 + 1e-9)))
+        stop("Prepared cell distances must lie inside the declared extraction envelope; rebuild legacy inputs with kernel_prep() to record grid geometry.", call. = FALSE)
+      .bincode(d, breaks, include.lowest = TRUE)
+    })
+  }
   if (is.null(reference)) {
     total <- count <- numeric(nb)
-    for (i in seq_len(n)) {
-      total <- total + .msr_bin_accumulate(inputs$d_list[[i]], codes[[i]], nb)
-      count <- count + tabulate(codes[[i]], nb)
+    if (lean) {
+      # Each stored row is one point's .msr_bin_accumulate() and tabulate()
+      # result, so adding rows point by point repeats the cell arithmetic.
+      dsum <- stored$dsum
+      dcnt <- stored$dcnt
+      for (i in rows) {
+        total <- total + dsum[i, ]
+        count <- count + dcnt[i, ]
+      }
+    } else {
+      for (i in seq_len(n)) {
+        total <- total + .msr_bin_accumulate(inputs$d_list[[i]], codes[[i]], nb)
+        count <- count + tabulate(codes[[i]], nb)
+      }
     }
     rep <- total / count
     empty <- !is.finite(rep)
@@ -125,18 +141,23 @@
     reference <- list(breaks = breaks, bin_rep = rep, domain = domain)
     if (!is.null(cell_size)) reference$cell_size <- cell_size
   }
-  vsum <- csum <- stats::setNames(vector("list", nrow(specs)), specs$covariate)
-  for (j in seq_len(nrow(specs))) {
-    V <- C <- matrix(0, n, nb)
-    for (i in seq_len(n)) {
-      value <- as.numeric(inputs$raw_cov[[i]][, specs$source[j]])
-      if (length(value) != length(codes[[i]]))
-        stop("Prepared distances and source-cell values must align.", call. = FALSE)
-      keep <- is.finite(value)
-      V[i, ] <- .msr_bin_accumulate(value[keep], codes[[i]][keep], nb)
-      C[i, ] <- tabulate(codes[[i]][keep], nb)
+  if (lean) {
+    vsum <- lapply(stored$vsum[specs$covariate], function(m) m[rows, , drop = FALSE])
+    csum <- lapply(stored$csum[specs$covariate], function(m) m[rows, , drop = FALSE])
+  } else {
+    vsum <- csum <- stats::setNames(vector("list", nrow(specs)), specs$covariate)
+    for (j in seq_len(nrow(specs))) {
+      V <- C <- matrix(0, n, nb)
+      for (i in seq_len(n)) {
+        value <- as.numeric(inputs$raw_cov[[i]][, specs$source[j]])
+        if (length(value) != length(codes[[i]]))
+          stop("Prepared distances and source-cell values must align.", call. = FALSE)
+        keep <- is.finite(value)
+        V[i, ] <- .msr_bin_accumulate(value[keep], codes[[i]][keep], nb)
+        C[i, ] <- tabulate(codes[[i]][keep], nb)
+      }
+      vsum[[j]] <- V; csum[[j]] <- C
     }
-    vsum[[j]] <- V; csum[[j]] <- C
   }
   list(bin_rep = reference$bin_rep, vsum = vsum, csum = csum,
     covariates = specs$covariate, sources = stats::setNames(specs$source, specs$covariate),
@@ -144,14 +165,61 @@
     cv_reference = reference)
 }
 
+# Lean inputs (store_cell_data = FALSE) hold no cells. CV can use them only
+# when they were prepared with bin_domain = "envelope", so that their bins
+# share the CV edges and carry each point's distance sums, cell counts, and
+# starting kernel means. This checks the structure only, never the values.
+.msr_cv_lean <- function(inputs) {
+  inherits(inputs, "multiScaleR_data") && is.null(inputs$d_list) &&
+    is.null(inputs$raw_cov) && !is.null(inputs$binned)
+}
+
+.msr_cv_lean_ready <- function(inputs) {
+  b <- inputs$binned
+  specs <- inputs$scale_vars
+  n <- NROW(inputs$kernel_dat)
+  nb <- b$nbins
+  if (!.msr_cv_lean(inputs) || is.null(specs) || !nrow(specs) ||
+      !all(specs$type == "kernel") || !is.data.frame(inputs$kernel_dat) ||
+      !is.numeric(nb) || length(nb) != 1L || !is.finite(nb) || nb < 2 ||
+      nb != floor(nb) || !identical(b$point_ids, rownames(inputs$kernel_dat)))
+    return(FALSE)
+  shaped <- function(m, cols = nb) is.matrix(m) && nrow(m) == n && ncol(m) == cols
+  envelope <- tryCatch(.msr_bin_envelope(inputs$max_D, inputs$unit_conv, inputs$cell_size),
+                       error = function(e) NULL)
+  !is.null(envelope$cell_size) &&
+    identical(b$breaks, .msr_envelope_breaks(envelope$domain, nb)) &&
+    shaped(b$dsum) && shaped(b$dcnt) &&
+    shaped(b$start, ncol(b$start)) && all(specs$covariate %in% colnames(b$start)) &&
+    all(specs$covariate %in% names(b$vsum)) && all(specs$covariate %in% names(b$csum)) &&
+    all(vapply(c(b$vsum[specs$covariate], b$csum[specs$covariate]), shaped, logical(1)))
+}
+
+.msr_cv_lean_message <- function() {
+  "Lean inputs (store_cell_data = FALSE) can be cross-validated only from bins prepared with bin_domain = \"envelope\". Prepare them with kernel_prep(..., store_cell_data = FALSE, bin_domain = \"envelope\"), or keep the cell data with store_cell_data = TRUE."
+}
+
+# The mixed, field, and choice CV functions still rebuild covariates from the
+# cells, so they name the remedy for any lean input.
+.msr_cv_lean_unsupported <- function(fun) {
+  paste0(fun, " rebuilds spatial covariates from the cell data, which lean inputs (store_cell_data = FALSE) do not keep; prepare the inputs with store_cell_data = TRUE. Lean inputs prepared with bin_domain = \"envelope\" work with cross_validate() and cross_validate_bayes().")
+}
+
 .msr_cv_inputs <- function(inputs, ids, covariates, reference = NULL) {
   rows <- match(ids, rownames(inputs$kernel_dat))
   out <- inputs
   out$kernel_dat <- inputs$kernel_dat[rows, covariates, drop = FALSE]
-  out$d_list <- inputs$d_list[rows]
-  out$raw_cov <- inputs$raw_cov[rows]
+  if (is.null(inputs$d_list)) {
+    # Lean inputs: the stored starting kernel means stand in for the cells in
+    # .msr_cv_initial_values().
+    out$cv_start <- inputs$binned$start[match(ids, inputs$binned$point_ids),
+                                        covariates, drop = FALSE]
+  } else {
+    out$d_list <- inputs$d_list[rows]
+    out$raw_cov <- inputs$raw_cov[rows]
+    names(out$d_list) <- names(out$raw_cov) <- ids
+  }
   if (!is.null(inputs$raster_group)) out$raster_group <- inputs$raster_group[ids]
-  names(out$d_list) <- names(out$raw_cov) <- ids
   specs <- inputs$scale_vars
   old_opt <- specs$covariate[specs$optimize]
   out$scale_vars <- specs[match(covariates, specs$covariate), , drop = FALSE]
@@ -173,6 +241,18 @@
 
 .msr_cv_initial_values <- function(inputs, fit = NULL) {
   specs <- inputs$scale_vars
+  if (is.null(inputs$d_list)) {
+    # Lean inputs (bin_domain = "envelope"): preparation stored each point's
+    # unscaled kernel means at the starting scales, the values the cells give
+    # below. A fitted radius profile needs the cells, and radius_grid is
+    # refused for lean inputs before any fold is fitted.
+    if (!is.null(fit$diagnostics$radius_profile) || is.null(inputs$cv_start))
+      stop("Lean CV inputs need stored starting kernel means and no fitted radius profile.", call. = FALSE)
+    value <- inputs$cv_start[, specs$covariate, drop = FALSE]
+    dimnames(value) <- list(rownames(inputs$kernel_dat), specs$covariate)
+    if (any(!is.finite(value))) stop("Initial spatial covariates must be finite within each fold.", call. = FALSE)
+    return(value)
+  }
   sigma <- inputs$sigma
   shape <- inputs$shape
   if (!is.null(fit$diagnostics$radius_profile)) {
@@ -294,11 +374,15 @@
 #'   holds for them are ignored. Rows with missing values are never dropped
 #'   silently, so a fold that contains one fails.
 #' @param kernel_inputs A `multiScaleR_data` object from [kernel_prep()] or
-#'   [kernel_prep_by_group()] for the same observations. It must keep the
-#'   cell-level distances and values (`store_cell_data = TRUE`, the default),
-#'   because every fold rebuilds its covariates from the raw cells. Lean
-#'   objects are rejected. Choose `max_D`, the starting scales, and any metric
-#'   definitions without looking at the assessment outcomes.
+#'   [kernel_prep_by_group()] for the same observations. Every fold rebuilds
+#'   its covariates, either from the cell-level distances and values
+#'   (`store_cell_data = TRUE`, the default) or, for a lean object
+#'   (`store_cell_data = FALSE`), from bins prepared with
+#'   `bin_domain = "envelope"`. Both give the same results, to rounding error.
+#'   Other lean objects are rejected, and lean objects cannot use
+#'   `radius_grid`. See "Distance bins and the extraction envelope". Choose
+#'   `max_D`, the starting scales, and any metric definitions without looking
+#'   at the assessment outcomes.
 #' @param folds Named list of explicit splits, for example from
 #'   [grouped_cv_folds()] or [spatial_cv_folds()]. Each split is a list of two
 #'   character vectors of row IDs, `analysis` and `assessment`, which must not
@@ -401,9 +485,10 @@
 #' the scores would flatter the model. `cross_validate()` avoids this by
 #' repeating the whole fit inside each fold, using the analysis rows alone.
 #'
-#' 1. Rebuild each spatial covariate from the raw cells at the starting scales
-#'    in `kernel_inputs`, then center and scale it with the analysis-row mean
-#'    and standard deviation. Each covariate must have a positive, finite
+#' 1. Rebuild each spatial covariate at the starting scales in
+#'    `kernel_inputs`, from the raw cells or, for lean inputs, from the stored
+#'    starting kernel means. Then center and scale it with the analysis-row
+#'    mean and standard deviation. Each covariate must have a positive, finite
 #'    standard deviation in the analysis rows.
 #' 2. Fit the initial GLM to the analysis rows.
 #' 3. Estimate the scales and coefficients with [multiScale_optim()]. No fit
@@ -576,6 +661,19 @@
 #' rule that every cell center lies within `max_D`. If such inputs are
 #' rejected, prepare them again with the current [kernel_prep()].
 #'
+#' Lean inputs keep no cells, so a fold cannot rebuild their bins from them.
+#' Prepare them with
+#' `kernel_prep(..., store_cell_data = FALSE, bin_domain = "envelope")`. Each
+#' point's bins then use the edges above, and the object also stores each
+#' point's distance sums and cell counts by bin and its kernel means at the
+#' starting scales. A fold takes the rows of its own points, pools the
+#' analysis rows into representative distances, and starts from the stored
+#' kernel means, so it gets the same bins and starting values as it would
+#' from the cells. When the lean inputs came from the faster lean engine (see
+#' "Manage memory" in [kernel_prep()]), the starting kernel means can differ
+#' from those computed from stored cells in the last digits, and the results
+#' then agree to rounding error.
+#'
 #' # Check every fold before comparing models
 #'
 #' Read `complete` first. `TRUE` means every planned fold was fitted and
@@ -678,13 +776,18 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
   if (!.msr_valid_observation_ids(ids, nrow(data)))
     stop("data requires unique, nonmissing row IDs.", call. = FALSE)
   inputs <- kernel_inputs
+  # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
+  lean <- .msr_cv_lean(inputs)
+  if (lean && !.msr_cv_lean_ready(inputs)) stop(.msr_cv_lean_message(), call. = FALSE)
+  if (lean && is.list(optim_args) && !is.null(optim_args$radius_grid))
+    stop("radius_grid profiles hard radii from the cell data, which lean inputs do not keep; prepare the inputs with store_cell_data = TRUE.", call. = FALSE)
   if (!inherits(inputs, "multiScaleR_data") || is.null(inputs$scale_vars) ||
-      !is.list(inputs$d_list) || !is.list(inputs$raw_cov) ||
-      length(inputs$d_list) != nrow(inputs$kernel_dat) ||
-      length(inputs$raw_cov) != nrow(inputs$kernel_dat) ||
+      (!lean && (!is.list(inputs$d_list) || !is.list(inputs$raw_cov) ||
+        length(inputs$d_list) != nrow(inputs$kernel_dat) ||
+        length(inputs$raw_cov) != nrow(inputs$kernel_dat))) ||
       !.msr_valid_observation_ids(rownames(inputs$kernel_dat), nrow(inputs$kernel_dat)) ||
       !setequal(ids, rownames(inputs$kernel_dat)))
-    stop("CV requires matching kernel_prep() row IDs and stored cell-level inputs; use store_cell_data = TRUE.", call. = FALSE)
+    stop("CV requires kernel_prep() inputs whose row IDs match the data, with stored cell-level inputs (store_cell_data = TRUE) or lean envelope bins (bin_domain = \"envelope\").", call. = FALSE)
   if (!is.null(inputs$raster_group)) {
     groups <- inputs$raster_group
     if (!is.character(groups) || length(groups) != nrow(inputs$kernel_dat) ||
