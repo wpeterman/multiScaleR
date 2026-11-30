@@ -24,13 +24,18 @@
 #'   Default: `TRUE`.
 #' @param n_cores Optional positive integer. Number of CPU cores to use on a
 #'   PSOCK cluster. Default: `NULL` (serial). A slice from the default
-#'   backend runs one covariate per worker. A profile (`method = "profile"`)
-#'   runs each covariate as two warm chains, one on each side of the
-#'   estimate, so up to twice as many workers as covariates help, even with
-#'   one covariate. Starting the workers takes several seconds, so parallel
-#'   runs pay off only for slow refits, such as a profile of an `unmarked`
-#'   model. The analytic, conditional-logistic, and joint mixed backends
-#'   always profile serially.
+#'   backend runs one covariate per worker, so it starts at most one worker
+#'   per covariate. A profile (`method = "profile"`) runs each covariate as
+#'   two warm chains, one on each side of the estimate, so up to twice as
+#'   many workers as covariates help, even with one covariate. Each worker
+#'   receives the fit's data once and refits the model at the estimated
+#'   scales before profiling, and `profile_sigma()` stops if a worker fails
+#'   or disagrees with the main R session. PSOCK workers start without the
+#'   objects in your R session, so the model's fitting call must not name
+#'   them (see "Speed up the search" in [multiScale_optim()]). Starting the
+#'   workers takes several seconds, so parallel runs pay off only for slow
+#'   refits, such as a profile of an `unmarked` model. The analytic,
+#'   conditional-logistic, and joint mixed backends always profile serially.
 #' @param spacing Character. Spacing of the generated grid. `"log"` (default)
 #'   places more values at small sigma, where the likelihood usually changes
 #'   fastest. `"linear"` spaces them evenly. Ignored when `sigma_values` is
@@ -376,7 +381,6 @@ profile_sigma <- function(x,
 
     grid_type <- spacing
   }
-  n_grid <- length(sigma_seq)
 
   # A true profile, or a refined grid, goes through the shared curve engine
   # for every backend (see .msr_profile_sigma_curves()).
@@ -422,56 +426,36 @@ profile_sigma <- function(x,
                                      method, refine, level))
   }
 
-  # Only the profiled covariate's sigma changes across the grid. The slice
-  # evaluator computes the kernel columns at the estimates once and recomputes
-  # just the profiled column at each value (see .msr_refit_slice_fn()). A
-  # refit that fails gives NA rather than the optimizer penalty.
-  slice_nll <- .msr_refit_slice_fn(x)
-
-  profile_one_covariate <- function(j) {
-    cov_name <- covs[j]
-    ll_vec <- -vapply(sigma_seq, function(s) slice_nll(j, s / unit_conv), numeric(1))
-
-    if (!any(is.finite(ll_vec))) {
-      stop(sprintf("Could not profile `%s`: %s", cov_name,
-                   .msr_refit_failure_detail(x, j, sigma_seq[1] / unit_conv)),
-           call. = FALSE)
-    }
-
-    # AICc: -2*LL + 2*K + 2*K*(K+1)/(n-K-1)
-    aicc_vec <- if ((n - k_total - 1) > 0) {
-      -2 * ll_vec + 2 * k_total + (2 * k_total * (k_total + 1)) / (n - k_total - 1)
-    } else {
-      rep(NA_real_, n_grid)
-    }
-
-    data.frame(
-      variable = covs[j],
-      sigma    = sigma_seq,
-      LL       = ll_vec,
-      AICc     = aicc_vec,
-      stringsAsFactors = FALSE
-    )
-  }
-
-  # Profile each covariate
+  # Profile each covariate. Only the profiled covariate's sigma changes across
+  # the grid (see .msr_slice_profile_rows()).
   results <- vector("list", n_covs)
   use_parallel <- !is.null(n_cores) && n_cores > 1 && n_covs > 1
 
   if (use_parallel) {
+    # One covariate per task, so more workers than covariates would sit idle.
+    workers <- min(n_cores, n_covs)
     if (isTRUE(verbose)) {
       cat(sprintf("Profiling %d covariates in parallel using %d cores...\n",
-                  n_covs, n_cores))
+                  n_covs, workers))
     }
 
-    cl <- parallel::makeCluster(n_cores)
-    on.exit(parallel::stopCluster(cl), add = TRUE)
+    cl <- makeCluster(workers)
+    on.exit(.msr_stop_cluster(cl), add = TRUE)
     cluster_prep(mod, cl)
+    # Send each worker the fit's data once, and stop here if a worker cannot
+    # reproduce the main session's likelihood at the estimate. Each task then
+    # carries only its covariate index.
+    .msr_prepare_workers(cl,
+                         payload = .msr_profile_worker_payload(x, list(
+                           method = "slice", sigma_seq = sigma_seq, n = n,
+                           k_total = k_total)),
+                         probe_par = .msr_estimate_par(x),
+                         at = "the estimated scales", task = "profile")
 
     results_try <- try(
-      parallel::parLapply(cl = cl,
-                          X = seq_len(n_covs),
-                          fun = profile_one_covariate),
+      parLapply(cl = cl,
+                X = seq_len(n_covs),
+                fun = .msr_worker_slice),
       silent = TRUE
     )
 
@@ -491,11 +475,17 @@ profile_sigma <- function(x,
     if (!is.null(n_cores) && n_cores > 1 && n_covs == 1 && isTRUE(verbose)) {
       cat("Only one covariate was available; using serial profiling.\n")
     }
+    # The slice evaluator computes the kernel columns at the estimates once
+    # and recomputes just the profiled column at each value (see
+    # .msr_refit_slice_fn()). A refit that fails gives NA rather than the
+    # optimizer penalty.
+    slice_nll <- .msr_refit_slice_fn(x)
     for (j in seq_len(n_covs)) {
       if (isTRUE(verbose)) {
         cat(sprintf("Profiling '%s' (%d of %d)...\n", covs[j], j, n_covs))
       }
-      results[[j]] <- profile_one_covariate(j)
+      results[[j]] <- .msr_slice_profile_rows(j, slice_nll, x, sigma_seq, n,
+                                              k_total)
     }
   }
 
@@ -572,6 +562,51 @@ profile_sigma <- function(x,
     # kernel_scale_fn() returns a 1e60 penalty for a failed refit.
     if (is.finite(neg_ll) && neg_ll < 1e20) neg_ll else NA_real_
   }
+}
+
+
+# The estimate on the optimizer's scale, as the slice evaluator builds it:
+# each sigma divided by unit_conv, then any expow shapes. Parallel profiles
+# check their workers here (.msr_prepare_workers()).
+.msr_estimate_par <- function(x) {
+  ki <- x$kernel_inputs
+  par <- x$scale_est$Mean / ki$unit_conv
+  if (identical(ki$kernel, "expow") && !is.null(x$shape_est))
+    par <- c(par, .msr_shape_values(x))
+  par
+}
+
+
+# One covariate's slice on the refit backend: the log-likelihood and AICc at
+# each sigma value (map units), with every other scale at its estimate.
+# `slice_nll` is the evaluator from .msr_refit_slice_fn(x). The serial path
+# and the parallel workers (.msr_worker_slice()) both call this. Stops when
+# every refit fails, with the error that a replayed refit reports.
+.msr_slice_profile_rows <- function(j, slice_nll, x, sigma_seq, n, k_total) {
+  covs <- rownames(x$scale_est)
+  unit_conv <- x$kernel_inputs$unit_conv
+  ll_vec <- -vapply(sigma_seq, function(s) slice_nll(j, s / unit_conv), numeric(1))
+
+  if (!any(is.finite(ll_vec))) {
+    stop(sprintf("Could not profile `%s`: %s", covs[j],
+                 .msr_refit_failure_detail(x, j, sigma_seq[1] / unit_conv)),
+         call. = FALSE)
+  }
+
+  # AICc: -2*LL + 2*K + 2*K*(K+1)/(n-K-1)
+  aicc_vec <- if ((n - k_total - 1) > 0) {
+    -2 * ll_vec + 2 * k_total + (2 * k_total * (k_total + 1)) / (n - k_total - 1)
+  } else {
+    rep(NA_real_, length(sigma_seq))
+  }
+
+  data.frame(
+    variable = covs[j],
+    sigma    = sigma_seq,
+    LL       = ll_vec,
+    AICc     = aicc_vec,
+    stringsAsFactors = FALSE
+  )
 }
 
 
@@ -683,20 +718,8 @@ profile_sigma <- function(x,
   # refines with up to 10 added values, so a covariate gains at most 20.
   tasks <- lapply(seq_len(2L * p), function(i)
     list(j = (i + 1L) %/% 2L, side = if (i %% 2L) "lower" else "upper"))
-  run_chain <- function(task) {
-    j <- task$j
-    spec <- list(coord = coord, sigma_hat = sigma_hat[j])
-    if (profile) {
-      spec$solver <- solver
-      spec$value_hat <- value_hat
-      spec$par_hat <- solver$par_hat
-      spec$zero <- zeros[[j]]
-    } else {
-      spec$slice_nll <- function(z) slice_fn(j, z)
-    }
-    .msr_profile_curve(j, sigma_seq, spec, cutoff, refine = refine, max_added = 10L,
-                       side = task$side)
-  }
+  settings <- list(method = method, sigma_seq = sigma_seq, sigma_hat = sigma_hat,
+                   cutoff = cutoff, refine = refine, value_hat = value_hat)
 
   # Profiles on the default backend can run the zero-effect fits, then the
   # 2p chains, on a PSOCK cluster. Slices stay serial: one refit per value
@@ -709,12 +732,20 @@ profile_sigma <- function(x,
       cat(sprintf("Profiling %d covariate%s as %d warm chains on %d cores...
 ",
                   p, if (p == 1L) "" else "s", 2L * p, workers))
-    cl <- parallel::makeCluster(workers)
-    on.exit(parallel::stopCluster(cl), add = TRUE)
+    cl <- makeCluster(workers)
+    on.exit(.msr_stop_cluster(cl), add = TRUE)
     cluster_prep(x$opt_mod, cl)
+    # Send each worker the fit's data once, and stop here if a worker cannot
+    # reproduce the main session's likelihood at the estimate. Each worker
+    # builds its own point solver (.msr_worker_profile()), and each task then
+    # carries only its covariate index, or its chain and zero-effect fit.
+    .msr_prepare_workers(cl, payload = .msr_profile_worker_payload(x, settings),
+                         probe_par = .msr_estimate_par(x),
+                         at = "the estimated scales", task = "profile")
     chains <- try({
-      zeros <- parallel::parLapply(cl, seq_len(p), function(j) solver$zero(j))
-      parallel::parLapply(cl, tasks, run_chain)
+      zeros <- parLapply(cl, seq_len(p), .msr_worker_profile_zero)
+      for (i in seq_along(tasks)) tasks[[i]]$zero <- zeros[[tasks[[i]]$j]]
+      parLapply(cl, tasks, .msr_worker_profile_chain)
     }, silent = TRUE)
     if (inherits(chains, "try-error"))
       stop("Parallel sigma profiling failed: ",
@@ -731,7 +762,9 @@ profile_sigma <- function(x,
         # (zeros[j] <- list(...) keeps a NULL fit in place.)
         if (profile) zeros[j] <- list(solver$zero(j))
       }
-      chains[[i]] <- run_chain(tasks[[i]])
+      tasks[[i]]$zero <- zeros[[j]]
+      chains[[i]] <- .msr_profile_chain(tasks[[i]], settings, coord,
+                                        solver = solver, slice_fn = slice_fn)
     }
   }
   curves <- lapply(seq_len(p), function(j)
@@ -796,6 +829,30 @@ profile_sigma <- function(x,
                                    better_optimum = better)
   if (isTRUE(verbose)) cat("Done.\n")
   out
+}
+
+
+# One warm chain of .msr_profile_sigma_curves(): the values of covariate
+# `task$j` on side `task$side` of the estimate (see .msr_profile_curve()).
+# `settings` holds sigma_seq, sigma_hat, cutoff, refine, and value_hat, and
+# `coord` converts sigma to the backend's coordinate. A profile passes its
+# point `solver`, with the fit of the model without the covariate in
+# `task$zero`; a slice passes `slice_fn(j, z)`. The serial path and the
+# parallel workers (.msr_worker_profile_chain()) both call this.
+.msr_profile_chain <- function(task, settings, coord, solver = NULL,
+                               slice_fn = NULL) {
+  j <- task$j
+  spec <- list(coord = coord, sigma_hat = settings$sigma_hat[j])
+  if (!is.null(solver)) {
+    spec$solver <- solver
+    spec$value_hat <- settings$value_hat
+    spec$par_hat <- solver$par_hat
+    spec$zero <- task$zero
+  } else {
+    spec$slice_nll <- function(z) slice_fn(j, z)
+  }
+  .msr_profile_curve(j, settings$sigma_seq, spec, settings$cutoff,
+                     refine = settings$refine, max_added = 10L, side = task$side)
 }
 
 

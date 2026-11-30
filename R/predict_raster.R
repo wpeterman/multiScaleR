@@ -61,6 +61,30 @@
   value
 }
 
+# terra callback for predictions on workers that .msr_predict_raster() owns.
+# terra runs serially and passes each block's rows here; `model` holds the
+# cluster, the prediction model (already stored on every worker), and a state
+# environment. The first call, terra's check of the output layers, also checks
+# the workers: each predicts the same rows as the main session and must
+# reproduce them (.msr_check_raster_workers()). Later calls split the rows
+# among the workers as terra's own cluster code does (terra:::parfun()), so the
+# values match the earlier parallel path.
+.msr_native_raster_eval_parallel <- function(model, data) {
+  cl <- model$cluster
+  if (!isTRUE(model$state$checked)) {
+    expected <- .msr_native_raster_eval(model$model, data)
+    .msr_check_raster_workers(
+      parallel::clusterCall(cl, .msr_worker_raster_probe, data), expected)
+    model$state$checked <- TRUE
+    return(expected)
+  }
+  nr <- nrow(data)
+  nc <- length(cl)
+  chunks <- split(data, rep(seq_len(nc), each = ceiling(nr / nc), length.out = nr))
+  values <- parallel::clusterApply(cl, chunks, .msr_worker_raster_eval)
+  if (!is.null(dim(values[[1L]]))) do.call(rbind, values) else unlist(values)
+}
+
 # Rasters are already smoothed and normalized. This adapter never replaces
 # posterior scale integration with a single scale or creates joint scale SEs.
 .msr_native_raster_logical_names <- function(model, type) {
@@ -189,9 +213,11 @@
       inputs$min_D <- object$min_D; inputs$max_D <- object$max_D
       .msr_stop_unsafe_parallel_ram(inputs, model, object$join_by, NULL, cores, TRUE)
       owned_cluster <- parallel::makeCluster(cores)
-      on.exit(parallel::stopCluster(owned_cluster), add = TRUE)
+      on.exit(.msr_stop_cluster(owned_cluster), add = TRUE)
       cluster_prep(model, owned_cluster)
-      raster_args$cores <- owned_cluster
+      # terra runs serially, and .msr_native_raster_eval_parallel() hands the
+      # rows of each block to these workers (set up below).
+      raster_args$cores <- NULL
     }
   }
   if (is.null(raster_args$na.rm)) raster_args$na.rm <- TRUE
@@ -211,8 +237,19 @@
       raster_args$wopt$names <- make.names(rep(if (se.fit) c("fit", "se.fit") else "fit",
         scenarios), unique = TRUE)
   }
-  output <- do.call(raster_function, c(list(object = raster, model = thin,
-    fun = .msr_native_raster_eval), raster_args))
+  raster_model <- thin
+  raster_fun <- .msr_native_raster_eval
+  if (!is.null(owned_cluster)) {
+    # Send each worker the finished prediction model once. Each block then
+    # sends a worker only its share of the rows (see "Parallel raster
+    # predictions" in R/parallel_helpers.R).
+    parallel::clusterCall(owned_cluster, .msr_set_worker_payload, thin)
+    raster_model <- list(cluster = owned_cluster, model = thin,
+                         state = new.env(parent = emptyenv()))
+    raster_fun <- .msr_native_raster_eval_parallel
+  }
+  output <- do.call(raster_function, c(list(object = raster, model = raster_model,
+    fun = raster_fun), raster_args))
   if (!is.null(field_geometry)) names(output) <- raster_args$wopt$names
   attr(output, "prediction_contract") <- .msr_native_prediction_contract(object,
     if (methods::is(model, "unmarkedFit")) "unmarked" else class(model)[1L],

@@ -22,6 +22,31 @@ multiScaleR (development version)
   returned its starting values, and the warning blamed the starting model.
   The new error names the missing object.
 
+* Parallel `profile_sigma()` runs (`n_cores > 1`) now send each worker the
+  fit's data once. A slice sent each worker a function whose environment
+  held the fitted object three times, and a profile (`method = "profile"`)
+  sent such a function twice. On a 400-point test with cell-level data
+  stored, each worker received 74 MB instead of 230 MB for a slice and
+  instead of 461 MB for a profile. Without cell-level data, it received
+  3.3 MB instead of 20 MB and 39 MB. Before profiling, every worker refits
+  the model at the estimated scales, and `profile_sigma()` stops if a worker
+  fails or disagrees with the main R session. A model whose fitting call
+  names an object that exists only in your R session made a parallel
+  profile report every value except the estimate as `"failed"`, without an
+  error. A slice now starts at most one worker per covariate. Profile
+  values are unchanged.
+
+* Raster predictions with `raster_args = list(cores = 2)` or more now send
+  each worker the prediction model once, and then only its share of the
+  cells in each block. terra's parallel path sent every worker about 43 MB
+  for each block, mostly terra's own call frames, whatever the size of the
+  fit. On a 400-point test, each worker received 0.6 MB instead of 45 MB
+  for a raster read in one block, and 0.6 MB instead of 171 MB in four
+  blocks. Every worker first predicts the cells terra checks, and
+  `predict()` stops if a worker fails or disagrees with the main R session,
+  for example when the model's formula calls a function that exists only in
+  your R session. Predictions are unchanged.
+
 * `summary(fit, profile = TRUE)` no longer turns a failed profile refit into
   a limit. With the default refit backend, a failed refit counted as lying
   outside the interval, so a limit could land next to the failure. With the

@@ -38,13 +38,18 @@ Default: \code{TRUE}.}
 
 \item{n_cores}{Optional positive integer. Number of CPU cores to use on a
 PSOCK cluster. Default: \code{NULL} (serial). A slice from the default
-backend runs one covariate per worker. A profile (\code{method = "profile"})
-runs each covariate as two warm chains, one on each side of the
-estimate, so up to twice as many workers as covariates help, even with
-one covariate. Starting the workers takes several seconds, so parallel
-runs pay off only for slow refits, such as a profile of an \code{unmarked}
-model. The analytic, conditional-logistic, and joint mixed backends
-always profile serially.}
+backend runs one covariate per worker, so it starts at most one worker
+per covariate. A profile (\code{method = "profile"}) runs each covariate as
+two warm chains, one on each side of the estimate, so up to twice as
+many workers as covariates help, even with one covariate. Each worker
+receives the fit's data once and refits the model at the estimated
+scales before profiling, and \code{profile_sigma()} stops if a worker fails
+or disagrees with the main R session. PSOCK workers start without the
+objects in your R session, so the model's fitting call must not name
+them (see "Speed up the search" in \code{\link[=multiScale_optim]{multiScale_optim()}}). Starting the
+workers takes several seconds, so parallel runs pay off only for slow
+refits, such as a profile of an \code{unmarked} model. The analytic,
+conditional-logistic, and joint mixed backends always profile serially.}
 
 \item{spacing}{Character. Spacing of the generated grid. \code{"log"} (default)
 places more values at small sigma, where the likelihood usually changes

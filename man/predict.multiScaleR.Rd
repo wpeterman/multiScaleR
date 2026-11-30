@@ -400,8 +400,14 @@ cannot keep them. Supply native controls in \code{native_args}. A raster
 prediction from one set of selected scales is not a Bayesian posterior map.
 
 The \code{raster_args} list accepts \code{filename}, \code{overwrite}, \code{wopt}, \code{const},
-\code{cores}, \code{na.rm}, and \code{field_geometry}. \code{cores} defaults to one worker,
-and clusters created internally are stopped on exit. \code{field_geometry}
+\code{cores}, \code{na.rm}, and \code{field_geometry}. \code{cores} defaults to one worker.
+With \code{cores} above 1, \code{predict()} starts PSOCK workers, sends each one the
+prediction model once, and then sends each worker only its share of the
+cells in each block that terra reads. Before the first block, every worker
+predicts the cells that terra checks first, and prediction stops if a
+worker fails or disagrees with the main R session, for example when the
+model's formula calls a function that exists only in your R session.
+Clusters created internally are stopped on exit. \code{field_geometry}
 takes a checked \code{\link[=response_field_geometry]{response_field_geometry()}} descriptor, as described in
 "Spatial response fields". Rasterization, distance binning, and partial source
 coverage remain separate approximation choices.

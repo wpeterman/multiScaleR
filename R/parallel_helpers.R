@@ -323,8 +323,10 @@ extract_call_function_package <- function(x) {
 }
 
 
-# Runs on a worker: keep the payload for the objective calls that follow.
+# Runs on a worker: keep the payload for the calls that follow, and drop
+# anything built from an earlier payload (see .msr_worker_profile()).
 .msr_set_worker_payload <- function(payload) {
+  rm(list = ls(.msr_worker_state, all.names = TRUE), envir = .msr_worker_state)
   assign("payload", payload, envir = .msr_worker_state)
   invisible(NULL)
 }
@@ -399,14 +401,17 @@ extract_call_function_package <- function(x) {
 #' on the starting model.
 #'
 #' @param cl A cluster that `cluster_prep()` has prepared.
-#' @param payload The list from `.msr_worker_payload()`.
+#' @param payload The list from `.msr_worker_payload()`, or a list that
+#'   extends it, such as `.msr_profile_worker_payload()`.
 #' @param probe_par Parameters at which to evaluate the objective.
 #' @param probe_value The main session's objective value at `probe_par`, from
 #'   the probe in `multiScale_optim()`. `NULL` computes it here.
+#' @param at,task Wording of the error, passed to `.msr_check_worker_probe()`.
 #' @return The workers' objective values, invisibly. Stops when a worker fails
 #'   or disagrees with the main session (see `.msr_check_worker_probe()`).
 #' @noRd
-.msr_prepare_workers <- function(cl, payload, probe_par, probe_value = NULL) {
+.msr_prepare_workers <- function(cl, payload, probe_par, probe_value = NULL,
+                                 at = "the starting scales", task = "search") {
   if (is.null(probe_value)) {
     context <- payload$opt_context
     context$stop_on_lookup_error <- TRUE
@@ -418,7 +423,7 @@ extract_call_function_package <- function(x) {
   }
   parallel::clusterCall(cl, .msr_set_worker_payload, payload)
   results <- parallel::clusterCall(cl, .msr_worker_probe, probe_par)
-  .msr_check_worker_probe(results, probe_value)
+  .msr_check_worker_probe(results, probe_value, at = at, task = task)
 }
 
 
@@ -437,10 +442,16 @@ extract_call_function_package <- function(x) {
 #'   parameters.
 #' @param penalty The objective's failure value.
 #' @param tolerance Relative tolerance for agreement.
+#' @param at Where the probe refit the model, for the error message:
+#'   `"the starting scales"` for a search, `"the estimated scales"` for a
+#'   profile.
+#' @param task What `n_cores = 1` does in the main session instead, for the
+#'   error message: `"search"` or `"profile"`.
 #' @return The workers' values, invisibly.
 #' @noRd
 .msr_check_worker_probe <- function(results, main_value, penalty = 1e6^10,
-                                    tolerance = 1e-6) {
+                                    tolerance = 1e-6, at = "the starting scales",
+                                    task = "search") {
   errors <- vapply(results, function(x) {
     e <- if (is.list(x)) x$error else NULL
     if (is.character(e) && length(e) == 1L) e else
@@ -453,11 +464,12 @@ extract_call_function_package <- function(x) {
   main_ok <- is.numeric(main_value) && length(main_value) == 1L &&
     is.finite(main_value) && main_value < penalty
   lead <- paste0(
-    "The parallel workers could not refit the model at the starting scales",
+    "The parallel workers could not refit the model at ", at,
     if (main_ok) ", although the main R session could", ". PSOCK workers ",
     "(always used on Windows) start without the objects in your R session, ",
     "so a fitting call that names one of them fails there. ")
-  remedy <- " Use `n_cores = 1` to search in the main R session instead."
+  remedy <- paste0(" Use `n_cores = 1` to ", task,
+                   " in the main R session instead.")
 
   failed <- which(!is.na(errors))
   if (length(failed)) {
@@ -474,7 +486,7 @@ extract_call_function_package <- function(x) {
   off <- which(abs(values - main_value) > tolerance * max(1, abs(main_value)))
   if (length(off)) {
     stop("The parallel workers do not reproduce the main R session's ",
-         "log-likelihood at the starting scales (",
+         "log-likelihood at ", at, " (",
          format(-main_value, digits = 10), " in the main session, ",
          format(-values[off[1L]], digits = 10), " on worker ", off[1L], "). ",
          "A name in the model's fitting call may refer to a different object ",
@@ -482,4 +494,166 @@ extract_call_function_package <- function(x) {
          "versions.", remedy, call. = FALSE)
   }
   invisible(values)
+}
+
+
+# Parallel profiles ------------------------------------------------------------
+#
+# profile_sigma() runs a slice (one covariate per task) or a profile (the
+# zero-effect fits, then two warm chains per covariate) on PSOCK workers. Each
+# worker receives the fit's data once, in a payload that extends
+# .msr_worker_payload(), and each task then carries only a covariate index or
+# a chain. Sending closures defined inside profile_sigma() would carry their
+# frames: every worker received the fitted object three times, once more for
+# each parLapply() call. The worker rebuilds the parts of the fitted object
+# that the profile code reads and builds the slice evaluator or the point
+# solver once, so the tasks on one worker share it as they do in the main
+# session.
+
+#' Data a worker needs to profile a fit
+#'
+#' Extends `.msr_worker_payload()` with the fields of the fitted object that
+#' the profile code reads beyond the refit data (`scale_est`, `shape_est`,
+#' `optim_results`, `fitted_mod_original`, `min_D`, `max_D`, `backend`, and the
+#' kernel, `unit_conv` and `scale_vars` of `kernel_inputs`), and the settings
+#' of the call. The cell-level data, the optimization context (which holds the
+#' model and the binned summaries), and `join_by` travel once, at the top
+#' level, and `.msr_worker_profile()` puts them back into the fitted object on
+#' the worker. `opt_mod`, `kernel_dat`, and the copy of the binned summaries in
+#' `kernel_inputs` stay in the main session.
+#'
+#' @param x A fitted `multiScaleR` object from the refit backend.
+#' @param settings List of the call's settings. `method` (`"slice"` or
+#'   `"profile"`) selects what the worker builds; the task functions read the
+#'   rest.
+#' @return A list with the fields of `.msr_worker_payload()`, `fit`, and
+#'   `settings`.
+#' @noRd
+.msr_profile_worker_payload <- function(x, settings) {
+  ki <- x$kernel_inputs
+  fit <- x[intersect(c("scale_est", "shape_est", "optim_results",
+                       "fitted_mod_original", "min_D", "max_D", "backend"),
+                     names(x))]
+  fit$kernel_inputs <- ki[intersect(c("kernel", "unit_conv", "scale_vars"),
+                                    names(ki))]
+  class(fit) <- class(x)
+  c(.msr_worker_payload(ki, x$join_by, x$opt_context),
+    list(fit = fit, settings = settings))
+}
+
+
+# Runs on a worker: the fitted object as the profile code reads it, rebuilt
+# from the stored payload, with the slice evaluator or the point solver. Built
+# on the first task and kept until the next payload arrives.
+.msr_worker_profile <- function() {
+  state <- get0("profile", envir = .msr_worker_state, inherits = FALSE)
+  if (!is.null(state)) return(state)
+  p <- .msr_get_worker_payload()
+  fit <- p$fit
+  fit$kernel_inputs$d_list <- p$d_list
+  fit$kernel_inputs$raw_cov <- p$cov_df
+  fit$opt_context <- p$opt_context
+  fit$join_by <- p$join_by
+  settings <- p$settings
+  state <- list(
+    fit = fit, settings = settings,
+    slice = if (identical(settings$method, "slice")) .msr_refit_slice_fn(fit),
+    solver = if (identical(settings$method, "profile"))
+      .msr_profile_solver(fit, settings$cutoff))
+  assign("profile", state, envir = .msr_worker_state)
+  state
+}
+
+
+# Runs on a worker: the slice rows of covariate j (see
+# .msr_slice_profile_rows()).
+.msr_worker_slice <- function(j) {
+  state <- .msr_worker_profile()
+  s <- state$settings
+  .msr_slice_profile_rows(j, state$slice, state$fit, s$sigma_seq, s$n, s$k_total)
+}
+
+
+# Runs on a worker: the fit of the model without covariate j (see
+# .msr_refit_zero_effect()).
+.msr_worker_profile_zero <- function(j) {
+  .msr_worker_profile()$solver$zero(j)
+}
+
+
+# Runs on a worker: one warm chain of a profile (see .msr_profile_chain()).
+.msr_worker_profile_chain <- function(task) {
+  state <- .msr_worker_profile()
+  .msr_profile_chain(task, state$settings, state$solver$coord,
+                     solver = state$solver)
+}
+
+
+# Parallel raster predictions --------------------------------------------------
+#
+# predict() on a raster with raster_args$cores > 1 used to hand its cluster to
+# terra::predict(). terra exports the model to every worker and then, for each
+# block of cells, sends every worker a function whose environment holds the
+# whole block and the model and reaches terra's calling frames (about 43 MB per
+# block in a 400-point test). Now the model goes to each worker once, terra
+# runs serially, and .msr_native_raster_eval_parallel() sends each worker only
+# its share of a block's rows.
+
+# Runs on a worker: predictions for its rows of a raster block, from the
+# prediction model stored by .msr_predict_raster().
+.msr_worker_raster_eval <- function(data) {
+  .msr_native_raster_eval(.msr_get_worker_payload(), data)
+}
+
+
+# Runs on a worker: predictions for the probe rows, or the error.
+.msr_worker_raster_probe <- function(data) {
+  tryCatch(list(value = .msr_worker_raster_eval(data), error = NA_character_),
+           error = function(e) list(value = NULL, error = conditionMessage(e)))
+}
+
+
+#' Compare the workers' raster predictions with the main session's
+#'
+#' Every worker predicts the same rows as the main session once, before any
+#' block is split among them. A worker fails the check when it reports an
+#' error, or when its predictions differ from the main session's by more than
+#' `tolerance` (relative, as in [all.equal()]).
+#'
+#' @param results List of `list(value, error)` from
+#'   `.msr_worker_raster_probe()`, one per worker.
+#' @param expected The main session's predictions for the same rows.
+#' @param tolerance Relative tolerance for agreement.
+#' @return `TRUE`, invisibly.
+#' @noRd
+.msr_check_raster_workers <- function(results, expected, tolerance = 1e-8) {
+  lead <- paste0(
+    "The parallel workers could not predict from the model, although the ",
+    "main R session could. PSOCK workers (always used on Windows) start ",
+    "without the objects in your R session, so a model that names one of ",
+    "them, for example a function used in its formula, fails there. ")
+  remedy <- paste0(" Use `raster_args = list(cores = 1)` to predict in the ",
+                   "main R session instead.")
+  hint <- paste0(" Keep every model variable in the model's data, and write ",
+                 "other inputs into the model as values rather than names of ",
+                 "objects in your R session.")
+  for (i in seq_along(results)) {
+    r <- results[[i]]
+    error <- if (is.list(r) && is.character(r$error) && length(r$error) == 1L)
+      r$error else "The worker returned no probe result."
+    if (!is.na(error))
+      stop(lead, "Worker ", i, " reported: ", error,
+           if (.msr_lookup_error(error)) hint, remedy, call. = FALSE)
+  }
+  as_numbers <- function(v) as.numeric(unlist(v, use.names = FALSE))
+  for (i in seq_along(results)) {
+    same <- isTRUE(all.equal(as_numbers(expected), as_numbers(results[[i]]$value),
+                             tolerance = tolerance))
+    if (!same)
+      stop("The parallel workers do not reproduce the main R session's ",
+           "raster predictions (worker ", i, "). A name in the model may ",
+           "refer to a different object on the workers, or the workers may ",
+           "have loaded different package versions.", remedy, call. = FALSE)
+  }
+  invisible(TRUE)
 }
