@@ -118,10 +118,13 @@ depend on \code{family}. They are \code{c("rmse", "mae")} for Gaussian,
 \code{c("rmse", "mae", "neg_log_score", "deviance")} for Poisson,
 \code{c("neg_log_score", "brier")} for binomial, and
 \code{c("rmse", "mae", "neg_log_score")} for NB2 and Gamma. You can request a
-subset of the defaults, but not other scores. NB2 and Gamma leave out the
-deviance because its value depends on theta or the dispersion, which
-makes it unsuitable for comparing models. Lower is better for every
-score, and the \link[=multiScaleR_cv-class]{multiScaleR_cv} page defines each one.}
+subset of the defaults, but not other scores, with one exception.
+Gaussian fits can add \code{"neg_log_score"}, as in
+\code{metrics = c("rmse", "mae", "neg_log_score")}; see "Gaussian log
+scores". NB2 and Gamma leave out the deviance because its value depends
+on theta or the dispersion, which makes it unsuitable for comparing
+models. Lower is better for every score, and the \link[=multiScaleR_cv-class]{multiScaleR_cv}
+page defines each one.}
 
 \item{keep_fits}{Logical. The default \code{FALSE} keeps the predictions, scores,
 fold estimates, and compact diagnostics. \code{TRUE} also keeps the full fitted
@@ -227,7 +230,7 @@ random, grouped, spatial, and buffered fold designs on the same model.
 \section{Choose a family and scores}{
 \tabular{llll}{
    \code{family} \tab Link \tab Default \code{metrics} \tab Backend when unset \cr
-   \code{"gaussian"} \tab identity \tab \code{rmse}, \code{mae} \tab \code{"profile_glm"} \cr
+   \code{"gaussian"} \tab identity \tab \code{rmse}, \code{mae} (\code{neg_log_score} on request) \tab \code{"profile_glm"} \cr
    \code{"poisson"} \tab log \tab \code{rmse}, \code{mae}, \code{neg_log_score}, \code{deviance} \tab \code{"profile_glm"} \cr
    \code{"binomial"} \tab logit \tab \code{neg_log_score}, \code{brier} \tab \code{"profile_glm"} \cr
    \code{"nbinom2"} \tab log \tab \code{rmse}, \code{mae}, \code{neg_log_score} \tab \code{"profile_glm"}, or \code{"refit"} with a fixed \code{theta} \cr
@@ -242,6 +245,22 @@ confident. Binomial responses can be 0/1 numbers, logical values, a
 two-level factor, or \code{cbind(successes, failures)}. \code{\link[=cross_validate_glm]{cross_validate_glm()}}
 explains how binomial log and Brier scores are weighted, and
 the \link[=multiScaleR_cv-class]{multiScaleR_cv} page defines every score.
+\subsection{Gaussian log scores}{
+
+A Gaussian model predicts a mean, but a log score also needs the spread
+around that mean. Request \code{"neg_log_score"} in \code{metrics}, and each fold
+freezes the residual variance of its training fit, the training deviance
+divided by the number of analysis rows. This is the variance the native
+Gaussian log-likelihood and AIC use, and the same rule sets the Gamma
+dispersion. The held-out rows are then scored with a normal density whose
+mean is the prediction and whose standard deviation is the square root of
+that variance, stored in \code{training[[fold]]$gaussian_density} and in the
+\code{residual_sd} column of \code{predictions}. As a density, the score depends on
+the response units and can be negative. The log score is not a Gaussian
+default, so results run without it keep their columns, and it compares
+only with other Gaussian results, as \code{\link[=cv_tab]{cv_tab()}} explains.
+}
+
 \subsection{Negative binomial and Gamma responses}{
 
 Both families carry a nuisance parameter, a parameter of the response

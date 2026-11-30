@@ -91,8 +91,9 @@ records. A result that kept neither must be run again with
 The candidates must pass the same checks as in \code{\link[=cv_tab]{cv_tab()}}, with identical
 folds and observations and comparable likelihoods. NB2 and Poisson
 candidates can share a count target. Gamma and Gaussian candidates can
-share a continuous target, scored with RMSE or MAE. An information
-criterion cannot compare a count likelihood with a continuous density.
+share a continuous target, scored with RMSE or MAE, and a Gaussian log
+score is left out of such a selection. An information criterion cannot
+compare a count likelihood with a continuous density.
 Conditional-choice candidates must also share their partial-likelihood
 \code{method}.
 

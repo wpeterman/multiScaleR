@@ -68,7 +68,7 @@ folds would look better than it is. No failed model or fold is removed
 silently. Results of different kinds cannot be mixed.\tabular{ll}{
    Results \tab Comparisons allowed \cr
    Gaussian, Poisson, and binomial from \code{\link[=cross_validate]{cross_validate()}} and \code{\link[=cross_validate_glm]{cross_validate_glm()}} \tab RMSE and MAE across families on identical observations. The log score, deviance, and Brier score need the same family and link. \cr
-   NB2 or Gamma, alone or with Gaussian or Poisson \tab RMSE and MAE across these families on identical observations. Log scores between Poisson and NB2 on the same counts. A Gamma log score compares only with another Gamma. \cr
+   NB2 or Gamma, alone or with Gaussian or Poisson \tab RMSE and MAE across these families on identical observations. Log scores between Poisson and NB2 on the same counts. A Gamma log score compares only with another Gamma, and a Gaussian log score only with another Gaussian result. \cr
    \code{\link[=cross_validate_clogit]{cross_validate_clogit()}} \tab Other conditional-choice results with the same complete sets and partial-likelihood \code{method}, using \code{neg_log_score} only. \cr
    \code{\link[=cross_validate_field]{cross_validate_field()}} \tab Other field results with the same responses, folds, and projected coordinates. Poisson and NB2 share a count target. \cr
    \code{\link[=cross_validate_mixed]{cross_validate_mixed()}} \tab Other mixed-model results with the same groups, prediction target, and folds. \cr

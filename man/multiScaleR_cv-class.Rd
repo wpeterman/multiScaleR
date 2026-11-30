@@ -79,7 +79,7 @@ contribute nothing.\tabular{lll}{
    Metric \tab Loss for one occurrence \tab Pooled score and its scale \cr
    \code{rmse} \tab Squared error, (observed - predicted)^2 \tab Square root of the mean squared error, in response units (for example, animals per survey) \cr
    \code{mae} \tab Absolute error \tab Mean absolute error, in response units \cr
-   \code{neg_log_score} \tab Negative natural log of the probability (counts, binomial successes) or density (Gamma) that the fitted model gives the observed value \tab Mean per observation, in natural-log units \cr
+   \code{neg_log_score} \tab Negative natural log of the probability (counts, binomial successes) or density (Gaussian, Gamma) that the fitted model gives the observed value \tab Mean per observation, in natural-log units \cr
    \code{deviance} \tab Poisson deviance contribution (Poisson only) \tab Mean per observation \cr
    \code{brier} \tab Squared error of the success probability, averaged over the row's trials (binomial only) \tab Mean per trial, between 0 and 1 \cr
 }
@@ -94,13 +94,15 @@ also penalizes a model that is too confident. It keeps every constant of
 the probability function, such as the binomial coefficient. A
 difference of D between two models means the better one gave the
 observed outcomes exp(D) times the probability, as a geometric mean per
-observation. A difference of 0.1 is a ratio of about 1.11. For Gamma
-responses the score is a density, so it depends on the response units
-and can be negative.
+observation. A difference of 0.1 is a ratio of about 1.11. For Gaussian
+and Gamma responses the score is a density, so it depends on the
+response units and can be negative.
 \item An observed outcome given zero probability produces an infinite log
 score. The value is kept, not clipped.
 \item For NB2 and Gamma, the log score uses theta or the dispersion estimated
-from the analysis rows and frozen for scoring.
+from the analysis rows and frozen for scoring. A Gaussian log score,
+recorded only when you request it, uses the training residual variance
+frozen the same way.
 \item A score means little alone. Compare candidates fitted to the same folds
 with \code{\link[=cv_tab]{cv_tab()}}.
 }
@@ -126,6 +128,9 @@ occurrences that enter the scores.
 \code{theta} (NB2) or \code{dispersion} (Gamma), with \code{NA} where it does not
 apply, and \code{poisson_limit}, which is \code{TRUE} only when a joint NB2 fit
 verified the exact Poisson limit.
+\item Gaussian results that record \code{neg_log_score} add \code{residual_sd}, the
+frozen training residual standard deviation, in response units, that
+scored each row.
 }
 \item \code{training}: list with one element per fold, describing the fits to the
 analysis rows. An element can be empty or partial when its fold failed
@@ -158,10 +163,18 @@ scale, sigma divided by \code{max_D}), \code{value} (the minimized objective),
 \code{\link[=multiScale_optim]{multiScale_optim()}}, when available.
 \item \code{initial_distribution} (NB2 and Gamma): the nuisance parameter of the
 initial fit, in the same form as \code{distribution}.
+\item \code{gaussian_density} (Gaussian results that record \code{neg_log_score}):
+the frozen training variance and how it was found. \code{dispersion} is the
+training deviance divided by \code{sum_weights} (the number of analysis
+rows), the variance the native Gaussian log-likelihood and AIC use.
+\code{residual_sd} is its square root, in response units. The element also
+holds \code{training_deviance}, \code{sum_weights}, and \code{convention}, which is
+\code{"native_gaussian_deviance_scale"}.
 }
 
 \code{\link[=cross_validate_glm]{cross_validate_glm()}} estimates no scales, so its \code{training} holds
-only \code{coefficients} (plus the NB2 and Gamma items).
+only \code{coefficients} (plus the NB2 and Gamma items, and
+\code{gaussian_density} when a Gaussian log score is recorded).
 \item \code{distribution} (NB2 and Gamma only): list with one element per fold,
 holding the frozen training distribution. An element is \code{NULL} when the
 training fit failed.
@@ -224,7 +237,9 @@ and assessment rows. These are fixed inputs, not fitted random effects.
 scores mean. \code{normalization = "training_only"} and
 \code{parameter_uncertainty = "not_integrated"}, for example, say that
 standardization came from the analysis rows and that the predictions
-treat fitted parameters as known. \code{\link[=cv_tab]{cv_tab()}} checks these labels
+treat fitted parameters as known. A Gaussian result that records
+\code{neg_log_score} adds the label \code{gaussian_density}, set to
+\code{"native_gaussian_deviance_scale"}. \code{\link[=cv_tab]{cv_tab()}} checks these labels
 before comparing candidates.
 \item \code{call}: the matched call.
 }

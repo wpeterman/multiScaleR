@@ -258,10 +258,14 @@ cross_validate_glm <- function(formula, data, folds,
   folds <- .msr_cv_folds(folds, ids)
   defaults <- list(gaussian = c("rmse", "mae"),
     poisson = c("rmse", "mae", "neg_log_score", "deviance"), binomial = c("neg_log_score", "brier"))
+  # A Gaussian log score is available on request, as in cross_validate().
+  supported <- defaults
+  supported$gaussian <- c("rmse", "mae", "neg_log_score")
   if (is.null(metrics)) metrics <- defaults[[family]]
   if (!is.character(metrics) || !length(metrics) || anyNA(metrics) ||
-      anyDuplicated(metrics) || any(!metrics %in% defaults[[family]]))
+      anyDuplicated(metrics) || any(!metrics %in% supported[[family]]))
     stop("metrics must uniquely name scores supported for this family.", call. = FALSE)
+  gaussian_density <- family == "gaussian" && "neg_log_score" %in% metrics
   if (is.null(weights)) weights <- rep(1, nrow(data))
   if (!is.numeric(weights) || !is.null(dim(weights)) || length(weights) != nrow(data) ||
       any(!is.finite(weights) | weights < 0 | weights != floor(weights)) ||
@@ -281,6 +285,7 @@ cross_validate_glm <- function(formula, data, folds,
     split <- folds[[name]]; ai <- match(split$analysis, ids); ti <- match(split$assessment, ids)
     pred <- data.frame(fold = name, row_id = split$assessment, observed = NA_real_, trials = NA_real_,
       prediction = NA_real_, weight = unname(weights[ti]), eligible = FALSE, stringsAsFactors = FALSE)
+    if (gaussian_density) pred$residual_sd <- NA_real_
     for (metric in metrics) pred[[metric]] <- NA_real_
     fit <- NULL; messages <- character(); stage <- "preparation"
     error <- tryCatch(withCallingHandlers({
@@ -299,6 +304,12 @@ cross_validate_glm <- function(formula, data, folds,
       fit <- .msr_cv_prediction_metadata(fit, data[ai, , drop = FALSE])
       pred$prediction <- as.numeric(stats::predict(fit, newdata = data[ti, , drop = FALSE], type = "response"))
       stage <- "scoring"
+      if (gaussian_density) {
+        # Freeze this fold's training residual variance for its log scores
+        density <- .msr_cv_gaussian_density(fit, weights[ai])
+        output$training[[name]]$gaussian_density <- density
+        pred$residual_sd <- density$residual_sd
+      }
       pred <- .msr_cv_score(pred, family, metrics)
       NULL
     }, warning = function(w) { messages <<- c(messages, conditionMessage(w)); invokeRestart("muffleWarning") }),
@@ -306,6 +317,7 @@ cross_validate_glm <- function(formula, data, folds,
     complete <- is.null(error)
     if (!complete) {
       pred$prediction <- NA_real_; pred$eligible <- FALSE
+      if (gaussian_density) pred$residual_sd <- NA_real_
       for (metric in metrics) pred[[metric]] <- NA_real_
     }
     output$predictions[[name]] <- pred
@@ -329,6 +341,7 @@ cross_validate_glm <- function(formula, data, folds,
   output$settings <- list(family = family, link = fam$link, backend = "glm", metrics = metrics,
     glm_control = glm_control, normalization = "training_only", prediction_target = "held_out_GLM_expected_response",
     parameter_uncertainty = "not_integrated", observation_intervals = "not_provided", calibration = "not_established", workers = 1L)
+  if (gaussian_density) output$settings$gaussian_density <- "native_gaussian_deviance_scale"
   output$call <- match.call()
   .msr_cv_warn_incomplete(output, "cross_validate_glm")
   output
@@ -395,8 +408,11 @@ cross_validate_glm <- function(formula, data, folds,
         (s$family == "binomial" && any(targets$observed < 0 | targets$observed > targets$trials | targets$observed != floor(targets$observed))) ||
         (s$family == "poisson" && any(targets$observed < 0 | targets$observed != floor(targets$observed))))
       stop("Targets must preserve valid outcomes, trials and integer frequency weights.", call. = FALSE)
-    check <- .msr_cv_score(p, s$family, if (is.null(metric)) s$metrics else metric)
+    scored <- if (is.null(metric)) s$metrics else metric
+    check <- .msr_cv_score(p, s$family, scored)
     if (!identical(check$eligible, p$eligible)) stop("Recorded score eligibility is inconsistent.", call. = FALSE)
+    if (identical(s$family, "gaussian") && "neg_log_score" %in% scored)
+      .msr_cv_gaussian_density_check(x, p, check)
     list(folds = folds, targets = targets, family = s$family, link = s$link)
   })
   first <- signatures[[1L]]
@@ -469,7 +485,7 @@ cross_validate_glm <- function(formula, data, folds,
 #' | Results | Comparisons allowed |
 #' |:---|:---|
 #' | Gaussian, Poisson, and binomial from [cross_validate()] and [cross_validate_glm()] | RMSE and MAE across families on identical observations. The log score, deviance, and Brier score need the same family and link. |
-#' | NB2 or Gamma, alone or with Gaussian or Poisson | RMSE and MAE across these families on identical observations. Log scores between Poisson and NB2 on the same counts. A Gamma log score compares only with another Gamma. |
+#' | NB2 or Gamma, alone or with Gaussian or Poisson | RMSE and MAE across these families on identical observations. Log scores between Poisson and NB2 on the same counts. A Gamma log score compares only with another Gamma, and a Gaussian log score only with another Gaussian result. |
 #' | [cross_validate_clogit()] | Other conditional-choice results with the same complete sets and partial-likelihood `method`, using `neg_log_score` only. |
 #' | [cross_validate_field()] | Other field results with the same responses, folds, and projected coordinates. Poisson and NB2 share a count target. |
 #' | [cross_validate_mixed()] | Other mixed-model results with the same groups, prediction target, and folds. |
@@ -651,8 +667,9 @@ cv_tab <- function(mod_list, metric, by_fold = FALSE) {
 #' The candidates must pass the same checks as in [cv_tab()], with identical
 #' folds and observations and comparable likelihoods. NB2 and Poisson
 #' candidates can share a count target. Gamma and Gaussian candidates can
-#' share a continuous target, scored with RMSE or MAE. An information
-#' criterion cannot compare a count likelihood with a continuous density.
+#' share a continuous target, scored with RMSE or MAE, and a Gaussian log
+#' score is left out of such a selection. An information criterion cannot
+#' compare a count likelihood with a continuous density.
 #' Conditional-choice candidates must also share their partial-likelihood
 #' `method`.
 #'
@@ -734,11 +751,15 @@ select_cv <- function(mod_list, criterion = c("AICc", "AIC", "BIC"),
   # Poisson-versus-NB2 comparison. Candidates with identical sets are unaffected.
   candidate_metrics <- lapply(mod_list, function(x) x$settings$metrics)
   metrics <- Reduce(intersect, candidate_metrics)
+  distribution <- any(vapply(mod_list, inherits, logical(1), "multiScaleR_distribution_cv"))
+  # A Gaussian log score is compared only with other Gaussian results, so a
+  # selection that mixes a Gaussian reference with Gamma candidates drops it.
+  if (distribution && any(vapply(mod_list, function(x) identical(x$settings$family, "gaussian"), logical(1))))
+    metrics <- setdiff(metrics, "neg_log_score")
   if (!length(metrics))
     stop("Candidate results share no scoring metric; rerun cross-validation with a common `metrics` set.", call. = FALSE)
   dropped <- setdiff(unique(unlist(candidate_metrics, use.names = FALSE)), metrics)
   choice <- inherits(first, "multiScaleR_choice_cv")
-  distribution <- any(vapply(mod_list, inherits, logical(1), "multiScaleR_distribution_cv"))
   all_fits <- all(vapply(mod_list, function(x) !is.null(x$fits), logical(1)))
   records <- lapply(mod_list, function(x) {
     has_fits <- !is.null(x$fits) && setequal(names(x$fits), names(folds))
@@ -805,6 +826,9 @@ select_cv <- function(mod_list, criterion = c("AICc", "AIC", "BIC"),
     # Remove recorded losses outside the shared set so folds won by different
     # candidates keep identical prediction columns.
     pred[intersect(dropped, names(pred))] <- NULL
+    # The Gaussian residual SD serves only the log score. Without that score,
+    # drop it so every fold keeps the same columns.
+    if (!"neg_log_score" %in% metrics) pred$residual_sd <- NULL
     if (is.null(error)) pred <- .msr_cv_score(pred, .msr_cv_fold_settings(x, name)$family, metrics)
     if (!is.null(error)) {
       pred$prediction <- NA_real_; pred$eligible <- FALSE

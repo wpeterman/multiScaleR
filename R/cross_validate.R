@@ -318,6 +318,51 @@
   list(observed = as.numeric(y), trials = as.numeric(trials))
 }
 
+# A Gaussian log score needs a residual variance, which the predicted mean
+# does not carry. Each fold freezes the training deviance divided by the
+# training sum of case frequencies (all one for Gaussian CV), the variance the
+# native Gaussian log-likelihood and AIC use, and scores its assessment rows
+# with it. Gamma CV uses the same convention for its dispersion.
+.msr_cv_gaussian_density <- function(model, weights) {
+  deviance <- model$deviance
+  n <- sum(weights)
+  if (!is.numeric(deviance) || length(deviance) != 1L || !is.finite(deviance) ||
+      deviance <= 0 || !is.finite(n) || n <= 0)
+    stop("A Gaussian log score needs a finite, positive training residual variance.", call. = FALSE)
+  list(dispersion = deviance / n, residual_sd = sqrt(deviance / n),
+    training_deviance = deviance, sum_weights = n,
+    convention = "native_gaussian_deviance_scale")
+}
+
+# The frozen training residual SD of every assessment row of a Gaussian result.
+.msr_cv_gaussian_sd <- function(predictions) {
+  s <- predictions$residual_sd
+  if (is.null(s) || length(s) != nrow(predictions) || any(!is.finite(s) | s <= 0))
+    stop("A Gaussian log score needs the frozen training residual SD of every assessment row (residual_sd).", call. = FALSE)
+  s
+}
+
+# A recorded Gaussian log score is comparable only when each row's residual
+# SD is the training value frozen for its fold under the declared convention
+# and the recorded losses reproduce from it.
+.msr_cv_gaussian_density_check <- function(x, p, check) {
+  if (!identical(x$settings$gaussian_density, "native_gaussian_deviance_scale"))
+    stop("Gaussian log scores require the native training-variance convention.", call. = FALSE)
+  for (name in unique(p$fold)) {
+    d <- x$training[[name]]$gaussian_density
+    rows <- p$fold == name
+    if (!is.list(d) || !identical(d$convention, "native_gaussian_deviance_scale") ||
+        !is.numeric(d$dispersion) || length(d$dispersion) != 1L ||
+        !is.finite(d$dispersion) || d$dispersion <= 0 ||
+        !identical(as.numeric(p$residual_sd[rows]), rep(sqrt(d$dispersion), sum(rows))))
+      stop("Recorded Gaussian residual SDs disagree with the frozen training variances.", call. = FALSE)
+  }
+  if (!isTRUE(all.equal(p$neg_log_score, check$neg_log_score, tolerance = 0,
+                        check.attributes = FALSE)))
+    stop("Recorded Gaussian log scores disagree with fitted means and training variances.", call. = FALSE)
+  invisible(TRUE)
+}
+
 .msr_cv_score <- function(predictions, family, metrics) {
   if (identical(family, "conditional_choice")) return(.msr_choice_score(predictions, metrics))
   if (.msr_cv_distribution_family(family) || "distribution_family" %in% names(predictions))
@@ -333,6 +378,7 @@
   for (metric in metrics) {
     value <- switch(metric, rmse = (y - mu)^2, mae = abs(y - mu),
       neg_log_score = if (family == "poisson") -stats::dpois(y, mu, log = TRUE) else
+        if (family == "gaussian") -stats::dnorm(y, mu, .msr_cv_gaussian_sd(predictions), log = TRUE) else
         -stats::dbinom(y, n, mu, log = TRUE),
       deviance = stats::poisson()$dev.resids(y, mu, rep(1, length(y))),
       brier = (y * (1 - mu)^2 + (n - y) * mu^2) / pmax(n, 1))
@@ -449,10 +495,13 @@
 #'   `c("rmse", "mae", "neg_log_score", "deviance")` for Poisson,
 #'   `c("neg_log_score", "brier")` for binomial, and
 #'   `c("rmse", "mae", "neg_log_score")` for NB2 and Gamma. You can request a
-#'   subset of the defaults, but not other scores. NB2 and Gamma leave out the
-#'   deviance because its value depends on theta or the dispersion, which
-#'   makes it unsuitable for comparing models. Lower is better for every
-#'   score, and the [multiScaleR_cv-class] page defines each one.
+#'   subset of the defaults, but not other scores, with one exception.
+#'   Gaussian fits can add `"neg_log_score"`, as in
+#'   `metrics = c("rmse", "mae", "neg_log_score")`; see "Gaussian log
+#'   scores". NB2 and Gamma leave out the deviance because its value depends
+#'   on theta or the dispersion, which makes it unsuitable for comparing
+#'   models. Lower is better for every score, and the [multiScaleR_cv-class]
+#'   page defines each one.
 #' @param keep_fits Logical. The default `FALSE` keeps the predictions, scores,
 #'   fold estimates, and compact diagnostics. `TRUE` also keeps the full fitted
 #'   model of every fold in `fits`, which can use much more memory. You need
@@ -540,7 +589,7 @@
 #'
 #' | `family` | Link | Default `metrics` | Backend when unset |
 #' |:---|:---|:---|:---|
-#' | `"gaussian"` | identity | `rmse`, `mae` | `"profile_glm"` |
+#' | `"gaussian"` | identity | `rmse`, `mae` (`neg_log_score` on request) | `"profile_glm"` |
 #' | `"poisson"` | log | `rmse`, `mae`, `neg_log_score`, `deviance` | `"profile_glm"` |
 #' | `"binomial"` | logit | `neg_log_score`, `brier` | `"profile_glm"` |
 #' | `"nbinom2"` | log | `rmse`, `mae`, `neg_log_score` | `"profile_glm"`, or `"refit"` with a fixed `theta` |
@@ -553,6 +602,21 @@
 #' two-level factor, or `cbind(successes, failures)`. [cross_validate_glm()]
 #' explains how binomial log and Brier scores are weighted, and
 #' the [multiScaleR_cv-class] page defines every score.
+#'
+#' ## Gaussian log scores
+#'
+#' A Gaussian model predicts a mean, but a log score also needs the spread
+#' around that mean. Request `"neg_log_score"` in `metrics`, and each fold
+#' freezes the residual variance of its training fit, the training deviance
+#' divided by the number of analysis rows. This is the variance the native
+#' Gaussian log-likelihood and AIC use, and the same rule sets the Gamma
+#' dispersion. The held-out rows are then scored with a normal density whose
+#' mean is the prediction and whose standard deviation is the square root of
+#' that variance, stored in `training[[fold]]$gaussian_density` and in the
+#' `residual_sd` column of `predictions`. As a density, the score depends on
+#' the response units and can be negative. The log score is not a Gaussian
+#' default, so results run without it keep their columns, and it compares
+#' only with other Gaussian results, as [cv_tab()] explains.
 #'
 #' ## Negative binomial and Gamma responses
 #'
@@ -814,10 +878,15 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
   defaults <- list(gaussian = c("rmse", "mae"),
     poisson = c("rmse", "mae", "neg_log_score", "deviance"),
     binomial = c("neg_log_score", "brier"))
+  # A Gaussian log score is available on request. The defaults stay as they
+  # were, so existing Gaussian results keep their columns.
+  supported <- defaults
+  supported$gaussian <- c("rmse", "mae", "neg_log_score")
   if (is.null(metrics)) metrics <- defaults[[family]]
   if (!is.character(metrics) || !length(metrics) || anyNA(metrics) ||
-      anyDuplicated(metrics) || any(!metrics %in% defaults[[family]]))
+      anyDuplicated(metrics) || any(!metrics %in% supported[[family]]))
     stop("metrics must uniquely name scores supported for this family.", call. = FALSE)
+  gaussian_density <- family == "gaussian" && "neg_log_score" %in% metrics
   if (is.null(weights)) weights <- rep(1, nrow(data))
   if (!is.numeric(weights) || !is.null(dim(weights)) || length(weights) != nrow(data) ||
       any(!is.finite(weights) | weights < 0 | weights != floor(weights)) ||
@@ -851,6 +920,7 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
     ai <- match(split$analysis, ids); ti <- match(split$assessment, ids)
     pred <- data.frame(fold = name, row_id = split$assessment, observed = NA_real_, trials = NA_real_,
       prediction = NA_real_, weight = unname(weights[ti]), eligible = FALSE, stringsAsFactors = FALSE)
+    if (gaussian_density) pred$residual_sd <- NA_real_
     for (metric in metrics) pred[[metric]] <- NA_real_
     fit <- initial <- NULL; messages <- character(); stage <- "preparation"
     error <- tryCatch(withCallingHandlers({
@@ -920,6 +990,12 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
       output$prediction_contracts[[name]] <- contract
       pred$prediction <- as.numeric(mu)
       stage <- "scoring"
+      if (gaussian_density) {
+        # Freeze this fold's training residual variance for its log scores
+        density <- .msr_cv_gaussian_density(fit$opt_mod, weights[ai])
+        output$training[[name]]$gaussian_density <- density
+        pred$residual_sd <- density$residual_sd
+      }
       pred <- .msr_cv_score(pred, family, metrics)
       NULL
     }, warning = function(w) {
@@ -932,6 +1008,7 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
     complete <- is.null(error)
     if (!complete) {
       pred$prediction <- NA_real_; pred$eligible <- FALSE
+      if (gaussian_density) pred$residual_sd <- NA_real_
       for (metric in metrics) pred[[metric]] <- NA_real_
     }
     output$predictions[[name]] <- pred
@@ -964,6 +1041,7 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
     normalization = "training_only", bin_reference = "training_only_declared_buffer_domain",
     prediction_target = "held_out_GLM_expected_response", parameter_uncertainty = "not_integrated",
     observation_intervals = "not_provided", calibration = "not_established", workers = 1L)
+  if (gaussian_density) output$settings$gaussian_density <- "native_gaussian_deviance_scale"
   output$call <- match.call()
   class(output) <- "multiScaleR_cv"
   .msr_cv_warn_incomplete(output, "cross_validate")

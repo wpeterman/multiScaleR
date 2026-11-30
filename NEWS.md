@@ -1,6 +1,16 @@
 multiScaleR (development version)
 ---------------------------------
 
+* `cross_validate()` and `cross_validate_glm()` can record a log score for
+  Gaussian fits. Request it with
+  `metrics = c("rmse", "mae", "neg_log_score")`, and the defaults stay
+  `rmse` and `mae`. Each fold freezes its training residual variance, the
+  training deviance divided by the number of analysis rows, and scores the
+  held-out rows with a normal density at that variance. The value is stored
+  in `training[[fold]]$gaussian_density` and in a `residual_sd` column of
+  `predictions`. `cv_tab()` and `select_cv()` compare a Gaussian log score
+  only with other Gaussian results.
+
 * The `multiScaleR-kernels` help page now explains where a kernel draws its
   weight. Each cell weighs the most at the point, but a ring of cells at
   distance d holds more cells as d grows, so the ring with the most total
