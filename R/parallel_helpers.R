@@ -276,3 +276,210 @@ extract_call_function_package <- function(x) {
   for (i in seq_along(cl)) try(stopCluster(cl[i]), silent = TRUE)
   invisible(NULL)
 }
+
+
+# Parallel refit searches ------------------------------------------------------
+#
+# A parallel search in multiScale_optim() sends each worker the data its refits
+# need once, keeps it in the worker's copy of the namespace, and afterwards
+# sends only candidate parameter values. Passing the data as extra arguments to
+# optimParallel() sent much more: optimParallel 1.0.3 exports its `...` inside
+# an environment whose enclosure is its own frame, and that frame holds the
+# same arguments twice more (the forced `...` promises and a `dots` list). Each
+# worker therefore unserialized three copies of every argument, and six of the
+# model, which was passed both on its own and inside `opt_context`. The
+# functions that run on the workers are defined here, at namespace level,
+# because a closure created inside multiScale_optim() would carry that
+# function's whole frame to every worker.
+
+# Worker-side store for the objective's data. It lives in the namespace rather
+# than in each worker's global environment. The main R session never writes to
+# it; a cluster's workers are stopped when the search that filled it ends.
+.msr_worker_state <- new.env(parent = emptyenv())
+
+
+#' Data a worker needs to evaluate the refit objective
+#'
+#' Holds only what `kernel_scale_fn()` reads on a worker. The model travels
+#' once, inside `opt_context`: `kernel_scale_fn()` reads
+#' `opt_context$fitted_mod` and ignores its separate `fitted_mod` argument
+#' whenever a context is supplied. Other fields of `kernel_inputs`, such as the
+#' bins of covariates outside the model or `kernel_dat`, stay in the main
+#' session.
+#'
+#' @param kernel_inputs A `multiScaleR_data` object.
+#' @param join_by `NULL` or the site-key data frame passed to
+#'   `multiScale_optim()`.
+#' @param opt_context The optimization context from `build_opt_context()`.
+#' @return A list with `d_list`, `cov_df`, `kernel`, `join_by`, and
+#'   `opt_context`.
+#' @noRd
+.msr_worker_payload <- function(kernel_inputs, join_by, opt_context) {
+  list(d_list = kernel_inputs$d_list,
+       cov_df = kernel_inputs$raw_cov,
+       kernel = kernel_inputs$kernel,
+       join_by = join_by,
+       opt_context = opt_context)
+}
+
+
+# Runs on a worker: keep the payload for the objective calls that follow.
+.msr_set_worker_payload <- function(payload) {
+  assign("payload", payload, envir = .msr_worker_state)
+  invisible(NULL)
+}
+
+
+# Runs on a worker: the stored payload, or an error when none was sent.
+.msr_get_worker_payload <- function() {
+  payload <- get0("payload", envir = .msr_worker_state, inherits = FALSE)
+  if (is.null(payload))
+    stop("This parallel worker has not received the optimization data.",
+         call. = FALSE)
+  payload
+}
+
+
+#' Refit objective evaluated on a parallel worker
+#'
+#' The function `optimParallel()` sends to the workers in place of
+#' `kernel_scale_fn()`. It takes only the candidate parameters and reads
+#' everything else from the payload stored by `.msr_prepare_workers()`, so
+#' each evaluation sends a few hundred bytes. It returns exactly what
+#' `kernel_scale_fn()` returns for the same inputs.
+#'
+#' @param par Candidate parameters on the optimizer's scale.
+#' @return The negative log-likelihood, or the `1e6^10` failure value.
+#' @noRd
+.msr_worker_objective <- function(par) {
+  p <- .msr_get_worker_payload()
+  kernel_scale_fn(par = par, d_list = p$d_list, cov_df = p$cov_df,
+                  kernel = p$kernel, fitted_mod = NULL, join_by = p$join_by,
+                  opt_context = p$opt_context)
+}
+
+
+# Runs on a worker: one short screening search from `par`, reading the stored
+# payload. Returns what .msr_screen_run() returns.
+.msr_worker_screen <- function(par, lwr, uppr, screen_maxit) {
+  p <- .msr_get_worker_payload()
+  .msr_screen_run(par = par, lwr = lwr, uppr = uppr, fitted_mod = NULL,
+                  kernel_inputs = list(d_list = p$d_list, raw_cov = p$cov_df,
+                                       kernel = p$kernel),
+                  join_by = p$join_by, opt_context = p$opt_context,
+                  screen_maxit = screen_maxit)
+}
+
+
+# Runs on a worker: evaluate the objective once at `par` and report the value
+# or the error. A refit that cannot find an object named in the model's call
+# stops instead of returning the failure value.
+.msr_worker_probe <- function(par) {
+  tryCatch({
+    p <- .msr_get_worker_payload()
+    context <- p$opt_context
+    context$stop_on_lookup_error <- TRUE
+    value <- kernel_scale_fn(par = par, d_list = p$d_list, cov_df = p$cov_df,
+                             kernel = p$kernel, fitted_mod = NULL,
+                             join_by = p$join_by, opt_context = context)
+    list(value = as.numeric(value), error = NA_character_)
+  }, error = function(e) list(value = NA_real_, error = conditionMessage(e)))
+}
+
+
+#' Send the optimization data to every worker once and check the workers
+#'
+#' Stores `payload` on each worker, then evaluates the objective once on every
+#' worker at `probe_par` and compares each value with the main session's.
+#' PSOCK workers start without the user's workspace, so a model whose fitting
+#' call names an object that exists only there (for example
+#' `glmmTMB(fml, data = md, family = fam)` run at top level) cannot be refitted
+#' on them. Without this check every worker refit returns the failure value and
+#' the search stops at its start, which the start-stall diagnostic then blames
+#' on the starting model.
+#'
+#' @param cl A cluster that `cluster_prep()` has prepared.
+#' @param payload The list from `.msr_worker_payload()`.
+#' @param probe_par Parameters at which to evaluate the objective.
+#' @param probe_value The main session's objective value at `probe_par`, from
+#'   the probe in `multiScale_optim()`. `NULL` computes it here.
+#' @return The workers' objective values, invisibly. Stops when a worker fails
+#'   or disagrees with the main session (see `.msr_check_worker_probe()`).
+#' @noRd
+.msr_prepare_workers <- function(cl, payload, probe_par, probe_value = NULL) {
+  if (is.null(probe_value)) {
+    context <- payload$opt_context
+    context$stop_on_lookup_error <- TRUE
+    probe_value <- kernel_scale_fn(par = probe_par, d_list = payload$d_list,
+                                   cov_df = payload$cov_df,
+                                   kernel = payload$kernel, fitted_mod = NULL,
+                                   join_by = payload$join_by,
+                                   opt_context = context)
+  }
+  parallel::clusterCall(cl, .msr_set_worker_payload, payload)
+  results <- parallel::clusterCall(cl, .msr_worker_probe, probe_par)
+  .msr_check_worker_probe(results, probe_value)
+}
+
+
+#' Compare the workers' probe values with the main session's
+#'
+#' A worker fails the check when it reports an error, when it returns the
+#' failure value (or a non-finite value) although the main session found a
+#' finite value, or when its value differs from the main session's by more
+#' than `tolerance` relative to the larger of 1 and the main value. When the
+#' main session's own value is the failure value, only errors count, because
+#' the workers may share the same numerical failure at that one scale.
+#'
+#' @param results List of `list(value, error)` from `.msr_worker_probe()`, one
+#'   per worker.
+#' @param main_value The main session's objective value at the same
+#'   parameters.
+#' @param penalty The objective's failure value.
+#' @param tolerance Relative tolerance for agreement.
+#' @return The workers' values, invisibly.
+#' @noRd
+.msr_check_worker_probe <- function(results, main_value, penalty = 1e6^10,
+                                    tolerance = 1e-6) {
+  errors <- vapply(results, function(x) {
+    e <- if (is.list(x)) x$error else NULL
+    if (is.character(e) && length(e) == 1L) e else
+      "The worker returned no probe result."
+  }, character(1))
+  values <- vapply(results, function(x) {
+    v <- if (is.list(x)) x$value else NULL
+    if (is.numeric(v) && length(v) == 1L) as.numeric(v) else NA_real_
+  }, numeric(1))
+  main_ok <- is.numeric(main_value) && length(main_value) == 1L &&
+    is.finite(main_value) && main_value < penalty
+  lead <- paste0(
+    "The parallel workers could not refit the model at the starting scales",
+    if (main_ok) ", although the main R session could", ". PSOCK workers ",
+    "(always used on Windows) start without the objects in your R session, ",
+    "so a fitting call that names one of them fails there. ")
+  remedy <- " Use `n_cores = 1` to search in the main R session instead."
+
+  failed <- which(!is.na(errors))
+  if (length(failed)) {
+    stop(lead, "Worker ", failed[1L], " reported: ", errors[failed[1L]],
+         remedy, call. = FALSE)
+  }
+  if (!main_ok) return(invisible(values))
+
+  failed <- which(!is.finite(values) | values >= penalty)
+  if (length(failed)) {
+    stop(lead, "Worker ", failed[1L], " found no finite log-likelihood.",
+         .msr_lookup_error_hint(), remedy, call. = FALSE)
+  }
+  off <- which(abs(values - main_value) > tolerance * max(1, abs(main_value)))
+  if (length(off)) {
+    stop("The parallel workers do not reproduce the main R session's ",
+         "log-likelihood at the starting scales (",
+         format(-main_value, digits = 10), " in the main session, ",
+         format(-values[off[1L]], digits = 10), " on worker ", off[1L], "). ",
+         "A name in the model's fitting call may refer to a different object ",
+         "on the workers, or the workers may have loaded different package ",
+         "versions.", remedy, call. = FALSE)
+  }
+  invisible(values)
+}

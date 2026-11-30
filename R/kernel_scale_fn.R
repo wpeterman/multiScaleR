@@ -386,6 +386,17 @@
 }
 
 
+# Advice appended to a refit error when the fitting call names an object that
+# cannot be found. Shared by kernel_scale_fn() and the parallel worker check
+# (.msr_check_worker_probe()), so both give the same remedy.
+.msr_lookup_error_hint <- function() {
+  paste0(" The model's fitting call names an object that multiScaleR cannot ",
+         "find when it refits the model. Keep every model variable in the ",
+         "`data` argument, and pass other inputs (family, start values, ",
+         "offsets) as values or data columns rather than local objects.")
+}
+
+
 .neg_loglik_model <- function(model, mod_class) {
   -.msr_model_loglik(model)
 }
@@ -752,11 +763,7 @@ kernel_scale_fn <- function(par,
         "Failed to refit the model with the optimized covariates. ",
         "Make sure the fitted model can be updated with a modified data argument. ",
         "Original error: ", refit_error,
-        if (.msr_lookup_error(refit_error))
-          paste0(" The model's fitting call names an object that multiScaleR cannot ",
-                 "find when it refits the model. Keep every model variable in the ",
-                 "`data` argument, and pass other inputs (family, start values, ",
-                 "offsets) as values or data columns rather than local objects.")
+        if (.msr_lookup_error(refit_error)) .msr_lookup_error_hint()
       ),
       call. = FALSE
     )

@@ -94,7 +94,9 @@ Default: \code{0.5}.}
 through \code{optimParallel}. Default: \code{NULL} (serial). With
 \code{start_strategy = "screen"}, the short screening searches also use these
 cores. Parallel searches help most with many covariates or slow model
-fits. When \code{n_cores > 1}, \code{multiScale_optim()} checks
+fits. Each worker refits the model once before searching and must
+reproduce the main R session's log-likelihood (see "Speed up the
+search"). When \code{n_cores > 1}, \code{multiScale_optim()} checks
 \code{\link[=estimate_multiscale_ram]{estimate_multiscale_ram()}} and stops before screening or creating
 workers if the requested workers exceed its conservative RAM-based limit.
 Use \code{n_cores = 1} for a serial search, or rebuild the inputs with
@@ -225,8 +227,8 @@ covariate. It then tests a few jittered starts with short searches that skip
 the Hessian. The marginal scans are serial, but the short searches use
 \code{n_cores} when you request a parallel search. Screening only chooses one
 starting vector for the single full search. On Windows those parallel
-screening searches use PSOCK workers, so the serialization advice under
-"Speed up the search" applies to them too. Call \code{set.seed()} before
+screening searches use PSOCK workers, so the advice and the worker check
+under "Speed up the search" apply to them too. Call \code{set.seed()} before
 \code{multiScale_optim()} for reproducible screened starts.
 
 To continue from an earlier fit, rebuild the inputs with \code{fit$next_run$max_D}
@@ -245,11 +247,24 @@ negligible binning approximation. Inputs created with
 still optimize, profile, and refit normally. Landscape-metric covariates
 always use the exact per-cell path and so need the cell-level data.
 
-For a parallel search, fit the starting model with fully
-namespace-qualified functions so that its call serializes cleanly to the
-workers. For example, fit a negative binomial model as
-\code{fitted_mod <- MASS::glm.nb(y ~ x, data = df)} rather than relying on an
-attached package.
+A parallel search sends each worker one copy of the data its refits need
+(the binned summaries or cell-level data of the model's covariates, the
+model, and the model's data) and afterwards only candidate scales. Before
+the search, and before parallel screening, every worker refits the model
+once at the starting scales. \code{multiScale_optim()} stops if a worker fails,
+finds no finite log-likelihood, or disagrees with the main R session.
+
+PSOCK workers, which are always used on Windows, start without the objects
+in your R session, so the model's fitting call must not name them. A fit
+run at top level as \code{glmmTMB(fml, data = md, family = fam)} names \code{fml} and
+\code{fam}, which the workers cannot find, and stops with an error that names
+the missing object. (The \code{data} argument is replaced at each refit, so
+\code{md} is not a problem.) Write such inputs into the call itself, for
+example with
+\code{eval(bquote(glmmTMB::glmmTMB(.(fml), data = md, family = .(fam))))}, or
+use \code{n_cores = 1}. Fit the starting model with namespace-qualified
+functions, such as \code{fitted_mod <- MASS::glm.nb(y ~ x, data = df)}, rather
+than relying on an attached package.
 }
 
 \section{Fit unmarked models with repeated sites}{

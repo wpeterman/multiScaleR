@@ -267,7 +267,11 @@
                                  screen_jitter_sd,
                                  n_cores,
                                  PSOCK,
-                                 verbose) {
+                                 verbose,
+                                 probe_value = NULL) {
+  # `probe_value` is the main session's objective value at `par`, from the
+  # probe in multiScale_optim(). The parallel workers must reproduce it.
+  probe_par <- par
   if (isTRUE(verbose)) {
     cat("Prescreening starting values with log-spaced sigma scans.\n")
   }
@@ -361,18 +365,22 @@
     }
     on.exit(.msr_stop_cluster(cl), add = TRUE)
     cluster_prep(fitted_mod, cl)
+    # Send each worker the fields the screening refits read, once, and stop
+    # here if a worker cannot reproduce the main session's objective. Each
+    # screening task then carries only its start and the search settings.
+    .msr_prepare_workers(cl,
+                         payload = .msr_worker_payload(kernel_inputs, join_by,
+                                                       opt_context),
+                         probe_par = probe_par,
+                         probe_value = probe_value)
 
     screened_try <- try(
       parLapply(
         cl = cl,
         X = candidates,
-        fun = .msr_screen_run,
+        fun = .msr_worker_screen,
         lwr = lwr,
         uppr = uppr,
-        fitted_mod = fitted_mod,
-        kernel_inputs = kernel_inputs,
-        join_by = join_by,
-        opt_context = opt_context,
         screen_maxit = screen_maxit
       ),
       silent = TRUE
@@ -478,7 +486,9 @@
 #'   through `optimParallel`. Default: `NULL` (serial). With
 #'   `start_strategy = "screen"`, the short screening searches also use these
 #'   cores. Parallel searches help most with many covariates or slow model
-#'   fits. When `n_cores > 1`, `multiScale_optim()` checks
+#'   fits. Each worker refits the model once before searching and must
+#'   reproduce the main R session's log-likelihood (see "Speed up the
+#'   search"). When `n_cores > 1`, `multiScale_optim()` checks
 #'   [estimate_multiscale_ram()] and stops before screening or creating
 #'   workers if the requested workers exceed its conservative RAM-based limit.
 #'   Use `n_cores = 1` for a serial search, or rebuild the inputs with
@@ -588,8 +598,8 @@
 #' the Hessian. The marginal scans are serial, but the short searches use
 #' `n_cores` when you request a parallel search. Screening only chooses one
 #' starting vector for the single full search. On Windows those parallel
-#' screening searches use PSOCK workers, so the serialization advice under
-#' "Speed up the search" applies to them too. Call `set.seed()` before
+#' screening searches use PSOCK workers, so the advice and the worker check
+#' under "Speed up the search" apply to them too. Call `set.seed()` before
 #' `multiScale_optim()` for reproducible screened starts.
 #'
 #' To continue from an earlier fit, rebuild the inputs with `fit$next_run$max_D`
@@ -608,11 +618,24 @@
 #' still optimize, profile, and refit normally. Landscape-metric covariates
 #' always use the exact per-cell path and so need the cell-level data.
 #'
-#' For a parallel search, fit the starting model with fully
-#' namespace-qualified functions so that its call serializes cleanly to the
-#' workers. For example, fit a negative binomial model as
-#' `fitted_mod <- MASS::glm.nb(y ~ x, data = df)` rather than relying on an
-#' attached package.
+#' A parallel search sends each worker one copy of the data its refits need
+#' (the binned summaries or cell-level data of the model's covariates, the
+#' model, and the model's data) and afterwards only candidate scales. Before
+#' the search, and before parallel screening, every worker refits the model
+#' once at the starting scales. `multiScale_optim()` stops if a worker fails,
+#' finds no finite log-likelihood, or disagrees with the main R session.
+#'
+#' PSOCK workers, which are always used on Windows, start without the objects
+#' in your R session, so the model's fitting call must not name them. A fit
+#' run at top level as `glmmTMB(fml, data = md, family = fam)` names `fml` and
+#' `fam`, which the workers cannot find, and stops with an error that names
+#' the missing object. (The `data` argument is replaced at each refit, so
+#' `md` is not a problem.) Write such inputs into the call itself, for
+#' example with
+#' `eval(bquote(glmmTMB::glmmTMB(.(fml), data = md, family = .(fam))))`, or
+#' use `n_cores = 1`. Fit the starting model with namespace-qualified
+#' functions, such as `fitted_mod <- MASS::glm.nb(y ~ x, data = df)`, rather
+#' than relying on an attached package.
 #'
 #' # Fit unmarked models with repeated sites
 #'
@@ -1105,9 +1128,12 @@ multiScale_optim <- function(fitted_mod,
   # cannot be replayed at all (for example it names an object that no longer
   # exists), every candidate would fail and the error would surface only
   # after the whole search. Numerical failures at this one scale are not
-  # fatal here.
+  # fatal here. Parallel workers are later checked against this value at the
+  # same parameters (.msr_prepare_workers()).
+  probe_par <- par
+  probe_value <- NULL
   if (is.null(radius_grid)) {
-    kernel_scale_fn(par = par, d_list = kernel_inputs$d_list,
+    probe_value <- kernel_scale_fn(par = par, d_list = kernel_inputs$d_list,
       cov_df = kernel_inputs$raw_cov, kernel = kernel_inputs$kernel,
       fitted_mod = fitted_mod, join_by = join_by,
       opt_context = utils::modifyList(opt_context, list(stop_on_lookup_error = TRUE)))
@@ -1129,7 +1155,8 @@ multiScale_optim <- function(fitted_mod,
       screen_jitter_sd = screen_jitter_sd,
       n_cores = n_cores,
       PSOCK = PSOCK,
-      verbose = verbose
+      verbose = verbose,
+      probe_value = probe_value
     )
   }
 
@@ -1159,19 +1186,22 @@ multiScale_optim <- function(fitted_mod,
     opt_results <- tryCatch({
       setDefaultCluster(cl = cl)
       cluster_prep(fitted_mod, cl)
+      # Store the objective's data on each worker once and check that every
+      # worker reproduces the main session's value at the probed start. The
+      # objective sent to optimParallel() then takes only `par`, so nothing
+      # large passes through optimParallel()'s `...`.
+      .msr_prepare_workers(cl,
+                           payload = .msr_worker_payload(kernel_inputs,
+                                                         join_by, opt_context),
+                           probe_par = probe_par,
+                           probe_value = probe_value)
       try(
         optimParallel(
           par = par,
-          fn = kernel_scale_fn,
+          fn = .msr_worker_objective,
           hessian = TRUE,
           lower = lwr,
           upper = uppr,
-          fitted_mod = fitted_mod,
-          d_list = kernel_inputs$d_list,
-          cov_df = kernel_inputs$raw_cov,
-          kernel = kernel_inputs$kernel,
-          join_by = join_by,
-          opt_context = opt_context,
           control = list(maxit = 1000),
           parallel = list(forward = FALSE, loginfo = TRUE)
         ),

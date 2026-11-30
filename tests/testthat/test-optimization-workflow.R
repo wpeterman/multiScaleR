@@ -257,6 +257,8 @@ test_that("screening attempts use allocated multiScale_optim cores when availabl
   captured$cluster_n <- NA_integer_
   captured$n_candidates <- NA_integer_
   captured$cluster_stopped <- FALSE
+  on.exit(if (exists("payload", envir = .msr_worker_state, inherits = FALSE))
+    rm("payload", envir = .msr_worker_state), add = TRUE)
 
   set.seed(20260514)
   start <- with_mocked_bindings(
@@ -286,6 +288,12 @@ test_that("screening attempts use allocated multiScale_optim cores when availabl
       structure(list(n = n), class = "cluster")
     },
     cluster_prep = function(model, cl) {
+      invisible(NULL)
+    },
+    # Stand in for the workers: keep the payload that the screening tasks
+    # read in this session instead of sending it to the fake cluster.
+    .msr_prepare_workers = function(cl, payload, probe_par, probe_value = NULL) {
+      .msr_set_worker_payload(payload)
       invisible(NULL)
     },
     parLapply = function(cl, X, fun, ...) {
@@ -798,6 +806,7 @@ test_that("multiScale_optim covers parallel and unmarked branches via mocks", {
     makeCluster = function(...) "cl",
     setDefaultCluster = function(cl = NULL) invisible(NULL),
     cluster_prep = function(model, cl) "stats",
+    .msr_prepare_workers = function(...) invisible(NULL),
     optimParallel = function(...) list(par = 0.2, hessian = matrix(1, 1, 1)),
     stopCluster = function(cl) invisible(NULL),
     kernel_scale_fn = function(..., mod_return = NULL) {
@@ -853,6 +862,7 @@ test_that("multiScale_optim covers parallel and unmarked branches via mocks", {
       makeCluster = function(...) "cl",
       setDefaultCluster = function(cl = NULL) invisible(NULL),
       cluster_prep = function(model, cl) "stats",
+      .msr_prepare_workers = function(...) invisible(NULL),
       optimParallel = function(...) {
         structure(
           "boom",

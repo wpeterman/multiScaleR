@@ -1,6 +1,27 @@
 multiScaleR (development version)
 ---------------------------------
 
+* Parallel `multiScale_optim()` searches (`n_cores > 1`) now send each worker
+  one copy of the data its refits need. `optimParallel()` received the model,
+  the binned or cell-level data, and the model's data as extra arguments and
+  exported them inside an environment that carried them twice more, so each
+  worker held three copies. On a 400-point test with cell-level data stored,
+  each worker received 70 MB instead of 210 MB and used 211 MB less memory.
+  In lean mode (`store_cell_data = FALSE`) it received 5.1 MB instead of
+  15 MB. Parallel screening workers now also receive only the fields their
+  refits read, 5.1 MB instead of 11.4 MB in lean mode. Estimates are
+  unchanged.
+
+* Before a parallel search or parallel screening, every worker now refits the
+  model once at the starting scales, and `multiScale_optim()` stops if a
+  worker fails, finds no finite log-likelihood, or disagrees with the main R
+  session. PSOCK workers (always used on Windows) start without the objects
+  in your R session, so a model whose fitting call names one, such as
+  `glmmTMB(fml, data = md, family = fam)` run at top level, could not be
+  refitted there. Every worker refit then failed silently, the search
+  returned its starting values, and the warning blamed the starting model.
+  The new error names the missing object.
+
 * `summary(fit, profile = TRUE)` no longer turns a failed profile refit into
   a limit. With the default refit backend, a failed refit counted as lying
   outside the interval, so a limit could land next to the failure. With the
