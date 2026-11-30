@@ -1,6 +1,30 @@
 multiScaleR (development version)
 ---------------------------------
 
+* The `multiScaleR-kernels` help page now explains where a kernel draws its
+  weight. Each cell weighs the most at the point, but a ring of cells at
+  distance d holds more cells as d grows, so the ring with the most total
+  weight lies at d = sigma for the Gaussian and negative exponential kernels.
+  Only about 39% of a Gaussian kernel's planar weight lies within sigma of the
+  point. The page cites Huck et al. (2025), who call the buffer version of
+  this focal area bias.
+
+* The same page names a likely reason that a sigma estimate keeps following
+  `max_D` outward. Aue et al. (2012) found that distance weighting turns the
+  humped correlation-by-scale curves of buffer analyses into saturation
+  curves with no clear maximum. When `profile_sigma()` shows a likelihood that
+  rises toward the upper limit without an interior peak, report the profile
+  and describe the scale as broad.
+
+* `vignette("v09-estimates-and-intervals")` has a new section, "Test two
+  scales for one layer". It enters one raster layer twice so that each copy
+  gets its own sigma, and shows why the copies need different starting values
+  in `kernel_prep()` and `multiScale_optim()`. With one shared start, the
+  `"refit"` backend can return equal scales for both. The section compares
+  the fit with a one-scale model by AICc and explains how to read the
+  mirror-image joint surface from `profile_sigma_pair()`. New tests cover the
+  workflow.
+
 * Parallel `multiScale_optim()` searches (`n_cores > 1`) now send each worker
   one copy of the data its refits need. `optimParallel()` received the model,
   the binned or cell-level data, and the model's data as extra arguments and

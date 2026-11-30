@@ -151,6 +151,19 @@ weight within about 644 m, while the line-based 90\% distance is about
 74\% of the weight. A hard-radius covariate reports its radius under either
 definition. Always state the definition and the share of weight you report.
 
+The planar view also shows where a kernel draws its weight. Each cell
+weighs the most at the point, but the number of cells in a thin ring at
+distance \code{d} grows with the ring's circumference. A ring's total weight is
+therefore the cell weight times a count that rises with \code{d}, and it peaks
+at \code{d} = sigma under the Gaussian and negative exponential kernels, and at
+\code{sigma * shape^(-1 / shape)} under the exponential power kernel. With
+sigma = 300 m, the 300 m ring of a Gaussian kernel carries the most weight,
+and only about 39\% of the planar weight lies within 300 m of the point. A
+fixed buffer gives every cell the same weight, so its outermost ring
+carries the most. Huck et al. (2025) call this pull toward the edge of a
+focal window \emph{focal area bias}, and they show that it changes the effect a
+distance-weighting function is meant to have.
+
 Both definitions describe the ideal, continuous kernel on an unbounded
 plane. They ignore truncation at \code{max_D}, raster edges, missing cells, and
 cell geometry, so the share of weight held by the cells actually extracted
@@ -192,6 +205,19 @@ less of the kernel weight than the ideal kernel describes. If an estimate
 comes back near \code{max_D}, increase \code{max_D}, run \code{\link[=kernel_prep]{kernel_prep()}} again, and
 refit. Do not shrink a scientifically chosen \code{max_D} only to save memory.
 \code{\link[=estimate_multiscale_ram]{estimate_multiscale_ram()}} describes leaner preparation options.
+
+Sometimes an estimate follows \code{max_D} outward each time you enlarge it.
+Aue et al. (2012) found, in simulated and empirical species-habitat data,
+that distance weighting turned the humped correlation-by-scale curves of
+buffer analyses into saturation curves, with high correlations at large
+scales and no well-defined maximum. A kernel model can show the same
+pattern, with a fit that keeps improving as sigma grows. Check the profile
+from \code{\link[=profile_sigma]{profile_sigma()}}. If it rises toward the upper limit, or levels off
+there, without an interior peak, the data support a broad scale but do not
+pin down its value. Report the profile and describe the scale as broad,
+rather than reporting the value at the limit as an estimate. Under the
+refit backend, a scale at an optimization bound already gets no Wald
+standard error or interval.
 }
 
 \section{Functions that use kernels}{
@@ -208,6 +234,16 @@ refit. Do not shrink a scientifically chosen \code{max_D} only to save memory.
 }
 }
 
+\references{
+Aue, B., Ekschmitt, K., Hotes, S., & Wolters, V. (2012). Distance weighting
+avoids erroneous scale effects in species-habitat models. \emph{Methods in
+Ecology and Evolution}, 3(1), 102-111. \doi{10.1111/j.2041-210x.2011.00130.x}
+
+Huck, J. J., Dennis, M., & Labib, S. M. (2025). Addressing bias in the use
+of buffers for focal and geographically weighted analyses. \emph{International
+Journal of Geographical Information Science}, 39(6), 1183-1202.
+\doi{10.1080/13658816.2024.2440048}
+}
 \seealso{
 \itemize{
 \item \code{vignette("v02-user-guide", package = "multiScaleR")} for kernel plots,
