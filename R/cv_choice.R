@@ -207,11 +207,15 @@ logLik.msr_cv_choice_null <- function(object, ...) {
 #'   [grouped_cv_folds()] applied to the set IDs, or to animal IDs, does
 #'   this. See "Build folds that keep choice sets whole".
 #' @param kernel_inputs Optional `multiScaleR_data` object from
-#'   [kernel_prep()] or [kernel_prep_by_group()] with the cell-level data
-#'   kept, one prepared row per alternative. The default `NULL` fits an
-#'   ordinary conditional logistic reference model without scales. When it is
-#'   supplied, each fold also estimates the scales, and learns the
-#'   standardization and distance bins, from its analysis rows only.
+#'   [kernel_prep()] or [kernel_prep_by_group()], one prepared row per
+#'   alternative. It must keep the cell-level data (`store_cell_data = TRUE`,
+#'   the default) or, for a lean object (`store_cell_data = FALSE`), hold bins
+#'   prepared with `bin_domain = "envelope"`. Both give the same results, to
+#'   rounding error, and lean objects cannot use `radius_grid`. The default
+#'   `NULL` fits an ordinary conditional logistic reference model without
+#'   scales. When it is supplied, each fold also estimates the scales, and
+#'   learns the standardization and distance bins, from its analysis rows
+#'   only.
 #' @param backend Scale-fitting route used with `kernel_inputs`, either
 #'   `"conditional_logit"` (default) or `"refit"`. `"conditional_logit"`
 #'   accepts Gaussian or exponential kernels with kernel means or weighted
@@ -269,10 +273,11 @@ logLik.msr_cv_choice_null <- function(object, ...) {
 #'
 #' # Estimate scales within the folds
 #'
-#' With `kernel_inputs`, each fold rebuilds the spatial covariates from the
-#' raw cells of its analysis rows, learns the standardization and the
-#' representative bin distances there, and estimates the scales. The
-#' assessment rows reuse those frozen references. Inputs from
+#' With `kernel_inputs`, each fold rebuilds the spatial covariates of its
+#' analysis rows, from their raw cells or from the stored envelope bins of a
+#' lean object, learns the standardization and the representative bin
+#' distances there, and estimates the scales. The assessment rows reuse
+#' those frozen references. Inputs from
 #' [kernel_prep_by_group()] are fixed covariate maps and add no random
 #' effects. Raw covariate units (`covariate_transform = "raw"` in
 #' `optim_args`) require `backend = "refit"`.
@@ -340,8 +345,8 @@ cross_validate_clogit <- function(formula, data, folds, kernel_inputs = NULL,
     cox_control = survival::coxph.control(), optim_args = list(), keep_fits = FALSE, keep_selection = FALSE) {
   if (!requireNamespace("survival", quietly = TRUE)) stop("Choice CV requires survival.", call. = FALSE)
   backend <- match.arg(backend); method <- match.arg(method)
-  if (.msr_cv_lean(kernel_inputs))
-    stop(.msr_cv_lean_unsupported("cross_validate_clogit()"), call. = FALSE)
+  # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
+  lean <- .msr_cv_lean_guard(kernel_inputs, optim_args)
   validate_scalar_logical(keep_fits, "keep_fits"); validate_scalar_logical(keep_selection, "keep_selection")
   # A tibble (for example from amt::random_steps()) drops row names when
   # subset; use the equivalent data frame so fold rows keep their IDs.
@@ -354,12 +359,15 @@ cross_validate_clogit <- function(formula, data, folds, kernel_inputs = NULL,
   folds <- .msr_choice_splits(folds, specification$targets)
   covariates <- intersect(spatial, all.vars(formula))
   if (!is.null(inputs)) {
-    if (!inherits(inputs, "multiScaleR_data") || !is.list(inputs$d_list) || !is.list(inputs$raw_cov) ||
-        length(inputs$raw_cov) != nrow(inputs$kernel_dat) || length(inputs$d_list) != nrow(inputs$kernel_dat) ||
+    # Choice sets come from the strata column of data, never from the kernel
+    # inputs, so lean inputs need only their envelope bins (checked above).
+    if (!inherits(inputs, "multiScaleR_data") ||
+        (!lean && (!is.list(inputs$d_list) || !is.list(inputs$raw_cov) ||
+          length(inputs$raw_cov) != nrow(inputs$kernel_dat) || length(inputs$d_list) != nrow(inputs$kernel_dat))) ||
         !.msr_valid_observation_ids(rownames(inputs$kernel_dat), nrow(inputs$kernel_dat)) ||
         !setequal(ids, rownames(inputs$kernel_dat)) || !length(covariates) ||
         !any(inputs$scale_vars$optimize[match(covariates, spatial)]))
-      stop("Spatial choice CV requires matching raw-cell inputs and an optimized formula predictor.", call. = FALSE)
+      stop("Spatial choice CV requires matching raw-cell inputs or lean envelope bins, and an optimized formula predictor.", call. = FALSE)
     if (!is.null(inputs$raster_group) && (!is.character(inputs$raster_group) ||
         !identical(names(inputs$raster_group), rownames(inputs$kernel_dat)) ||
         anyNA(inputs$raster_group) || any(!nzchar(inputs$raster_group))))

@@ -152,9 +152,16 @@ multiScaleR (development version)
   results as CV from the cells, to rounding error. The extra summaries add
   12 bytes per point and bin, about 6% of the bins with 13 kernel means. Fits
   from envelope bins differ slightly from fits from observed bins. Lean
-  inputs still cannot use `radius_grid`, and `cross_validate_mixed()`,
-  `cross_validate_field()`, and `cross_validate_clogit()` still need the
-  cells.
+  inputs still cannot use `radius_grid`.
+
+* `cross_validate_mixed()`, `cross_validate_field()`, and
+  `cross_validate_clogit()` now also accept lean inputs prepared with
+  `bin_domain = "envelope"`. Each fold builds its training-only bins and
+  starting values from the stored rows, so the results equal those from
+  inputs that keep their cells, to rounding error, and exactly when the lean
+  inputs were prepared after `options(multiScaleR.fast_bins = FALSE)`. Lean
+  inputs prepared with the default `bin_domain = "observed"`, and lean inputs
+  with `radius_grid`, stop before any fold with a message that names the fix.
 
 multiScaleR 1.1.0
 -----------------

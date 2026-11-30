@@ -250,17 +250,27 @@ test_that("CV names the remedy for lean inputs it cannot use", {
   moved$max_D <- 120
   expect_error(cross_validate(y ~ cont, dat, moved, folds, family = "poisson"),
                fix, fixed = TRUE)
-  # The other CV functions still need the cells, and say so first.
-  expect_error(cross_validate_mixed(y ~ cont + (1 | g), dat, folds, kernel_inputs = envelope),
-               "cross_validate_mixed() rebuilds spatial covariates from the cell data",
-               fixed = TRUE)
+  # The mixed, field, and choice CV functions make the same two checks first,
+  # before they look at the formula, coordinates, or choice sets.
+  radius <- list(radius_grid = list(cont = c(40, 80)))
+  expect_error(cross_validate_mixed(y ~ cont + (1 | g), dat, folds, kernel_inputs = observed),
+               fix, fixed = TRUE)
+  expect_error(cross_validate_mixed(y ~ cont + (1 | g), dat, folds, kernel_inputs = damaged),
+               fix, fixed = TRUE)
+  expect_error(cross_validate_mixed(y ~ cont + (1 | g), dat, folds, kernel_inputs = envelope,
+                                    optim_args = radius),
+               "radius_grid profiles hard radii")
   expect_error(cross_validate_field(y ~ cont, dat, folds = folds, audit_dir = tempdir(),
-                                    kernel_inputs = envelope),
-               "cross_validate_field() rebuilds spatial covariates from the cell data",
-               fixed = TRUE)
-  expect_error(cross_validate_clogit(y ~ cont, dat, folds, kernel_inputs = envelope),
-               "cross_validate_clogit() rebuilds spatial covariates from the cell data",
-               fixed = TRUE)
+                                    kernel_inputs = observed),
+               fix, fixed = TRUE)
+  expect_error(cross_validate_field(y ~ cont, dat, folds = folds, audit_dir = tempdir(),
+                                    kernel_inputs = envelope, optim_args = radius),
+               "radius_grid profiles hard radii")
+  expect_error(cross_validate_clogit(y ~ cont, dat, folds, kernel_inputs = observed),
+               fix, fixed = TRUE)
+  expect_error(cross_validate_clogit(y ~ cont, dat, folds, kernel_inputs = envelope,
+                                     backend = "refit", optim_args = radius),
+               "radius_grid profiles hard radii")
 })
 
 # End-to-end fold fits, skipped on CRAN to keep the check within its time
@@ -283,7 +293,12 @@ lcv_cv_fixture <- function() {
   dat$positive <- dat$count + 0.5
   ids <- rownames(dat)
   folds <- grouped_cv_folds(rep(1:2, length.out = nrow(dat)), k = 2, ids = ids)
-  list(full = full, lean_x = lean_x, lean = lean, dat = dat, folds = folds)
+  # The scaled kernel means at the simulated scales, the points, and their
+  # coordinates build the responses and inputs of the mixed and field tests.
+  xy <- sf::st_coordinates(sim$pts)
+  rownames(xy) <- ids
+  list(full = full, lean_x = lean_x, lean = lean, dat = dat, folds = folds,
+       truth = sim$df[c("bin1", "cont1")], xy = xy, pts = sim$pts, rs = rs)
 }
 
 # Everything a CV result reports except wall-clock time.
@@ -342,4 +357,134 @@ test_that("cross_validate_bayes() on lean envelope inputs equals CV from the cel
   expect_identical(lapply(lean_x$training, `[[`, "bin_reference"),
                    lapply(full$training, `[[`, "bin_reference"))
   expect_identical(lean_x$settings$bin_reference, "training")
+})
+
+# Everything a mixed, field, or choice CV result reports except wall-clock
+# time, the field audit file paths, the call, and kept fits (which hold each
+# fold's inputs, with or without their cells).
+lcv_model_record <- function(x) {
+  x$training <- lapply(x$training, function(f) {
+    if (is.data.frame(f$start_results))
+      f$start_results <- f$start_results[setdiff(names(f$start_results), "seconds")]
+    f
+  })
+  x$diagnostics <- lapply(x$diagnostics, function(d) {
+    if (is.list(d) && !is.null(d$attempts)) {
+      d$audit_file <- NULL
+      d$attempts <- lapply(d$attempts, function(a) {
+        a[c("construction_optimization_seconds", "covariance_seconds")] <- NULL
+        a
+      })
+    }
+    d
+  })
+  x[setdiff(names(x), c("call", "fits"))]
+}
+
+test_that("cross_validate_mixed() on lean envelope inputs equals CV from the cells", {
+  skip_on_cran()
+  skip_if_not_installed("glmmTMB")
+  z <- lcv_cv_fixture()
+  # Ten sites of four points, each site with its own baseline. Whole sites
+  # are held out, so every prediction is for a new site.
+  set.seed(21)
+  site <- factor(sprintf("s%02d", rep(1:10, each = 4)))
+  d <- data.frame(site = site, row.names = rownames(z$dat))
+  d$y <- 0.5 + 0.6 * z$truth$bin1 - 0.4 * z$truth$cont1 +
+    stats::rnorm(10, sd = 0.6)[site] + stats::rnorm(nrow(d), sd = 0.3)
+  folds <- grouped_cv_folds(d$site, k = 2, ids = rownames(d))
+  form <- y ~ bin1 + cont1 + (1 | site)
+  run <- function(inputs) msr_quiet_incomplete(suppressWarnings(cross_validate_mixed(
+    form, d, folds, kernel_inputs = inputs)))
+  full <- run(z$full)
+  lean_x <- run(z$lean_x)
+  # Both folds must be scored, so the comparison covers fitted results.
+  expect_true(full$complete, info = paste(unlist(full$errors), collapse = " "))
+  expect_identical(lcv_model_record(lean_x), lcv_model_record(full))
+  expect_false(is.null(lean_x$training[[1]]$bin_reference))
+})
+
+test_that("cross_validate_field() on lean envelope inputs equals CV from the cells", {
+  skip_on_cran()
+  skip_if_not_installed("glmmTMB")
+  skip_if_not_installed("TMB")
+  z <- lcv_cv_fixture()
+  # Each of the 40 locations is surveyed three times. Repeated surveys share
+  # one field value, which separates the field from the observation noise, so
+  # both declared starts of the Gaussian field fit agree.
+  visit <- rep(seq_len(nrow(z$xy)), each = 3)
+  prep <- function(...) kernel_prep(pts = z$pts[visit, ], raster_stack = z$rs, max_D = 250,
+                                    nbins = 32L, verbose = FALSE, ...)
+  full <- prep()
+  lean_x <- lcv_extract(prep(store_cell_data = FALSE, bin_domain = "envelope"))
+  ids <- rownames(full$kernel_dat)
+  xy <- z$xy[visit, ]
+  rownames(xy) <- ids
+  set.seed(23)
+  covariance <- 0.5^2 * exp(-as.matrix(stats::dist(z$xy)) / 120)
+  field <- drop(t(chol(covariance + diag(1e-8, nrow(z$xy)))) %*% stats::rnorm(nrow(z$xy)))
+  set.seed(24)
+  d <- data.frame(y = 1 + 0.6 * z$truth$bin1[visit] - 0.4 * z$truth$cont1[visit] +
+                    field[visit] + stats::rnorm(length(visit), sd = 0.2), row.names = ids)
+  folds <- spatial_cv_folds(xy, block_size = 200, k = 2, crs = "EPSG:32617", ids = ids,
+                            group = visit)[1]
+  # The field recipe hash serializes the formula's environment, so give the
+  # formula one whose contents do not change between the two runs.
+  form <- y ~ bin1
+  environment(form) <- new.env(parent = globalenv())
+  run <- function(inputs) msr_quiet_incomplete(suppressWarnings(cross_validate_field(
+    form, d, xy, folds, audit_dir = gdr_test_audit_path("lean-field-cv-"),
+    crs = "EPSG:32617", kernel_inputs = inputs,
+    optim_args = list(start_strategy = "single"))))
+  full_cv <- run(full)
+  lean_cv <- run(lean_x)
+  expect_true(full_cv$complete, info = paste(unlist(full_cv$errors), collapse = " "))
+  # The integrity hash also covers the wall-clock times and audit paths, so it
+  # differs between any two runs. Each result's hash matches its own records.
+  record <- function(x) {
+    x <- lcv_model_record(x)
+    x$integrity_sha256 <- NULL
+    x
+  }
+  expect_identical(record(lean_cv), record(full_cv))
+  for (x in list(full_cv, lean_cv))
+    expect_identical(x$integrity_sha256, .msr_gdr_hash(.msr_field_cv_payload(x)))
+  expect_gt(lean_cv$training[[1]]$refits, 0L)
+})
+
+# Thirty choice sets of three alternatives on a larger map. The used
+# alternative has the largest utility plus Gumbel noise, as the conditional
+# logit assumes.
+lcv_choice_fixture <- function() {
+  rs <- sim_rast(dim = 80, resolution = 10, user_seed = 12)[[c("bin1", "cont1")]]
+  sim <- sim_dat(alpha = 0, beta = c(1, -1), kernel = "gaussian", sigma = c(60, 90),
+                 type = "count", n_points = 90, raster_stack = rs, max_D = 250,
+                 user_seed = 12)
+  prep <- function(...) kernel_prep(pts = sim$pts, raster_stack = rs, max_D = 250,
+                                    nbins = 32L, verbose = FALSE, ...)
+  full <- prep()
+  lean_x <- lcv_extract(prep(store_cell_data = FALSE, bin_domain = "envelope"))
+  ids <- rownames(full$kernel_dat)
+  set.seed(22)
+  step <- rep(1:30, each = 3)
+  utility <- 1.5 * sim$df$bin1 - sim$df$cont1 - log(-log(stats::runif(length(step))))
+  used <- as.numeric(stats::ave(utility, step, FUN = function(u) u == max(u)))
+  list(full = full, lean_x = lean_x,
+       choices = data.frame(step = step, used = used, row.names = ids),
+       folds = grouped_cv_folds(step, k = 2, ids = ids))
+}
+
+test_that("cross_validate_clogit() on lean envelope inputs equals CV from the cells", {
+  skip_on_cran()
+  skip_if_not_installed("survival")
+  z <- lcv_choice_fixture()
+  for (backend in c("conditional_logit", "refit")) {
+    run <- function(inputs) msr_quiet_incomplete(suppressWarnings(cross_validate_clogit(
+      used ~ bin1 + cont1 + strata(step), z$choices, z$folds, kernel_inputs = inputs,
+      backend = backend, keep_selection = TRUE)))
+    full <- run(z$full)
+    lean_x <- run(z$lean_x)
+    expect_true(full$complete, info = paste(backend, unlist(full$errors)))
+    expect_identical(lcv_model_record(lean_x), lcv_model_record(full), info = backend)
+  }
 })

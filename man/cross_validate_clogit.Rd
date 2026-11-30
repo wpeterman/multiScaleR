@@ -44,11 +44,15 @@ rows, wholly in the assessment rows, or wholly outside the split.
 this. See "Build folds that keep choice sets whole".}
 
 \item{kernel_inputs}{Optional \code{multiScaleR_data} object from
-\code{\link[=kernel_prep]{kernel_prep()}} or \code{\link[=kernel_prep_by_group]{kernel_prep_by_group()}} with the cell-level data
-kept, one prepared row per alternative. The default \code{NULL} fits an
-ordinary conditional logistic reference model without scales. When it is
-supplied, each fold also estimates the scales, and learns the
-standardization and distance bins, from its analysis rows only.}
+\code{\link[=kernel_prep]{kernel_prep()}} or \code{\link[=kernel_prep_by_group]{kernel_prep_by_group()}}, one prepared row per
+alternative. It must keep the cell-level data (\code{store_cell_data = TRUE},
+the default) or, for a lean object (\code{store_cell_data = FALSE}), hold bins
+prepared with \code{bin_domain = "envelope"}. Both give the same results, to
+rounding error, and lean objects cannot use \code{radius_grid}. The default
+\code{NULL} fits an ordinary conditional logistic reference model without
+scales. When it is supplied, each fold also estimates the scales, and
+learns the standardization and distance bins, from its analysis rows
+only.}
 
 \item{backend}{Scale-fitting route used with \code{kernel_inputs}, either
 \code{"conditional_logit"} (default) or \code{"refit"}. \code{"conditional_logit"}
@@ -147,10 +151,11 @@ number of failed folds and their first distinct reasons.
 }
 
 \section{Estimate scales within the folds}{
-With \code{kernel_inputs}, each fold rebuilds the spatial covariates from the
-raw cells of its analysis rows, learns the standardization and the
-representative bin distances there, and estimates the scales. The
-assessment rows reuse those frozen references. Inputs from
+With \code{kernel_inputs}, each fold rebuilds the spatial covariates of its
+analysis rows, from their raw cells or from the stored envelope bins of a
+lean object, learns the standardization and the representative bin
+distances there, and estimates the scales. The assessment rows reuse
+those frozen references. Inputs from
 \code{\link[=kernel_prep_by_group]{kernel_prep_by_group()}} are fixed covariate maps and add no random
 effects. Raw covariate units (\code{covariate_transform = "raw"} in
 \code{optim_args}) require \code{backend = "refit"}.

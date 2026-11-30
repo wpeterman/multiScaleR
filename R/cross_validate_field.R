@@ -78,11 +78,14 @@
 #'   the field SD are estimated in every fold, as is the observation
 #'   dispersion for Gaussian, NB2, and Gamma models.
 #' @param kernel_inputs Optional `multiScaleR_data` object from
-#'   [kernel_prep()] with the cell-level data kept and row names matching
-#'   `data`. The default `NULL` fits a field model without estimating scales.
-#'   When it is supplied, each fold also estimates the scales of the
-#'   optimized covariates that appear in `formula` (list them with
-#'   [msr_vars()]) by refitting the field model.
+#'   [kernel_prep()] with row names matching `data`. It must keep the
+#'   cell-level data (`store_cell_data = TRUE`, the default) or, for a lean
+#'   object (`store_cell_data = FALSE`), hold bins prepared with
+#'   `bin_domain = "envelope"`. Both give the same results, to rounding
+#'   error, and lean objects cannot use `radius_grid`. The default `NULL`
+#'   fits a field model without estimating scales. When it is supplied, each
+#'   fold also estimates the scales of the optimized covariates that appear in
+#'   `formula` (list them with [msr_vars()]) by refitting the field model.
 #' @param optim_args Named list of extra [multiScale_optim()] arguments for the
 #'   scale fit, used only with `kernel_inputs`. The default is an empty list.
 #'   This function fixes the backend (`"refit"`), the data, the refit
@@ -280,8 +283,8 @@ cross_validate_field <- function(formula, data, coords, folds, audit_dir, crs = 
     family = c("gaussian", "poisson", "binomial", "nbinom2", "Gamma")) {
   covariance <- match.arg(covariance)
   family <- match.arg(family)
-  if (.msr_cv_lean(kernel_inputs))
-    stop(.msr_cv_lean_unsupported("cross_validate_field()"), call. = FALSE)
+  # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
+  lean <- .msr_cv_lean_guard(kernel_inputs, optim_args)
   provider <- .msr_field_cv_provider()
   validate_scalar_logical(keep_fits, "keep_fits")
   validate_scalar_numeric(max_refits, "max_refits", positive = TRUE, integerish = TRUE)
@@ -322,11 +325,14 @@ cross_validate_field <- function(formula, data, coords, folds, audit_dir, crs = 
   inputs <- kernel_inputs
   spatial <- if (is.null(inputs)) character() else inputs$scale_vars$covariate
   if (!is.null(inputs)) {
-    if (!inherits(inputs, "multiScaleR_data") || !is.list(inputs$raw_cov) || !is.list(inputs$d_list) ||
-        length(inputs$raw_cov) != nrow(inputs$kernel_dat) || length(inputs$d_list) != nrow(inputs$kernel_dat) ||
+    # The field positions come from coords, never from the kernel inputs, so
+    # lean inputs need only their envelope bins (checked above).
+    if (!inherits(inputs, "multiScaleR_data") ||
+        (!lean && (!is.list(inputs$raw_cov) || !is.list(inputs$d_list) ||
+          length(inputs$raw_cov) != nrow(inputs$kernel_dat) || length(inputs$d_list) != nrow(inputs$kernel_dat))) ||
         !.msr_valid_observation_ids(rownames(inputs$kernel_dat), nrow(inputs$kernel_dat)) ||
         !setequal(ids, rownames(inputs$kernel_dat)))
-      stop("Field scale CV requires matching raw-cell kernel inputs and row IDs.", call. = FALSE)
+      stop("Field scale CV requires kernel inputs with matching raw cells or lean envelope bins, and row IDs that match the data.", call. = FALSE)
     for (nm in setdiff(spatial, names(data))) data[[nm]] <- 0
   }
   formula <- stats::formula(stats::terms(formula, data = data))

@@ -180,12 +180,13 @@ after binning.
 }
 
 \section{Bin edges for cross-validation}{
-\code{\link[=cross_validate]{cross_validate()}} and \code{\link[=cross_validate_bayes]{cross_validate_bayes()}} rebuild the distance bins
-inside every fold, so that the representative distance of each bin comes
-from the analysis points alone. Their bins span 0 to \code{max_D} plus half a
-cell diagonal, the farthest that the center of a cell intersecting the
-buffer can lie. These edges depend on \code{max_D} and the cell size only,
-never on the points.
+\code{\link[=cross_validate]{cross_validate()}}, \code{\link[=cross_validate_bayes]{cross_validate_bayes()}}, \code{\link[=cross_validate_mixed]{cross_validate_mixed()}},
+\code{\link[=cross_validate_field]{cross_validate_field()}}, and \code{\link[=cross_validate_clogit]{cross_validate_clogit()}} rebuild the
+distance bins inside every fold, so that the representative distance of
+each bin comes from the analysis points alone. Their bins span 0 to
+\code{max_D} plus half a cell diagonal, the farthest that the center of a cell
+intersecting the buffer can lie. These edges depend on \code{max_D} and the
+cell size only, never on the points.
 
 The default \code{bin_domain = "observed"} instead ends the bins at the largest
 cell distance around any point. A fold cannot reuse those bins, so it needs

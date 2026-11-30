@@ -199,10 +199,17 @@
   "Lean inputs (store_cell_data = FALSE) can be cross-validated only from bins prepared with bin_domain = \"envelope\". Prepare them with kernel_prep(..., store_cell_data = FALSE, bin_domain = \"envelope\"), or keep the cell data with store_cell_data = TRUE."
 }
 
-# The mixed, field, and choice CV functions still rebuild covariates from the
-# cells, so they name the remedy for any lean input.
-.msr_cv_lean_unsupported <- function(fun) {
-  paste0(fun, " rebuilds spatial covariates from the cell data, which lean inputs (store_cell_data = FALSE) do not keep; prepare the inputs with store_cell_data = TRUE. Lean inputs prepared with bin_domain = \"envelope\" work with cross_validate() and cross_validate_bayes().")
+# The shared entry check for lean inputs in cross_validate() (all families),
+# cross_validate_mixed(), cross_validate_field(), and cross_validate_clogit().
+# Lean inputs must hold envelope bins, and radius_grid profiles hard radii
+# from the cells, so it refuses both before any fold. Returns TRUE when the
+# inputs are lean and usable, FALSE for cell-level inputs or NULL.
+.msr_cv_lean_guard <- function(inputs, optim_args = NULL) {
+  lean <- .msr_cv_lean(inputs)
+  if (lean && !.msr_cv_lean_ready(inputs)) stop(.msr_cv_lean_message(), call. = FALSE)
+  if (lean && is.list(optim_args) && !is.null(optim_args$radius_grid))
+    stop("radius_grid profiles hard radii from the cell data, which lean inputs do not keep; prepare the inputs with store_cell_data = TRUE.", call. = FALSE)
+  lean
 }
 
 .msr_cv_inputs <- function(inputs, ids, covariates, reference = NULL) {
@@ -777,10 +784,7 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
     stop("data requires unique, nonmissing row IDs.", call. = FALSE)
   inputs <- kernel_inputs
   # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
-  lean <- .msr_cv_lean(inputs)
-  if (lean && !.msr_cv_lean_ready(inputs)) stop(.msr_cv_lean_message(), call. = FALSE)
-  if (lean && is.list(optim_args) && !is.null(optim_args$radius_grid))
-    stop("radius_grid profiles hard radii from the cell data, which lean inputs do not keep; prepare the inputs with store_cell_data = TRUE.", call. = FALSE)
+  lean <- .msr_cv_lean_guard(inputs, optim_args)
   if (!inherits(inputs, "multiScaleR_data") || is.null(inputs$scale_vars) ||
       (!lean && (!is.list(inputs$d_list) || !is.list(inputs$raw_cov) ||
         length(inputs$d_list) != nrow(inputs$kernel_dat) ||

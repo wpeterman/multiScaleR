@@ -129,7 +129,7 @@
 #'   column, or `cbind(successes, failures)` for grouped binomial data with
 #'   positive trial counts.
 #' @param data Raw data frame with unique row names. The names identify rows
-#'   in the split plan and, if supplied, in the prepared raw-cell buffers.
+#'   in the split plan and, if supplied, in `kernel_inputs`.
 #' @param folds Named list of explicit analysis and assessment row-ID splits.
 #'   Use [grouped_cv_folds()] or [spatial_cv_folds()] to hold out entire
 #'   groups. Use explicit splits within groups, such as later visits, for
@@ -143,9 +143,16 @@
 #'   fitted distribution of group effects. `"existing_group"` predicts new
 #'   observations of groups seen in training, so every assessment group must
 #'   have analysis rows in that split, and its prediction conditions on them.
-#' @param kernel_inputs Optional raw-cell `multiScaleR_data` object for
-#'   estimating the scales of effect from the analysis rows by native refits.
-#'   The default `NULL` fits the supplied formula without scale optimization.
+#' @param kernel_inputs Optional `multiScaleR_data` object from
+#'   [kernel_prep()] or [kernel_prep_by_group()] for estimating the scales of
+#'   effect from the analysis rows by native refits. Every fold rebuilds its
+#'   covariates, either from the cell-level distances and values
+#'   (`store_cell_data = TRUE`, the default) or, for a lean object
+#'   (`store_cell_data = FALSE`), from bins prepared with
+#'   `bin_domain = "envelope"`. Both give the same results, to rounding error.
+#'   Other lean objects are rejected, and lean objects cannot use
+#'   `radius_grid`. The default `NULL` fits the supplied formula without scale
+#'   optimization.
 #' @param optim_args Named list of extra serial [multiScale_optim()]
 #'   controls. Use only with `kernel_inputs`. `profile_control` and the
 #'   arguments this function sets itself are reserved.
@@ -224,8 +231,8 @@ cross_validate_mixed <- function(formula, data, folds,
   family <- match.arg(family)
   prediction <- match.arg(prediction)
   validate_scalar_logical(keep_fits, "keep_fits")
-  if (.msr_cv_lean(kernel_inputs))
-    stop(.msr_cv_lean_unsupported("cross_validate_mixed()"), call. = FALSE)
+  # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
+  lean <- .msr_cv_lean_guard(kernel_inputs, optim_args)
   if (!requireNamespace("glmmTMB", quietly = TRUE))
     stop("Mixed CV requires the glmmTMB package.", call. = FALSE)
   if (!is.data.frame(data) || !nrow(data) || anyDuplicated(names(data)))
@@ -243,16 +250,18 @@ cross_validate_mixed <- function(formula, data, folds,
   spatial <- character()
   if (!is.null(inputs)) {
     if (!inherits(inputs, "multiScaleR_data") || !is.data.frame(inputs$kernel_dat) ||
-        !is.list(inputs$raw_cov) || !is.list(inputs$d_list))
-      stop("Mixed scale CV requires raw-cell kernel inputs.", call. = FALSE)
+        (!lean && (!is.list(inputs$raw_cov) || !is.list(inputs$d_list))))
+      stop("Mixed scale CV requires kernel inputs with raw cells or lean envelope bins.", call. = FALSE)
     prepared_ids <- rownames(inputs$kernel_dat)
     n <- nrow(inputs$kernel_dat)
     aligned <- function(values) length(values) == n &&
       (is.null(names(values)) || identical(names(values), prepared_ids))
+    # Lean bins hold no cells; .msr_cv_lean_ready() already matched their
+    # point IDs to the prepared rows.
     if (!.msr_valid_observation_ids(prepared_ids, n) || !setequal(ids, prepared_ids) ||
-        !aligned(inputs$raw_cov) || !aligned(inputs$d_list) ||
+        (!lean && (!aligned(inputs$raw_cov) || !aligned(inputs$d_list))) ||
         (!is.null(inputs$raster_group) && !aligned(inputs$raster_group)))
-      stop("Mixed scale CV requires matching raw-cell buffers and row IDs.", call. = FALSE)
+      stop("Mixed scale CV requires matching raw-cell buffers or lean bins, and row IDs that match the data.", call. = FALSE)
     spatial <- inputs$scale_vars$covariate
     for (nm in setdiff(spatial, names(data))) data[[nm]] <- 0
   }

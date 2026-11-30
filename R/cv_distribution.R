@@ -91,10 +91,7 @@
   covariates <- if ("." %in% all.vars(formula)) spatial else intersect(spatial, all.vars(formula))
   if (!is.null(inputs)) {
     # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
-    lean <- .msr_cv_lean(inputs)
-    if (lean && !.msr_cv_lean_ready(inputs)) stop(.msr_cv_lean_message(), call. = FALSE)
-    if (lean && is.list(optim_args) && !is.null(optim_args$radius_grid))
-      stop("radius_grid profiles hard radii from the cell data, which lean inputs do not keep; prepare the inputs with store_cell_data = TRUE.", call. = FALSE)
+    lean <- .msr_cv_lean_guard(inputs, optim_args)
     if (!inherits(inputs, "multiScaleR_data") ||
         (!lean && (!is.list(inputs$raw_cov) || !is.list(inputs$d_list) ||
           length(inputs$raw_cov) != nrow(inputs$kernel_dat) ||

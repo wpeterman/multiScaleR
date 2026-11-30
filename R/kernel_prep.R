@@ -143,12 +143,13 @@
 #'
 #' # Bin edges for cross-validation
 #'
-#' [cross_validate()] and [cross_validate_bayes()] rebuild the distance bins
-#' inside every fold, so that the representative distance of each bin comes
-#' from the analysis points alone. Their bins span 0 to `max_D` plus half a
-#' cell diagonal, the farthest that the center of a cell intersecting the
-#' buffer can lie. These edges depend on `max_D` and the cell size only,
-#' never on the points.
+#' [cross_validate()], [cross_validate_bayes()], [cross_validate_mixed()],
+#' [cross_validate_field()], and [cross_validate_clogit()] rebuild the
+#' distance bins inside every fold, so that the representative distance of
+#' each bin comes from the analysis points alone. Their bins span 0 to
+#' `max_D` plus half a cell diagonal, the farthest that the center of a cell
+#' intersecting the buffer can lie. These edges depend on `max_D` and the
+#' cell size only, never on the points.
 #'
 #' The default `bin_domain = "observed"` instead ends the bins at the largest
 #' cell distance around any point. A fold cannot reuse those bins, so it needs
