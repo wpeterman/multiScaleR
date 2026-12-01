@@ -172,7 +172,23 @@
   if (spec$family != "gaussian") {
     reference <- .msr_bayes_beta_geometry(state$X, spec$y, spec$trials, state$offset,
       spec$family, par$log_dispersion, priors$beta_sd, spec$parameters$beta)
-    if (!reference$fallback) beta_start <- reference$mode
+    if (!reference$fallback) {
+      beta_start <- reference$mode
+      # Start the coefficients at a draw from this reference, or at its mode if
+      # the draw has no finite likelihood. A start near zero can lie many
+      # reference SDs from the conditional mode, and from there the elliptical
+      # slice update in .msr_bayes_slice_beta() almost never moves back.
+      draw <- reference$mode +
+        drop(backsolve(reference$R, stats::rnorm(length(reference$mode))))
+      for (candidate in list(draw, reference$mode)) {
+        eta <- state$offset + drop(state$X %*% candidate)
+        ll <- loglik(eta, par$log_dispersion)
+        if (is.finite(ll)) {
+          par$beta <- candidate; state$eta <- eta; state$ll <- ll
+          break
+        }
+      }
+    }
   }
   draws <- matrix(NA_real_, iter - warmup, sum(lengths(par)))
   for (i in seq_len(iter)) {

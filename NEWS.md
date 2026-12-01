@@ -1,6 +1,23 @@
 multiScaleR (development version)
 ---------------------------------
 
+* Slice sampling in `multiScale_bayes()` (`method = "slice"`) now starts each
+  chain's response coefficients at a draw from the Gaussian approximation to
+  their conditional posterior that the coefficient update already uses. Chains
+  used to start the coefficients near zero. For non-Gaussian responses with a
+  strong effect, that start can lie so far from the posterior that the
+  coefficients stayed near zero for thousands of iterations; simulations found
+  this in Poisson models. In simulation-based calibration of a Poisson model
+  with one shared scale, 95% intervals for the coefficients and the log
+  likelihood held the true values in 77% to 78% of 60 simulated data sets
+  before the change and in 90% to 97% of 59 after it. Slice draws for
+  Poisson, binomial, and negative binomial responses change. Gaussian
+  responses, whose coefficients are drawn exactly, and the other methods are
+  unchanged. Mixing is still slow: 27 of those 59 fits failed the chain checks
+  at the default settings, so `method = "sample"` (NUTS) remains the better
+  choice. Refit earlier slice results for non-Gaussian responses, or compare
+  them with a NUTS fit.
+
 * The default refit search of `multiScale_optim()` for smooth kernels now
   starts from the best point of a coarse grid of sigma values and searches on
   the log scale of sigma (`start_strategy = "grid"`, the new default). The
