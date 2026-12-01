@@ -31,10 +31,15 @@ include \code{lm}, \code{glm}, \code{gls} (nlme), and \code{unmarkedFit} (unmark
 other model classes also work through \code{stats::update()} or a custom
 \code{refit_fn}. A predictor cannot be named \code{"x"}, which is reserved for
 internal coordinate data. Fit the model with \verb{data =} naming a data frame
-that holds every model variable. A model fitted inside a function or
-\code{lapply()} is refitted in the environment where it was fitted, so a
-formula held in a local variable works; other inputs to the fitting call,
-such as a \code{family} or \code{start} object, must still exist there. For
+that holds every model variable. The refit replays the model's fitting
+call in the environment where the model was fitted: the workspace for a
+model fitted at top level, or the frame of the function or \code{lapply()}
+that fitted it. Names in the call therefore find the objects they found
+when the model was fitted, even names shared with base or stats
+functions, such as \code{q} or \code{gamma}. A formula held in a local variable, or
+passed to a helper function as an argument, works; other inputs to the
+fitting call, such as a \code{family} or \code{start} object, must still exist
+there. For
 \code{survival::clogit()}, \code{survival::coxph()}, and \code{amt} fits, also set
 \code{model = TRUE}, and add transformed terms such as \code{cos(ta_)} to the data
 as columns when the fit comes from \code{amt::fit_issf()}, which does not keep
@@ -122,9 +127,11 @@ force a PSOCK cluster on Unix. Default: \code{FALSE}.}
 the console. Default: \code{TRUE}.}
 
 \item{refit_fn}{Optional function for refitting \code{fitted_mod} during the
-search. When \code{NULL} (default), \code{stats::update()} (or the \code{unmarked}
-equivalent) is used. Supply one only when the default refit is not enough;
-see "Supply a custom refit function" below.}
+search. When \code{NULL} (default), the model's fitting call is replayed with
+the new data, as \code{stats::update()} does, in the environment where the
+model was fitted (see \code{fitted_mod}), and \code{unmarked} fits use the
+\code{unmarked} equivalent. Supply one only when the default refit is not
+enough; see "Supply a custom refit function" below.}
 
 \item{backend}{Character. The fitting method. \code{"refit"} (default) refits
 \code{fitted_mod} at each candidate scale and works with any model class that
@@ -353,24 +360,31 @@ identified, so examine the scale profile and \code{\link[=diagnostics]{diagnosti
 }
 
 \section{Supply a custom refit function}{
-By default, \code{multiScale_optim()} refits the model with \code{stats::update()}
-(standard models) or the \code{unmarked} equivalent. When that is not enough,
-supply \code{refit_fn}. The function must accept the arguments \code{model}, \code{data},
-and \code{context}, and return a fitted model whose log-likelihood
-\code{stats::logLik()} or \code{insight::get_loglikelihood()} can extract. A minimal
-refit function:
+By default, \code{multiScale_optim()} refits standard models by replaying their
+fitting call with the new data, as \code{stats::update()} does, in the
+environment where the model was fitted, and refits \code{unmarked} models with
+the \code{unmarked} equivalent. When that is not enough, supply \code{refit_fn}. The
+function must accept the arguments \code{model}, \code{data}, and \code{context}, and
+return a fitted model whose log-likelihood \code{stats::logLik()} or
+\code{insight::get_loglikelihood()} can extract. A minimal refit function:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{refit_fn <- function(model, data, context) \{
   stats::update(model, data = data)
 \}
 }\if{html}{\out{</div>}}
 
-For models that need their call rebuilt explicitly:
+Do not use this form for \code{lme4} fits. Their \code{update()} method looks for
+\code{data} in the formula's environment first, so a workspace object named
+\code{data} would replace the new data. For those fits, and for models that need
+their call rebuilt explicitly, evaluate the call in the formula's
+environment with the new data bound, so that names in the call find the
+objects they found when the model was fitted:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{refit_fn <- function(model, data, context) \{
-  call <- model$call
+  call <- stats::getCall(model)
   call$data <- quote(data)
-  eval(call, envir = list(data = data), enclos = parent.frame())
+  eval(call, envir = list(data = data),
+       enclos = environment(stats::formula(model)))
 \}
 }\if{html}{\out{</div>}}
 

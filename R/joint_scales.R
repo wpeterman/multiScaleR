@@ -844,14 +844,20 @@ footprint_sd <- function(type = c("point", "disk", "square", "rectangle", "halfn
 }
 
 
-# The native model with each shared covariate replaced by a fixed offset.
+# The native model with each shared covariate replaced by a fixed offset. Its
+# call is replayed where the model was fitted, as every refit is (see
+# .update_model_data()): update() from this frame would look up the names in
+# the call here and in base before the user's objects, and could not see a
+# model's local objects (a `family` object built inside a function).
 .msr_joint_offset_model <- function(s, shared_d) {
   model <- .analysis_model(s$model)
   drop <- paste(shared_d, collapse = " - ")
-  new_formula <- stats::as.formula(paste(". ~ . -", drop, "+ offset(.msr_joint_offset)"))
+  template <- stats::as.formula(paste(". ~ . -", drop, "+ offset(.msr_joint_offset)"))
+  # update.formula() keeps the environment of the model's own formula.
+  new_formula <- stats::update(stats::formula(model), template)
   dat <- s$ctx$data_template
   dat$.msr_joint_offset <- 0
-  fitted <- tryCatch(stats::update(model, formula. = new_formula, data = dat),
+  fitted <- tryCatch(.update_model_data(model, data = dat, new_formula = new_formula),
                      error = function(e) e)
   if (inherits(fitted, "error"))
     stop("Could not refit `", s$name, "` with its shared coefficient as an offset: ",

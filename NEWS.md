@@ -1,6 +1,45 @@
 multiScaleR (development version)
 ---------------------------------
 
+* The default refit of `multiScale_optim()` now replays the model's fitting
+  call where the model was fitted, with the new data bound as `data`. For a
+  model fitted at top level, it replayed the call inside `multiScaleR`, where
+  a name finds base functions and the package's imports before your
+  workspace. `lme4::glmer(..., nAGQ = q)` then received `base::q()` and
+  stopped with "comparison (>) is possible only for atomic and list types",
+  and `mgcv::gam(..., gamma = gamma)` received `base::gamma()`. An `lme4`
+  model fitted at top level to a data frame named `data` fared worse. lme4's
+  `update()` method looks for `data` in the formula's environment first, so
+  every refit used that data frame instead of the new covariates. The
+  likelihood never changed, and the search returned the lower search bound in
+  a test, without an error. The refit no longer calls lme4's `update()`
+  method. Fits that worked before give the same estimates, and refitted
+  models now store a package-qualified call, such as `stats::glm(...)`, as
+  models fitted inside functions already did. The explicit `refit_fn` example
+  in `?multiScale_optim` now evaluates the call in the formula's environment
+  rather than in a frame inside `multiScaleR`, and the help warns against an
+  `update()`-based `refit_fn` for `lme4` fits.
+
+* A model fitted by a helper function that receives its formula as an
+  argument, as in `fit_one <- function(formula, d) glm(formula, data = d,
+  family = poisson)`, can now be optimized. Its call names `formula`, which
+  outside the helper finds `stats::formula()`, so the first refit stopped
+  with "object of type 'closure' is not subsettable". When the call holds its
+  formula as a name or an expression rather than written out, the refit now
+  uses the model's own formula, the value that argument had when the model
+  was fitted, so a different object under the same name cannot replace it.
+  A name that finds only a function of the same name, such as a helper's
+  argument that no longer exists, now stops `multiScale_optim()` before the
+  search, with the advice given for names that cannot be found.
+
+* `multiScale_joint()` now builds the offset model of each data set that
+  shares a coefficient (`share`) the same way, by replaying the model's call
+  where the model was fitted. It called `update()` from inside `multiScaleR`,
+  so a model fitted inside a function whose call names a local object, such
+  as a `family` object, stopped the joint fit with "Could not refit ... with
+  its shared coefficient as an offset", and a workspace object named like a
+  base function lost to that function.
+
 * Slice sampling in `multiScale_bayes()` (`method = "slice"`) now starts each
   chain's response coefficients at a draw from the Gaussian approximation to
   their conditional posterior that the coefficient update already uses. Chains

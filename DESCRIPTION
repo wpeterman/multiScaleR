@@ -1,7 +1,7 @@
 Package: multiScaleR
 Type: Package
 Title: Estimate Scales of Effect for Spatial Ecological Models
-Version: 1.1.0.9015
+Version: 1.1.0.9016
 Description: Estimates the scale of effect, the distance over which a landscape
     variable influences an ecological response. Raster values around each
     sample location are weighted with a distance kernel, and the kernel scale
@@ -83,4 +83,4 @@ Authors@R:
 Author: Bill Peterman [aut, cre] (<https://orcid.org/0000-0001-5229-9268>)
 Maintainer: Bill Peterman <Peterman.73@osu.edu>
 Roxygen: list(markdown = TRUE)
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.1
