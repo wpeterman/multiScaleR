@@ -111,6 +111,7 @@ reference:
       - multiScale_optim
       - profile_sigma
       - profile_sigma_pair
+      - profile_predict
       - scale_inference
       - multiScale_joint
       - footprint_sd

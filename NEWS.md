@@ -1,6 +1,24 @@
 multiScaleR (development version)
 ---------------------------------
 
+* New experimental `profile_predict()` gives confidence limits for the
+  expected response, or the linear predictor, that include uncertainty in the
+  kernel scales. At every sigma vector the data support, it refits the
+  coefficients, and it adds `sqrt(2 * (LL - cutoff))` conditional standard
+  errors on each side of that vector's link-scale prediction. The limits are
+  the union over those vectors, which extends profile-wise analysis (Simpson
+  and Maclaren 2023). One or two smooth scales are searched on a refined log
+  grid over the region their profiles support, and three or more use the
+  union of univariate profiles, labeled approximate. It works with the
+  `"refit"`, `"profile_glm"`, and `"joint_nb2"` backends at fitted rows and
+  new points, holds hard radii at their estimates (`conditional_on`), flags
+  and warns when the supported scales reach `min_D` or `max_D`
+  (`open_at_bound`), and reports sigma-only limits for each scale. In a
+  coverage simulation, the conditional limits of `predict()` covered 0.82 to
+  0.92 against a nominal 0.95. The grid limits covered 0.940 to 0.961 in 17
+  of 18 scenarios at 1.10 to 1.27 times the conditional width, and 0.937 with
+  two correlated scales and counts at 300 points.
+
 * `cross_validate()` and `cross_validate_glm()` can record a log score for
   Gaussian fits. Request it with
   `metrics = c("rmse", "mae", "neg_log_score")`, and the defaults stay

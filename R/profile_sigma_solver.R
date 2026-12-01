@@ -410,17 +410,18 @@
 
 # Refit backend: fit the model with covariate j set to zero (see the
 # kernel_scale_fn() hook), with the other scales refit from each start and
-# sigma_j (and its shape) held fixed, since they no longer matter. Returns
-# NULL when the reduction is not valid for the model or every refit fails;
-# otherwise list(value, par) for the lowest valid value.
+# sigma_j (and its shape) held fixed, since they no longer matter. Scales in
+# `hold` (hard radii in profile_predict()) also stay at their estimates.
+# Returns NULL when the reduction is not valid for the model or every refit
+# fails; otherwise list(value, par) for the lowest valid value.
 .msr_refit_zero_effect <- function(x, j, starts, lower, upper,
-                                   control = list(maxit = 250)) {
+                                   control = list(maxit = 250), hold = integer()) {
   covs <- rownames(x$scale_est)
   if (!.msr_zero_effect_ok(x, covs[j])) return(NULL)
   reduced <- x
   reduced$opt_context$zero_covariates <- covs[j]
   p <- length(covs)
-  fixed <- c(j, if (identical(x$kernel_inputs$kernel, "expow")) p + j)
+  fixed <- unique(c(j, if (identical(x$kernel_inputs$kernel, "expow")) p + j, hold))
   par_hat <- x$optim_results$par
   best <- NULL
   starts <- unique(rbind(starts))
