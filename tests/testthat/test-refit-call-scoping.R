@@ -45,7 +45,9 @@ test_that("a formula passed to a helper's `formula` argument is refitted", {
   # The stored call names `formula`, which outside the helper is stats::formula().
   helper <- function(formula, dat) stats::glm(formula, family = poisson(), data = dat)
   model <- helper(y ~ bin1, f$dat)
-  expect_identical(stats::getCall(model)$formula, quote(formula))
+  # R 4.6 stores that name in the call. R-devel (since September 2026) stores
+  # the formula itself, so set the name to test the same call on both.
+  model$call$formula <- quote(formula)
   fit <- multiScale_optim(model, f$inputs, verbose = FALSE)
   ref <- multiScale_optim(stats::glm(y ~ bin1, family = poisson(), data = f$dat),
                           f$inputs, verbose = FALSE)
