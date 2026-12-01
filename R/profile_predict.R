@@ -13,15 +13,20 @@
 #'   backends, results of [multiScale_joint()], Bayesian fits from
 #'   [multiScale_bayes()], `unmarked` models, and quasi families (which have no
 #'   likelihood) are refused with a message that says why.
-#' @param newdata Where to predict. `NULL` (the default), with
-#'   `kernel_inputs = NULL`, predicts the rows used to fit the model. A data
-#'   frame of new rows, supplied together with `kernel_inputs`, predicts new
-#'   points under the rules of [predict.multiScaleR()]: it holds every
-#'   non-spatial variable in the model formula, and its row names match the
-#'   point IDs in `kernel_inputs`. Rasters are not supported yet.
+#' @param newdata Where to predict. One of:
+#'   * `NULL` (the default), with `kernel_inputs = NULL`, for the rows used to
+#'     fit the model.
+#'   * A data frame of new rows, supplied together with `kernel_inputs`, under
+#'     the rules of [predict.multiScaleR()]: it holds every non-spatial
+#'     variable in the model formula, and its row names match the point IDs in
+#'     `kernel_inputs`.
+#'   * A `SpatRaster` of the source layers, the layers you would pass to
+#'     [kernel_scale.raster()] rather than its output, to map every cell. See
+#'     "Predict across a raster".
 #' @param kernel_inputs A `multiScaleR_data` object from [kernel_prep()] for
 #'   the points in `newdata`, prepared with the fitted kernel, covariates, and
-#'   `max_D` (and `bin = TRUE` for the analytic backends). Default `NULL`.
+#'   `max_D` (and `bin = TRUE` for the analytic backends). Leave it `NULL` for
+#'   the fitted rows or a raster. Default `NULL`.
 #' @param profile Optional `sigma_profile` object from [profile_sigma()] with
 #'   `method = "profile"`, computed from the same fit at the same `level`.
 #'   Supply it to reuse a profile you already have. With the default `NULL`,
@@ -49,19 +54,32 @@
 #'   values along each axis of the grid. Default `NULL`: 41 for one smooth
 #'   scale and 21 for two. A larger value searches more finely at the cost of
 #'   more refits.
-#' @param n_cores Optional positive integer. On the default refit backend, the
-#'   profile and the grid search run on this many PSOCK workers. Each worker
-#'   receives the fit's data once, and every sigma vector is fitted from the
-#'   estimate, so the result does not depend on the number of workers. The
-#'   analytic backends always run serially, and predictions at the supported
-#'   vectors run in the main R session. Default `NULL` (serial).
+#' @param n_cores Optional positive integer. Number of PSOCK workers for the
+#'   predictions at the supported sigma vectors, on every backend, and for the
+#'   profile and the grid search on the default refit backend (the analytic
+#'   backends profile serially). Workers pay off for maps and for slow
+#'   models, because starting them takes several seconds. Each worker
+#'   receives the fit and the prediction data once, every sigma vector is
+#'   fitted from the estimate, and the limits are minima and maxima, so the
+#'   result does not depend on the number of workers. Default `NULL`
+#'   (serial).
 #' @param max_vectors Optional positive integer, at least 2. A cap on the
 #'   number of supported sigma vectors whose predictions enter the limits.
 #'   When more are supported, the estimate and a spread-out subset are kept,
 #'   chosen by farthest-point sampling on log sigma, which drops near
 #'   duplicates. The limits can then be slightly narrower, and the `thinned`
-#'   attribute records the counts. Default `NULL` (no cap).
-#' @param verbose Logical. Print progress messages. Default `TRUE`.
+#'   attribute records the counts. It matters most for maps: in tests with two
+#'   scales and about 1,000 supported vectors, keeping 200 moved the limits
+#'   at new points by at most 1.4% of the conditional interval width (0.2% on
+#'   average). Default `NULL` (no cap).
+#' @param raster_args A named list of controls for a raster `newdata`.
+#'   `clamp`, `pct_mx`, `fft`, `site_values`, `offset_values`, and
+#'   `include_fixed` go to [kernel_scale.raster()] at every sigma vector, and
+#'   `filename`, `overwrite`, and `wopt` go to [terra::writeRaster()] for the
+#'   finished map. Default `list()`.
+#' @param verbose Logical. Print progress messages, and for a raster the
+#'   number of sigma vectors and an estimated time before mapping them.
+#'   Default `TRUE`.
 #' @param ... Further prediction controls passed to [predict.multiScaleR()]
 #'   at every sigma vector, such as `include_fixed`, `join_by`, or
 #'   `native_args`.
@@ -108,6 +126,11 @@
 #'   * `prediction_contract`: a [prediction_contract] that records the
 #'     quantity, the treatment of the scales (`"profile_wise_union"`), and what
 #'     the limits leave out, including observation noise.
+#'
+#'   For a `SpatRaster` `newdata`, the result is a `SpatRaster` on the grid of
+#'   `newdata` with layers `fit`, `lower`, and `upper`, on the scale of
+#'   `type`, carrying the same attributes. The conditional limits and the
+#'   sigma-only ranges are not mapped.
 #'
 #' @details
 #' # How the limits are computed
@@ -175,9 +198,28 @@
 #' The search costs one refit per grid value, then one refit and one
 #' prediction per supported vector. Two scales usually give a few hundred to
 #' about two thousand supported vectors, and a wide supported region gives
-#' the most. Use `n_cores` to run the profile and grid on parallel workers
-#' (refit backend), `grid_points` to search more coarsely, or `max_vectors` to
-#' predict at fewer vectors.
+#' the most. Use `n_cores` to run the work on parallel workers, `grid_points`
+#' to search more coarsely, or `max_vectors` to predict at fewer vectors.
+#'
+#' # Predict across a raster
+#'
+#' Give the source layers as `newdata`, in a projected or local planar
+#' coordinate reference system at the prepared resolution, as
+#' [kernel_scale.raster()] needs for `match_buffer = TRUE`. At every supported
+#' sigma vector, the layers are smoothed at that vector's scales over the
+#' preparation footprint, standardized with that vector's training mean and
+#' standard deviation, and, with `raster_args = list(clamp = TRUE)`, clamped
+#' to that vector's training range. The model refit at that vector then
+#' predicts every cell, and the function keeps running lower and upper limits,
+#' two numbers per cell, so memory does not grow with the number of vectors.
+#'
+#' Each vector costs about one call of [kernel_scale.raster()] and one of
+#' [predict.multiScaleR()] on the map. The function maps the estimate first,
+#' then prints the number of vectors and an estimated time. Use `max_vectors`
+#' to map fewer vectors and `n_cores` to map them on parallel workers. Cells
+#' at the survey points reproduce the point limits when the points sit at
+#' cell centers and the inputs were prepared without distance bins
+#' (`bin = FALSE`); binning moves them slightly.
 #'
 #' # Coverage and when to trust the limits
 #'
@@ -206,7 +248,7 @@
 #'   leave out observation noise.
 #' * The simulation used one landscape, the refit backend, fitted sites, and at
 #'   most two scales. Gaussian and negative binomial responses, new points,
-#'   and three or more scales were not simulated.
+#'   raster cells, and three or more scales were not simulated.
 #'
 #' On the analytic backends, `predict(fit, uncertainty = "joint")` also adds
 #' scale uncertainty, by the delta method. It is refused under weak
@@ -289,6 +331,13 @@
 #'                       verbose = FALSE)
 #' pp_link <- profile_predict(opt, profile = prof, type = "link",
 #'                            verbose = FALSE)
+#'
+#' ## Map the limits. The source layer needs a planar coordinate reference
+#' ## system, and max_vectors keeps this example short.
+#' terra::crs(hab) <- "local"
+#' limits <- profile_predict(opt, hab, profile = prof, max_vectors = 10,
+#'                           verbose = FALSE)
+#' terra::plot(limits)   # expected count, then the lower and upper limits
 #' }
 #'
 #' @export
@@ -302,6 +351,7 @@ profile_predict <- function(object,
                             grid_points = NULL,
                             n_cores = NULL,
                             max_vectors = NULL,
+                            raster_args = list(),
                             verbose = TRUE,
                             ...) {
   .msr_pp_refuse(object)
@@ -320,10 +370,18 @@ profile_predict <- function(object,
     validate_scalar_numeric(max_vectors, "max_vectors", integerish = TRUE, positive = TRUE)
     if (max_vectors < 2) stop("`max_vectors` must be at least 2.", call. = FALSE)
   }
-  if (inherits(newdata, "SpatRaster"))
-    stop("profile_predict() does not predict across rasters yet. Supply a data ",
-         "frame with matching `kernel_inputs`, or leave both NULL for the fitted rows.",
-         call. = FALSE)
+  # A raster holds the source layers. Each supported sigma vector smooths and
+  # standardizes them again, so kernel_scale.raster() output is refused.
+  raster <- inherits(newdata, "SpatRaster")
+  controls <- .msr_pp_raster_controls(raster_args, raster)
+  if (raster) {
+    if (!is.null(kernel_inputs))
+      stop("Raster predictions do not take `kernel_inputs`.", call. = FALSE)
+    if (!is.null(attr(newdata, "multiScaleR_projection")))
+      stop("Supply the source layers that kernel_scale.raster() takes, not its ",
+           "output: profile_predict() smooths and standardizes them again at every ",
+           "supported sigma vector.", call. = FALSE)
+  }
 
   covs <- rownames(object$scale_est)
   p <- length(covs)
@@ -337,15 +395,25 @@ profile_predict <- function(object,
   half_chisq <- stats::qchisq(level, 1) / 2
 
   # The estimate: the link predictions and conditional standard errors of
-  # predict(object, uncertainty = "conditional"). A model whose native
-  # prediction has no link-scale standard errors stops here, before any
-  # profiling.
-  est <- tryCatch(.msr_pp_link(object, newdata, kernel_inputs, ...), error = function(e)
+  # predict(object, uncertainty = "conditional"), at the fitted rows for a
+  # raster. A model whose native prediction has no link-scale standard errors
+  # stops here, before any profiling.
+  rows_data <- if (raster) NULL else newdata
+  rows_inputs <- if (raster) NULL else kernel_inputs
+  est <- tryCatch(.msr_pp_link(object, rows_data, rows_inputs, ...), error = function(e)
     stop("profile_predict() needs link-scale predictions with standard errors, ",
          "and predict(object, type = \"link\", se.fit = TRUE, uncertainty = ",
          "\"conditional\") failed for these rows: ", conditionMessage(e), call. = FALSE))
   linkinv <- if (type == "response")
-    .msr_pp_linkinv(object, newdata, kernel_inputs, est$eta, ...) else identity
+    .msr_pp_linkinv(object, rows_data, rows_inputs, est$eta, ...) else identity
+  # The map at the estimate, which also times one sigma vector.
+  if (raster) {
+    started <- proc.time()[["elapsed"]]
+    est_map <- tryCatch(.msr_pp_raster_link(object, newdata, controls$smoothing, ...),
+      error = function(e) stop("profile_predict() could not map the estimate: ",
+                               conditionMessage(e), call. = FALSE))
+    map_seconds <- proc.time()[["elapsed"]] - started
+  }
 
   # Which sigma vectors to search: a grid over the supported region for one
   # or two smooth scales, the univariate profiles otherwise.
@@ -367,8 +435,11 @@ profile_predict <- function(object,
   # maximum, the full parameter vector, and whether the vector lies on the
   # univariate profile path of each free scale (for the sigma-only columns).
   solver <- .msr_profile_solver(object, value_hat + half_chisq)
-  evaluator <- .msr_pp_evaluator(object, solver, n_cores, value_hat + half_chisq)
-  on.exit(evaluator$stop(), add = TRUE)
+  # One PSOCK cluster, started when first needed, serves the grid search and
+  # the predictions.
+  cluster <- .msr_pp_cluster(object, n_cores)
+  on.exit(cluster$stop(), add = TRUE)
+  evaluator <- .msr_pp_evaluator(object, solver, cluster, value_hat + half_chisq)
   store <- .msr_pp_store(covs, length(free))
   store$add(rbind(object$scale_est$Mean), "estimate", ll = ll_hat,
             par = list(solver$par_hat), path = seq_along(free))
@@ -435,48 +506,59 @@ profile_predict <- function(object,
     retained <- retained[keep]
   }
 
-  # Predict at every retained vector and keep the running union.
-  n <- length(est$eta)
-  lower <- rep(Inf, n)
-  upper <- rep(-Inf, n)
-  att_lo <- matrix(Inf, n, length(free))
-  att_hi <- matrix(-Inf, n, length(free))
-  skipped <- 0L
-  if (verbose && length(retained) > 1L)
-    cat(sprintf("Predicting at %d supported sigma vectors...\n", length(retained)))
-  for (k in retained) {
-    pk <- if (identical(store$src[k], "estimate")) est else tryCatch(
-      .msr_pp_link(.msr_pp_view(object, store$par[[k]]), newdata, kernel_inputs, ...),
-      error = function(e) NULL)
-    if (is.null(pk) || length(pk$eta) != n) {
-      skipped <- skipped + 1L
-      next
-    }
-    w <- sqrt(2 * max(0, store$ll[k] - cut))
-    lower <- pmin(lower, pk$eta - w * pk$se)
-    upper <- pmax(upper, pk$eta + w * pk$se)
-    for (jj in which(store$path[k, ])) {
-      att_lo[, jj] <- pmin(att_lo[, jj], pk$eta)
-      att_hi[, jj] <- pmax(att_hi[, jj], pk$eta)
-    }
+  # Predict at every retained vector and keep the running union. Each task
+  # holds a vector's parameters, its multiplier sqrt(2 * (LL - cut)), and the
+  # profile paths it lies on.
+  tasks <- lapply(retained, function(k)
+    list(par = store$par[[k]], w = sqrt(2 * max(0, store$ll[k] - cut)),
+         estimate = identical(store$src[k], "estimate"), path = which(store$path[k, ])))
+  workers <- if (!is.null(n_cores) && n_cores > 1L &&
+                   sum(!vapply(tasks, `[[`, logical(1), "estimate")) >= 2L * n_cores)
+    n_cores else 1L
+  if (verbose && length(tasks) > 1L) {
+    if (raster) {
+      total <- length(tasks) * map_seconds / workers
+      cat(sprintf(paste0("Mapping %d supported sigma vectors%s. The estimate took %.1f s, ",
+                         "so this takes about %s.\n"), length(tasks),
+                  if (workers > 1L) sprintf(" on %d workers", workers) else "",
+                  map_seconds, if (total < 120) sprintf("%.0f s", total) else
+                    sprintf("%.1f min", total / 60)))
+    } else cat(sprintf("Predicting at %d supported sigma vectors...\n", length(tasks)))
   }
-  if (skipped)
+  union <- .msr_pp_union(object, tasks, cluster, workers,
+    if (raster) list(mode = "raster", raw = newdata, smoothing = controls$smoothing,
+                     est = est_map) else
+      list(mode = "points", newdata = newdata, kernel_inputs = kernel_inputs, est = est,
+           n = length(est$eta), n_paths = length(free)),
+    ...)
+  if (union$skipped)
     warning(sprintf(paste0("%d of %d supported sigma vectors could not be refit for ",
                            "prediction and were left out of the union."),
-                    skipped, length(retained)), call. = FALSE)
-  # A vector that never entered leaves Inf; report those limits as missing.
+                    union$skipped, length(tasks)), call. = FALSE)
+  # A cell or row that no vector reached keeps Inf; report it as missing.
   fix <- function(x) { x[!is.finite(x)] <- NA_real_; x }
 
-  z <- stats::qnorm((1 + level) / 2)
-  out <- data.frame(fit = linkinv(est$eta), lower = linkinv(fix(lower)),
-                    upper = linkinv(fix(upper)),
-                    lower_conditional = linkinv(est$eta - z * est$se),
-                    upper_conditional = linkinv(est$eta + z * est$se))
-  for (jj in seq_along(free)) {
-    out[[paste0("lower_sigma_", covs[free[jj]])]] <- linkinv(fix(att_lo[, jj]))
-    out[[paste0("upper_sigma_", covs[free[jj]])]] <- linkinv(fix(att_hi[, jj]))
+  if (raster) {
+    fit_link <- terra::values(est_map[[1L]], mat = FALSE)
+    out <- terra::rast(est_map[[1L]], nlyrs = 3L)
+    terra::values(out) <- cbind(linkinv(fit_link), linkinv(fix(union$lower)),
+                                linkinv(fix(union$upper)))
+    names(out) <- c("fit", "lower", "upper")
+    if (!is.null(controls$output$filename))
+      out <- do.call(terra::writeRaster, c(list(x = out, filename = controls$output$filename,
+        overwrite = isTRUE(controls$output$overwrite)), controls$output$wopt))
+  } else {
+    z <- stats::qnorm((1 + level) / 2)
+    out <- data.frame(fit = linkinv(est$eta), lower = linkinv(fix(union$lower)),
+                      upper = linkinv(fix(union$upper)),
+                      lower_conditional = linkinv(est$eta - z * est$se),
+                      upper_conditional = linkinv(est$eta + z * est$se))
+    for (jj in seq_along(free)) {
+      out[[paste0("lower_sigma_", covs[free[jj]])]] <- linkinv(fix(union$att_lo[, jj]))
+      out[[paste0("upper_sigma_", covs[free[jj]])]] <- linkinv(fix(union$att_hi[, jj]))
+    }
+    if (!is.null(est$rows) && !anyDuplicated(est$rows)) rownames(out) <- est$rows
   }
-  if (!is.null(est$rows) && !anyDuplicated(est$rows)) rownames(out) <- est$rows
 
   if (any(open$lower | open$upper)) {
     side <- c(if (any(open$upper)) paste0("the upper bound (max_D = ", format(object$max_D),
@@ -518,7 +600,7 @@ profile_predict <- function(object,
   attr(out, "cutoff") <- cut
   attr(out, "thinned") <- thinned
   attr(out, "prediction_contract") <- .msr_pp_contract(object, type, set, approximate,
-                                                      hard, level)
+                                                      hard, level, raster)
   out
 }
 
@@ -768,40 +850,53 @@ profile_predict <- function(object,
   st
 }
 
+# A PSOCK cluster of `n_cores` workers, started on the first get() and
+# prepared for the model's packages, with the payload it currently holds.
+# stop() ends it. `n_cores` NULL or 1 gives no cluster.
+.msr_pp_cluster <- function(object, n_cores) {
+  state <- new.env(parent = emptyenv())
+  list(
+    size = if (is.null(n_cores)) 1L else as.integer(n_cores),
+    get = function() {
+      if (is.null(state$cl)) {
+        state$cl <- makeCluster(n_cores)
+        cluster_prep(object$opt_mod, state$cl)
+      }
+      state$cl
+    },
+    holds = function(kind) identical(state$payload, kind),
+    hold = function(kind) state$payload <- kind,
+    stop = function() if (!is.null(state$cl)) .msr_stop_cluster(state$cl))
+}
+
 # Evaluate sigma vectors with every scale fixed and any shapes or dispersion
 # refit from the estimate. `run(coords)` takes a list of coordinate vectors
 # (the solver's scale) and returns, for each, list(value, par) or NULL. On the
-# refit backend with `n_cores` above 1, large batches run on a PSOCK cluster
-# that is started once and reused; every fit starts from the estimate, so the
-# values do not depend on the number of workers.
-.msr_pp_evaluator <- function(object, solver, n_cores, cutoff) {
+# refit backend with more than one core, large batches run on the cluster;
+# every fit starts from the estimate, so the values do not depend on the
+# number of workers.
+.msr_pp_evaluator <- function(object, solver, cluster, cutoff) {
   p <- nrow(object$scale_est)
   one <- function(coord) {
     fit <- solver$fit(seq_len(p), coord, rbind(solver$par_hat))
     if (is.null(fit) || !is.finite(fit$value)) NULL else list(value = fit$value, par = fit$par)
   }
-  state <- new.env(parent = emptyenv())
-  parallel_ok <- !is.null(n_cores) && n_cores > 1L && !.msr_analytic_backend(object)
-  cluster <- function() {
-    if (is.null(state$cl)) {
-      state$cl <- makeCluster(n_cores)
-      cluster_prep(object$opt_mod, state$cl)
-      .msr_prepare_workers(state$cl,
+  parallel_ok <- cluster$size > 1L && !.msr_analytic_backend(object)
+  list(run = function(coords) {
+    if (!parallel_ok || length(coords) < 2L * cluster$size) return(lapply(coords, one))
+    cl <- cluster$get()
+    if (!cluster$holds("profile")) {
+      .msr_prepare_workers(cl,
         payload = .msr_profile_worker_payload(object, list(method = "profile", cutoff = cutoff)),
         probe_par = .msr_estimate_par(object), at = "the estimated scales", task = "profile")
+      cluster$hold("profile")
     }
-    state$cl
-  }
-  list(
-    run = function(coords) {
-      if (!parallel_ok || length(coords) < 2L * n_cores) return(lapply(coords, one))
-      out <- try(parallel::parLapply(cluster(), coords, .msr_worker_pp_vector), silent = TRUE)
-      if (inherits(out, "try-error"))
-        stop("Parallel evaluation of sigma vectors failed: ",
-             conditionMessage(attr(out, "condition")), call. = FALSE)
-      out
-    },
-    stop = function() if (!is.null(state$cl)) .msr_stop_cluster(state$cl))
+    out <- try(parallel::parLapply(cl, coords, .msr_worker_pp_vector), silent = TRUE)
+    if (inherits(out, "try-error"))
+      stop("Parallel evaluation of sigma vectors failed: ",
+           conditionMessage(attr(out, "condition")), call. = FALSE)
+    out
+  })
 }
 
 # Runs on a worker: the fit at one full vector of scale coordinates (see
@@ -902,6 +997,178 @@ profile_predict <- function(object,
     dist <- pmin(dist, sqrt(rowSums(sweep(X, 2L, X[k, ])^2)))
   }
   sort(keep)
+}
+
+
+# ---- The union over supported vectors ----------------------------------------
+
+# The union of the link-scale limits over `tasks`, at points or raster cells.
+# `target` describes where to predict (see profile_predict()). With more than
+# one worker, the main R session handles the estimate and the workers split
+# the other vectors, each receiving the model and the target once. Minima and
+# maxima do not depend on the order of the vectors, so the result equals the
+# serial one.
+.msr_pp_union <- function(object, tasks, cluster, workers, target, ...) {
+  run <- function(tasks, est) {
+    if (identical(target$mode, "raster"))
+      .msr_pp_raster_union(object, target$raw, target$smoothing, tasks, est, ...) else
+        .msr_pp_points_union(object, target$newdata, target$kernel_inputs, tasks, est,
+                             target$n, target$n_paths, ...)
+  }
+  if (workers <= 1L) return(run(tasks, target$est))
+  first <- vapply(tasks, `[[`, logical(1), "estimate")
+  main <- run(tasks[first], target$est)
+  others <- tasks[!first]
+  cl <- cluster$get()
+  payload <- c(list(object = object, dots = list(...)), target[setdiff(names(target), "est")])
+  if (identical(target$mode, "raster")) payload$raw <- terra::wrap(target$raw)
+  parallel::clusterCall(cl, .msr_set_worker_payload, payload)
+  cluster$hold("union")
+  # Every worker refits one vector at the fitted rows first, and its
+  # predictions must match the main R session's.
+  expected <- .msr_pp_link(.msr_pp_view(object, others[[1L]]$par), NULL, NULL, ...)$eta
+  .msr_pp_check_workers(parallel::clusterCall(cl, .msr_worker_pp_probe, others[[1L]]$par),
+                        expected)
+  chunks <- split(others, rep(seq_len(workers), length.out = length(others)))
+  parts <- try(parallel::clusterApply(cl, unname(chunks), .msr_worker_pp_union), silent = TRUE)
+  if (inherits(parts, "try-error"))
+    stop("Parallel prediction at the supported sigma vectors failed: ",
+         conditionMessage(attr(parts, "condition")), call. = FALSE)
+  out <- main
+  for (part in parts) {
+    out$lower <- pmin(out$lower, part$lower)
+    out$upper <- pmax(out$upper, part$upper)
+    if (!is.null(out$att_lo)) {
+      out$att_lo <- pmin(out$att_lo, part$att_lo)
+      out$att_hi <- pmax(out$att_hi, part$att_hi)
+    }
+    out$skipped <- out$skipped + part$skipped
+  }
+  out
+}
+
+# The union at points: running link limits, and the sigma-only range of each
+# free scale over the vectors on its profile path.
+.msr_pp_points_union <- function(object, newdata, kernel_inputs, tasks, est, n, n_paths,
+                                 ...) {
+  out <- list(lower = rep(Inf, n), upper = rep(-Inf, n),
+              att_lo = matrix(Inf, n, n_paths), att_hi = matrix(-Inf, n, n_paths),
+              skipped = 0L)
+  for (task in tasks) {
+    pk <- if (isTRUE(task$estimate)) est else tryCatch(
+      .msr_pp_link(.msr_pp_view(object, task$par), newdata, kernel_inputs, ...),
+      error = function(e) NULL)
+    if (is.null(pk) || length(pk$eta) != n) {
+      out$skipped <- out$skipped + 1L
+      next
+    }
+    out$lower <- pmin(out$lower, pk$eta - task$w * pk$se)
+    out$upper <- pmax(out$upper, pk$eta + task$w * pk$se)
+    for (jj in task$path) {
+      out$att_lo[, jj] <- pmin(out$att_lo[, jj], pk$eta)
+      out$att_hi[, jj] <- pmax(out$att_hi[, jj], pk$eta)
+    }
+  }
+  out
+}
+
+# The union across a raster. The running limits are numeric vectors with one
+# value per cell, so memory stays flat in the number of vectors.
+.msr_pp_raster_union <- function(object, raw, smoothing, tasks, est, ...) {
+  n <- terra::ncell(raw)
+  out <- list(lower = rep(Inf, n), upper = rep(-Inf, n), skipped = 0L)
+  for (task in tasks) {
+    pk <- if (isTRUE(task$estimate)) est else tryCatch(
+      .msr_pp_raster_link(.msr_pp_view(object, task$par), raw, smoothing, ...),
+      error = function(e) NULL)
+    if (is.null(pk)) {
+      out$skipped <- out$skipped + 1L
+      next
+    }
+    v <- terra::values(pk, mat = TRUE)
+    out$lower <- pmin(out$lower, v[, 1L] - task$w * v[, 2L])
+    out$upper <- pmax(out$upper, v[, 1L] + task$w * v[, 2L])
+  }
+  out
+}
+
+# Link predictions and conditional standard errors across a raster at one fit
+# or view: the source layers are smoothed at its scales and standardized,
+# and clamped when asked, with its own training mean, standard deviation, and
+# range, then predicted. Returns the two-layer SpatRaster of predict().
+.msr_pp_raster_link <- function(object, raw, smoothing, ...) {
+  layers <- do.call(kernel_scale.raster, c(list(raster_stack = raw, multiScaleR = object,
+    scale_center = TRUE, match_buffer = TRUE, verbose = FALSE), smoothing))
+  out <- predict.multiScaleR(object, layers, type = "link", se.fit = TRUE,
+                             uncertainty = "conditional", ...)
+  if (terra::nlyr(out) != 2L)
+    stop("profile_predict() needs one link-scale prediction and standard error per ",
+         "cell, and this model's raster prediction does not return them.", call. = FALSE)
+  out
+}
+
+# Split `raster_args` into kernel_scale.raster() controls, used at every
+# sigma vector, and writeRaster() controls for the finished map.
+.msr_pp_raster_controls <- function(raster_args, raster) {
+  smoothing <- c("clamp", "pct_mx", "fft", "site_values", "offset_values", "include_fixed")
+  output <- c("filename", "overwrite", "wopt")
+  if (!is.list(raster_args) || (length(raster_args) &&
+      (is.null(names(raster_args)) || any(!nzchar(names(raster_args))) ||
+       anyDuplicated(names(raster_args)) || any(!names(raster_args) %in% c(smoothing, output)))))
+    stop("`raster_args` must be a list that names controls from: ",
+         paste(c(smoothing, output), collapse = ", "), ".", call. = FALSE)
+  if (length(raster_args) && !raster)
+    stop("`raster_args` applies only when `newdata` is a SpatRaster.", call. = FALSE)
+  list(smoothing = raster_args[intersect(names(raster_args), smoothing)],
+       output = raster_args[intersect(names(raster_args), output)])
+}
+
+# Runs on a worker: the union over its share of the vectors, from the
+# payload that .msr_pp_union() stored.
+.msr_worker_pp_union <- function(tasks) {
+  p <- .msr_get_worker_payload()
+  if (identical(p$mode, "raster")) {
+    raw <- get0("pp_raw", envir = .msr_worker_state, inherits = FALSE)
+    if (is.null(raw)) {
+      raw <- terra::unwrap(p$raw)
+      assign("pp_raw", raw, envir = .msr_worker_state)
+    }
+    do.call(.msr_pp_raster_union, c(list(p$object, raw, p$smoothing, tasks, NULL), p$dots))
+  } else {
+    do.call(.msr_pp_points_union, c(list(p$object, p$newdata, p$kernel_inputs, tasks, NULL,
+                                         p$n, p$n_paths), p$dots))
+  }
+}
+
+# Runs on a worker: link predictions at the fitted rows for one vector, or
+# the error.
+.msr_worker_pp_probe <- function(par) {
+  tryCatch({
+    p <- .msr_get_worker_payload()
+    list(value = do.call(.msr_pp_link, c(list(.msr_pp_view(p$object, par), NULL, NULL),
+                                         p$dots))$eta, error = NA_character_)
+  }, error = function(e) list(value = NULL, error = conditionMessage(e)))
+}
+
+# Stop unless every worker reproduced the main session's probe predictions.
+.msr_pp_check_workers <- function(results, expected, tolerance = 1e-8) {
+  remedy <- " Use `n_cores = NULL` to predict in the main R session instead."
+  for (i in seq_along(results)) {
+    r <- results[[i]]
+    error <- if (is.list(r) && is.character(r$error)) r$error else
+      "The worker returned no probe result."
+    if (!is.na(error))
+      stop("The parallel workers could not refit the model at a supported sigma vector, ",
+           "although the main R session could. PSOCK workers start without the objects ",
+           "in your R session, so a model that names one of them fails there. Worker ",
+           i, " reported: ", error, remedy, call. = FALSE)
+    if (!isTRUE(all.equal(as.numeric(r$value), as.numeric(expected), tolerance = tolerance)))
+      stop("The parallel workers do not reproduce the main R session's predictions ",
+           "(worker ", i, "). A name in the model may refer to a different object on ",
+           "the workers, or the workers may have loaded different package versions.",
+           remedy, call. = FALSE)
+  }
+  invisible(TRUE)
 }
 
 
@@ -1014,12 +1281,13 @@ profile_predict <- function(object,
 }
 
 # The prediction contract of a profile_predict() result.
-.msr_pp_contract <- function(object, type, set, approximate, hard, level) {
+.msr_pp_contract <- function(object, type, set, approximate, hard, level, raster = FALSE) {
   out <- .msr_prediction_contract("likelihood", "prediction_profile_union",
     if (type == "link") "linear_predictor" else "expected_response", type,
     population = "conditional_wald_at_each_supported_scale_vector",
     kernel = "profile_wise_union",
-    conditioning = c("fixed_prediction_rows",
+    conditioning = c(if (raster) "raster_cells_smoothed_at_each_scale_vector" else
+                       "fixed_prediction_rows",
                      "training_normalization_at_each_scale_vector",
                      if (length(hard)) "hard_radii_at_estimates"),
     integration = list(scales = switch(set, grid = "grid_over_joint_region",

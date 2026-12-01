@@ -61,6 +61,34 @@ make_pp_two_fixture <- local({
   }
 })
 
+# Points at the cell centers of a small planar raster, prepared without
+# distance bins, so cells at the points reproduce the point limits.
+make_pp_raster_fixture <- local({
+  cache <- NULL
+  function() {
+    if (!is.null(cache)) return(cache)
+    rs <- sim_rast(dim = 30, resolution = 10, user_seed = 21)
+    hab <- rs[["cont1"]]
+    names(hab) <- "hab"
+    terra::crs(hab) <- "local"
+    xy <- as.matrix(expand.grid(x = seq(55, 245, 30), y = seq(55, 245, 30)))
+    pts <- terra::vect(xy, crs = "local")
+    truth <- kernel_prep(pts, hab, max_D = 60, kernel = "gaussian", sigma = 20,
+                         verbose = FALSE)
+    set.seed(4)
+    y <- stats::rpois(nrow(xy), exp(0.4 + 0.8 * as.numeric(scale(truth$kernel_dat$hab))))
+    inputs <- kernel_prep(pts, hab, max_D = 60, kernel = "gaussian", verbose = FALSE)
+    df <- data.frame(y = y, inputs$kernel_dat)
+    fit <- suppressWarnings(multiScale_optim(glm(y ~ hab, family = poisson(), data = df),
+                                             inputs, n_cores = NULL, verbose = FALSE))
+    prof <- profile_sigma(fit, method = "profile", refine = TRUE, verbose = FALSE)
+    cache <<- list(hab = hab, pts = pts, fit = fit, prof = prof,
+                   points = profile_predict(fit, profile = prof, grid_points = 11,
+                                            verbose = FALSE))
+    cache
+  }
+})
+
 # A refit-backend object that passes the refusal checks without a real fit.
 mock_pp_fit <- function(backend = NULL) {
   df <- data.frame(y = c(1, 0, 2, 3, 1), x = c(.1, .4, .2, .9, .5))
@@ -96,8 +124,16 @@ test_that("arguments are checked before any refitting", {
   expect_error(profile_predict(fit, grid_points = 3), "at least 5")
   expect_error(profile_predict(fit, max_vectors = 1), "at least 2")
   expect_error(profile_predict(fit, n_cores = 0), "n_cores")
-  expect_error(profile_predict(fit, newdata = terra::rast(nrows = 2, ncols = 2)),
-               "rasters")
+  # Raster input: source layers only, without kernel_inputs, and raster_args
+  # only with a raster.
+  r <- terra::rast(nrows = 2, ncols = 2)
+  expect_error(profile_predict(fit, newdata = r, kernel_inputs = list()), "do not take")
+  projected <- r
+  attr(projected, "multiScaleR_projection") <- list(schema_version = 1L)
+  expect_error(profile_predict(fit, newdata = projected), "source layers")
+  expect_error(profile_predict(fit, raster_args = list(clamp = TRUE)), "only when")
+  expect_error(profile_predict(fit, newdata = r, raster_args = list(cores = 2)),
+               "names controls from")
 })
 
 test_that("a supplied profile must come from the same fit at the same level", {
@@ -481,4 +517,41 @@ test_that("three smooth scales use the approximate univariate union", {
   expect_true(attr(pp, "prediction_contract")$uncertainty$approximate)
   expect_true(all(pp$lower <= pp$lower_conditional + 1e-10 &
                     pp$upper >= pp$upper_conditional - 1e-10))
+})
+
+test_that("raster cells at the survey points reproduce the point limits", {
+  skip_on_cran()
+  f <- make_pp_raster_fixture()
+  map <- profile_predict(f$fit, f$hab, profile = f$prof, grid_points = 11, verbose = FALSE)
+  expect_s4_class(map, "SpatRaster")
+  expect_identical(names(map), c("fit", "lower", "upper"))
+  at <- terra::extract(map, f$pts, ID = FALSE)
+  expect_equal(at$fit, f$points$fit, tolerance = 1e-8)
+  expect_equal(at$lower, f$points$lower, tolerance = 1e-8)
+  expect_equal(at$upper, f$points$upper, tolerance = 1e-8)
+  expect_equal(attr(map, "vectors"), attr(f$points, "vectors"))
+  expect_identical(attr(map, "prediction_contract")$conditioning[1],
+                   "raster_cells_smoothed_at_each_scale_vector")
+  # Clamping uses each vector's training range, so this map changes.
+  clamped <- profile_predict(f$fit, f$hab, profile = f$prof, grid_points = 11,
+                             raster_args = list(clamp = TRUE), verbose = FALSE)
+  expect_false(isTRUE(all.equal(terra::values(clamped), terra::values(map))))
+  path <- tempfile(fileext = ".tif")
+  on.exit(unlink(path), add = TRUE)
+  saved <- profile_predict(f$fit, f$hab, profile = f$prof, grid_points = 11,
+                           raster_args = list(filename = path), verbose = FALSE)
+  expect_true(file.exists(path))
+  expect_equal(terra::values(saved), terra::values(map), tolerance = 1e-6)
+})
+
+test_that("parallel workers map the serial limits", {
+  skip_on_cran()
+  skip_on_covr()
+  f <- make_pp_raster_fixture()
+  serial <- profile_predict(f$fit, f$hab, profile = f$prof, grid_points = 11,
+                            verbose = FALSE)
+  parallel <- profile_predict(f$fit, f$hab, profile = f$prof, grid_points = 11,
+                              n_cores = 2, verbose = FALSE)
+  expect_identical(terra::values(parallel), terra::values(serial))
+  expect_equal(attr(parallel, "vectors"), attr(serial, "vectors"))
 })

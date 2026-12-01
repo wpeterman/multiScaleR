@@ -19,6 +19,15 @@ multiScaleR (development version)
   of 18 scenarios at 1.10 to 1.27 times the conditional width, and 0.937 with
   two correlated scales and counts at 300 points.
 
+* `profile_predict()` also maps its limits across a raster of source
+  layers. At every supported sigma vector it smooths the layers, standardizes
+  them with that vector's training mean and standard deviation, and with
+  `raster_args = list(clamp = TRUE)` clamps them to that vector's training
+  range, then keeps running lower and upper limits for every cell. It prints
+  the number of vectors and an estimated time first. `n_cores` now also runs
+  the predictions at the supported vectors on parallel workers, for points
+  and maps, and `max_vectors` caps the number of vectors a map uses.
+
 * `cross_validate()` and `cross_validate_glm()` can record a log score for
   Gaussian fits. Request it with
   `metrics = c("rmse", "mae", "neg_log_score")`, and the defaults stay

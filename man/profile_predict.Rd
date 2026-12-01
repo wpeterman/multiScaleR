@@ -15,6 +15,7 @@ profile_predict(
   grid_points = NULL,
   n_cores = NULL,
   max_vectors = NULL,
+  raster_args = list(),
   verbose = TRUE,
   ...
 )
@@ -27,16 +28,23 @@ backends, results of \code{\link[=multiScale_joint]{multiScale_joint()}}, Bayesi
 \code{\link[=multiScale_bayes]{multiScale_bayes()}}, \code{unmarked} models, and quasi families (which have no
 likelihood) are refused with a message that says why.}
 
-\item{newdata}{Where to predict. \code{NULL} (the default), with
-\code{kernel_inputs = NULL}, predicts the rows used to fit the model. A data
-frame of new rows, supplied together with \code{kernel_inputs}, predicts new
-points under the rules of \code{\link[=predict.multiScaleR]{predict.multiScaleR()}}: it holds every
-non-spatial variable in the model formula, and its row names match the
-point IDs in \code{kernel_inputs}. Rasters are not supported yet.}
+\item{newdata}{Where to predict. One of:
+\itemize{
+\item \code{NULL} (the default), with \code{kernel_inputs = NULL}, for the rows used to
+fit the model.
+\item A data frame of new rows, supplied together with \code{kernel_inputs}, under
+the rules of \code{\link[=predict.multiScaleR]{predict.multiScaleR()}}: it holds every non-spatial
+variable in the model formula, and its row names match the point IDs in
+\code{kernel_inputs}.
+\item A \code{SpatRaster} of the source layers, the layers you would pass to
+\code{\link[=kernel_scale.raster]{kernel_scale.raster()}} rather than its output, to map every cell. See
+"Predict across a raster".
+}}
 
 \item{kernel_inputs}{A \code{multiScaleR_data} object from \code{\link[=kernel_prep]{kernel_prep()}} for
 the points in \code{newdata}, prepared with the fitted kernel, covariates, and
-\code{max_D} (and \code{bin = TRUE} for the analytic backends). Default \code{NULL}.}
+\code{max_D} (and \code{bin = TRUE} for the analytic backends). Leave it \code{NULL} for
+the fitted rows or a raster. Default \code{NULL}.}
 
 \item{profile}{Optional \code{sigma_profile} object from \code{\link[=profile_sigma]{profile_sigma()}} with
 \code{method = "profile"}, computed from the same fit at the same \code{level}.
@@ -70,21 +78,35 @@ values along each axis of the grid. Default \code{NULL}: 41 for one smooth
 scale and 21 for two. A larger value searches more finely at the cost of
 more refits.}
 
-\item{n_cores}{Optional positive integer. On the default refit backend, the
-profile and the grid search run on this many PSOCK workers. Each worker
-receives the fit's data once, and every sigma vector is fitted from the
-estimate, so the result does not depend on the number of workers. The
-analytic backends always run serially, and predictions at the supported
-vectors run in the main R session. Default \code{NULL} (serial).}
+\item{n_cores}{Optional positive integer. Number of PSOCK workers for the
+predictions at the supported sigma vectors, on every backend, and for the
+profile and the grid search on the default refit backend (the analytic
+backends profile serially). Workers pay off for maps and for slow
+models, because starting them takes several seconds. Each worker
+receives the fit and the prediction data once, every sigma vector is
+fitted from the estimate, and the limits are minima and maxima, so the
+result does not depend on the number of workers. Default \code{NULL}
+(serial).}
 
 \item{max_vectors}{Optional positive integer, at least 2. A cap on the
 number of supported sigma vectors whose predictions enter the limits.
 When more are supported, the estimate and a spread-out subset are kept,
 chosen by farthest-point sampling on log sigma, which drops near
 duplicates. The limits can then be slightly narrower, and the \code{thinned}
-attribute records the counts. Default \code{NULL} (no cap).}
+attribute records the counts. It matters most for maps: in tests with two
+scales and about 1,000 supported vectors, keeping 200 moved the limits
+at new points by at most 1.4\% of the conditional interval width (0.2\% on
+average). Default \code{NULL} (no cap).}
 
-\item{verbose}{Logical. Print progress messages. Default \code{TRUE}.}
+\item{raster_args}{A named list of controls for a raster \code{newdata}.
+\code{clamp}, \code{pct_mx}, \code{fft}, \code{site_values}, \code{offset_values}, and
+\code{include_fixed} go to \code{\link[=kernel_scale.raster]{kernel_scale.raster()}} at every sigma vector, and
+\code{filename}, \code{overwrite}, and \code{wopt} go to \code{\link[terra:writeRaster]{terra::writeRaster()}} for the
+finished map. Default \code{list()}.}
+
+\item{verbose}{Logical. Print progress messages, and for a raster the
+number of sigma vectors and an estimated time before mapping them.
+Default \code{TRUE}.}
 
 \item{...}{Further prediction controls passed to \code{\link[=predict.multiScaleR]{predict.multiScaleR()}}
 at every sigma vector, such as \code{include_fixed}, \code{join_by}, or
@@ -137,6 +159,11 @@ vectors under \code{max_vectors}).
 quantity, the treatment of the scales (\code{"profile_wise_union"}), and what
 the limits leave out, including observation noise.
 }
+
+For a \code{SpatRaster} \code{newdata}, the result is a \code{SpatRaster} on the grid of
+\code{newdata} with layers \code{fit}, \code{lower}, and \code{upper}, on the scale of
+\code{type}, carrying the same attributes. The conditional limits and the
+sigma-only ranges are not mapped.
 }
 \description{
 Computes confidence limits for the expected response, or the linear
@@ -212,9 +239,28 @@ columns.
 The search costs one refit per grid value, then one refit and one
 prediction per supported vector. Two scales usually give a few hundred to
 about two thousand supported vectors, and a wide supported region gives
-the most. Use \code{n_cores} to run the profile and grid on parallel workers
-(refit backend), \code{grid_points} to search more coarsely, or \code{max_vectors} to
-predict at fewer vectors.
+the most. Use \code{n_cores} to run the work on parallel workers, \code{grid_points}
+to search more coarsely, or \code{max_vectors} to predict at fewer vectors.
+}
+
+\section{Predict across a raster}{
+Give the source layers as \code{newdata}, in a projected or local planar
+coordinate reference system at the prepared resolution, as
+\code{\link[=kernel_scale.raster]{kernel_scale.raster()}} needs for \code{match_buffer = TRUE}. At every supported
+sigma vector, the layers are smoothed at that vector's scales over the
+preparation footprint, standardized with that vector's training mean and
+standard deviation, and, with \code{raster_args = list(clamp = TRUE)}, clamped
+to that vector's training range. The model refit at that vector then
+predicts every cell, and the function keeps running lower and upper limits,
+two numbers per cell, so memory does not grow with the number of vectors.
+
+Each vector costs about one call of \code{\link[=kernel_scale.raster]{kernel_scale.raster()}} and one of
+\code{\link[=predict.multiScaleR]{predict.multiScaleR()}} on the map. The function maps the estimate first,
+then prints the number of vectors and an estimated time. Use \code{max_vectors}
+to map fewer vectors and \code{n_cores} to map them on parallel workers. Cells
+at the survey points reproduce the point limits when the points sit at
+cell centers and the inputs were prepared without distance bins
+(\code{bin = FALSE}); binning moves them slightly.
 }
 
 \section{Coverage and when to trust the limits}{
@@ -244,7 +290,7 @@ separation in a binary model.
 leave out observation noise.
 \item The simulation used one landscape, the refit backend, fitted sites, and at
 most two scales. Gaussian and negative binomial responses, new points,
-and three or more scales were not simulated.
+raster cells, and three or more scales were not simulated.
 }
 
 On the analytic backends, \code{predict(fit, uncertainty = "joint")} also adds
@@ -316,6 +362,13 @@ prof <- profile_sigma(opt, method = "profile", refine = TRUE,
                       verbose = FALSE)
 pp_link <- profile_predict(opt, profile = prof, type = "link",
                            verbose = FALSE)
+
+## Map the limits. The source layer needs a planar coordinate reference
+## system, and max_vectors keeps this example short.
+terra::crs(hab) <- "local"
+limits <- profile_predict(opt, hab, profile = prof, max_vectors = 10,
+                          verbose = FALSE)
+terra::plot(limits)   # expected count, then the lower and upper limits
 }
 
 }
