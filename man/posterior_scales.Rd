@@ -40,8 +40,10 @@ A data frame with one row per landscape predictor and distinct
 combination of scale-formula covariates and groups.
 \itemize{
 \item \code{covariate}: the landscape predictor.
-\item \code{group}: a label for the combination, such as \code{"year=2021"}, or
-\code{"shared"} for a predictor with a single scale.
+\item \code{group}: a label for the combination, such as \code{"year=2021"} or
+\code{"trait=-0.671, species=sp01"}, or \code{"shared"} for a predictor with a
+single scale. Numeric covariates are shown to three significant
+digits, or to more when needed to tell two values apart.
 \item \code{row}: a representative observation row with that combination.
 \item \code{mean}, \code{median}, \code{sd}, \code{lower}, \code{upper}: the posterior mean, median,
 and SD, and the limits of the central \code{level} credible interval. Values

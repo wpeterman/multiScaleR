@@ -37,7 +37,8 @@
 #'   predictor and distinct active combination of scale covariates and groups.
 #'   * `covariate`: the landscape predictor.
 #'   * `group`: a label for the covariates and groups of the row, such as
-#'     `"year=2026"`.
+#'     `"year=2026"`. Numeric covariates are shown as in
+#'     [posterior_scales()].
 #'   * `row`: a representative row of `newdata`.
 #'   * `new_level`: whether the row contains an unseen scale group.
 #'   * `distribution`: which question the row answers. See "Read the

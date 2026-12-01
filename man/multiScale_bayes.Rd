@@ -73,8 +73,9 @@ link), or \code{"gaussian"} (identity link). See "Choose a response family".}
 \item{row_id}{Optional name of a column in \code{data} that matches each row to
 its prepared landscape, an entry of \code{inputs$binned$point_ids} (or a row
 name of \code{inputs$kernel_dat} for surface-only inputs). The default \code{NULL}
-matches the row names of \code{data}. IDs may repeat, so repeated visits can
-share one static landscape. With one map per year, use site-year IDs so
+matches the row names of \code{data}. IDs may repeat, so repeated visits, or
+several species counted at one site, can share one static landscape.
+With one map per year, use site-year IDs so
 each row reads the map for its own year. The name is kept with the fit
 and reused by \code{predict()} and \code{simulate()}.}
 
@@ -156,7 +157,10 @@ regions or years. This interface is experimental. A printed fit reports
 Joint Laplace and uncorrected marginal Laplace are exploratory. In matched
 simulations they disagreed with full sampling about annual-scale
 probabilities even when their own numerical checks passed. Confirm every
-quantity you report with \code{"sample"} or \code{"slice"}.
+quantity you report with \code{"sample"} or \code{"slice"}. Joint Laplace warns
+whenever a scale formula has a random intercept, such as \code{(1 | year)},
+because it overstated the between-group SD of log scale in every
+comparison with NUTS.
 \code{vignette("v15-bayesian-computation", package = "multiScaleR")} compares
 the methods on one model and shows what to do when a fit struggles.
 
@@ -284,6 +288,41 @@ temporal autocorrelation.
 The two formulas describe different parts of the model. A year effect in
 the response formula changes baseline abundance or occurrence. A year
 effect in the scale formula changes how far the landscape effect reaches.
+\subsection{Give each species its own scale}{
+
+A community model stacks the surveys, with one row per species and site,
+and points every row at its site's landscape through \code{row_id}. With
+\code{count ~ 0 + species + species:habitat} as the response formula and
+\code{scales = list(habitat = ~ trait + (1 | species))}, each species has its
+own intercept, habitat coefficient, and scale. A species-level trait
+shifts the typical log scale, and tau measures how far species scatter
+around that trend. Species with sparse data borrow information from the
+others, and a species whose scale departs from the trend is pulled toward
+it. This use is experimental.
+\itemize{
+\item Fit the model with NUTS or slice sampling. Joint Laplace overstated tau
+in every comparison with NUTS and warns. Marginal Laplace is fine for a
+first look at the trait effect and tau, but it misplaced some species'
+scales by up to a factor of three, so take species scales from a
+sampler.
+\item With fewer than about 20 species, tau depends on its prior. Fit
+\code{scale_group_sd = 0.5} (the default) and \code{scale_group_sd = 1}, and
+report both. Prefer 1 when you will predict the scales of unsurveyed
+species with \code{\link[=predict_scales]{predict_scales()}}.
+\item Pooling misleads when most species' scales are unidentified, because the
+typical scale can drift toward the large distances at which flat
+likelihoods agree. Fit the no-pooling formula \code{~ 0 + species} and report
+how many species have a posterior that reaches past \code{min_D} or \code{max_D}
+(\code{p_below_min_D} and \code{p_above_max_D} in \code{\link[=posterior_scales]{posterior_scales()}}), or a
+\code{\link[=profile_sigma]{profile_sigma()}} interval that reaches a search bound. Compare the
+community fit with the no-pooling fit, and do not pool when most
+species' scales are unidentified.
+}
+
+\code{vignette("v13-bayesian-scales", package = "multiScaleR")} works through a
+community example.
+}
+
 \subsection{Expand a dot in a scale formula}{
 
 A dot expands every column of \code{data}, including the response and the
@@ -502,7 +541,13 @@ Distinct modes within two log-posterior units trigger a warning. Skewness,
 weak scale identification, and dependence between group SDs and year
 effects can make the pooling and the intervals inaccurate even when the
 checks pass. Compare important results with \code{method = "sample"},
-especially with few years or weak landscape effects. \code{chains}, \code{iter}, and
+especially with few years or weak landscape effects. A scale formula with
+a random intercept, such as \code{(1 | year)} or \code{(1 | species)}, triggers a
+warning. Joint Laplace overstated the between-group SD of log scale in
+every comparison with NUTS, for annual scales in
+\code{vignette("v15-bayesian-computation", package = "multiScaleR")} and for
+species scales in simulated communities, so the pooling of group scales
+is unreliable. The warning leaves the fit unchanged. \code{chains}, \code{iter}, and
 \code{warmup} are unused.
 }
 
@@ -524,6 +569,11 @@ mass lies above prior CDF 0.9999, or more than 0.01 of the node weight
 carries competing conditional modes. A failed node stops the fit rather
 than being dropped. Conditional skewness, remaining multimodality, and
 response-SD uncertainty still call for comparison with full sampling.
+The method suits a first look at the scale coefficients and the group SD.
+Take the group scales you report, such as each species' scale in a
+community model, from NUTS or slice sampling. In simulated communities it
+usually agreed with NUTS about the trait effect and tau, but it misplaced
+some species' scales by up to a factor of three.
 }
 
 \subsection{Importance correction}{

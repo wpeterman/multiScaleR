@@ -77,8 +77,27 @@
   if (competing)
     warning("Laplace approximation found competing posterior modes; inspect diagnostics and compare with full Bayesian sampling.",
             call. = FALSE)
+  .msr_bayes_laplace_group_warning(spec)
   out$inference_metadata <- .msr_scale_inference_metadata("posterior", "joint_laplace")
   out
+}
+
+# The joint mode of a noncentered hierarchy can sit at a larger group SD than
+# the bulk of the posterior. Joint Laplace overstated the between-group SD of
+# log scale relative to NUTS in all six community data sets compared for
+# species scales and in the annual example of vignette v15. Warn whenever a
+# scale formula has a random intercept. The fit itself is unchanged.
+.msr_bayes_laplace_group_warning <- function(spec) {
+  terms <- unlist(lapply(spec$covariates, function(nm) {
+    groups <- names(spec$scales[[nm]]$random)
+    if (length(groups)) paste(nm, groups, sep = ":") else character()
+  }))
+  if (length(terms))
+    warning("Joint Laplace overstated between-group SDs of log scale in simulations, ",
+            "so treat the group SDs and group scales of this fit (scale random ",
+            "terms: ", paste(terms, collapse = ", "), ") as exploratory. Use ",
+            "method = \"sample\" (NUTS) for results you report.", call. = FALSE)
+  invisible(NULL)
 }
 
 .msr_bayes_laplace_start <- function(p, obj, ctl) {

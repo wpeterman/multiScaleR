@@ -80,8 +80,11 @@ test_that("SQ public Laplace and marginal fits retain their posterior diagnostic
   f$data$count <- .msr_bayes_components(prep$specification,p)$eta + .3*sin(1:24)
   state <- .Random.seed
   for (method in c("laplace","marginal")) {
-    fit <- multiScale_bayes(form,f$inputs,f$data,list(rough=~1+(1|year)),
+    run <- function() multiScale_bayes(form,f$inputs,f$data,list(rough=~1+(1|year)),
       "gaussian",row_id="key",method=method,laplace_draws=8,seed=913)
+    # Joint Laplace warns about the scale random intercept and fits as before.
+    if (method=="laplace") expect_warning(fit <- run(), "rough:year", fixed = TRUE) else
+      fit <- run()
     expect_identical(.Random.seed,state)
     expect_null(fit$sampler)
     expect_identical(fit$inference_metadata$target,"posterior")

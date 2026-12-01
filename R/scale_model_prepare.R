@@ -60,6 +60,32 @@
   stats::setNames(reference_scale, covariates)
 }
 
+# Label each row's combination of scale-formula variables, such as
+# "trait=-0.671, species=sp01", or "shared" when the formula has none. Labels
+# are for display only. Callers choose representative rows from the values
+# themselves, so a label never decides which rows share a scale.
+.msr_scale_group_labels <- function(data, variables) {
+  if (!length(variables)) return(rep("shared", nrow(data)))
+  values <- as.data.frame(lapply(data[variables], .msr_scale_label_values))
+  apply(values, 1L, function(z) paste(paste(variables, z, sep = "="), collapse = ", "))
+}
+
+# Numeric values print with three significant digits, or with more when three
+# would show two distinct values alike. Fifteen digits reproduce
+# as.character(), so distinct values always keep distinct labels. Factor,
+# character, and logical values print as they are.
+.msr_scale_label_values <- function(x) {
+  full <- as.character(x)
+  if (!is.numeric(x)) return(full)
+  first <- !duplicated(full)
+  for (digits in 3:15) {
+    shown <- vapply(x[first], format, character(1), digits = digits,
+                    decimal.mark = ".")
+    if (!anyDuplicated(shown)) break
+  }
+  shown[match(full, full[first])]
+}
+
 .msr_scale_prepare <- function(formula, inputs, data, scales, family, row_id,
                                 reference_scale, prepared = NULL) {
   if (is.null(prepared)) prepared <- .msr_scale_prepare_inputs(formula, inputs, data, row_id)
@@ -185,11 +211,14 @@
     }
     variables <- if (scale_dot) union(.msr_active_formula_variables(sf$terms),
       names(sf$random)) else all.vars(scales[[nm]])
-    labels <- if (!length(variables)) rep("shared", nrow(data)) else
+    # Group rows by their full-precision values, as as.character() prints
+    # them, and report each group under its shorter display label. The name
+    # group_keys keeps the observation keys above intact.
+    group_keys <- if (!length(variables)) rep("shared", nrow(data)) else
       apply(as.data.frame(lapply(data[variables], as.character)), 1L,
         function(z) paste(paste(variables, z, sep = "="), collapse = ", "))
-    sf$representatives <- which(!duplicated(labels))
-    sf$labels <- labels[sf$representatives]
+    sf$representatives <- which(!duplicated(group_keys))
+    sf$labels <- .msr_scale_group_labels(data, variables)[sf$representatives]
     scale_models[[nm]] <- sf
   }
   response_z <- log_response_sd <- numeric()

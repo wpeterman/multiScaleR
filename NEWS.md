@@ -1,6 +1,29 @@
 multiScaleR (development version)
 ---------------------------------
 
+* `vignette("v13-bayesian-scales")` has a new section, "Let the scale differ
+  among species", on experimental community models. Stacked rows of species
+  and sites with `scales = list(habitat = ~ trait + (1 | species))` give each
+  species its own scale, a trait trend in log scale, and an estimated scatter
+  of species around it (tau). The section reports what 2250 simulated
+  communities showed about the trait test, species scales, and the prior on
+  tau, and when pooling misleads. `?multiScale_bayes` has a matching section.
+  No fitting code changed for this.
+
+* `multiScale_bayes(method = "laplace")` now warns whenever a scale formula
+  has a random intercept, such as `(1 | year)` or `(1 | species)`. Joint
+  Laplace overstated the between-group SD of log scale in every comparison
+  with NUTS, for the annual example of `vignette("v15-bayesian-computation")`
+  and for simulated communities. The fit itself is unchanged.
+
+* Scale group labels in `posterior_scales()`, `predict_scales()`, and the
+  diagnostic tables now show numeric scale covariates to three significant
+  digits, or to more when needed to tell two values apart, as in
+  `trait=-0.671, species=sp01` rather than
+  `trait=-0.671007556254786, species=sp01`. Rows are still grouped by their
+  full-precision values. A fit saved by an earlier version keeps the labels
+  stored with it.
+
 * The default refit of `multiScale_optim()` now replays the model's fitting
   call where the model was fitted, with the new data bound as `data`. For a
   model fitted at top level, it replayed the call inside `multiScaleR`, where

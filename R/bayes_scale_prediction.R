@@ -134,9 +134,7 @@
     variables <- union(if (isTRUE(sm$active_frame))
       .msr_active_formula_variables(sm$terms) else all.vars(sm$fixed),
       if (include) names(sm$random) else character())
-    labels <- if (!length(variables)) rep("shared", nrow(data)) else
-      apply(as.data.frame(lapply(data[variables], as.character)), 1L,
-        function(z) paste(paste(variables, z, sep = "="), collapse = ", "))
+    labels <- .msr_scale_group_labels(data, variables)
     representatives <- if (!length(variables)) 1L else which(!duplicated(data[variables]))
     sm$representatives <- representatives; sm$labels <- labels[representatives]
     spec$scales[[nm]] <- sm; flags[[nm]] <- new_rows

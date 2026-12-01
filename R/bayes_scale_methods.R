@@ -64,8 +64,10 @@
 #' @return A data frame with one row per landscape predictor and distinct
 #'   combination of scale-formula covariates and groups.
 #'   * `covariate`: the landscape predictor.
-#'   * `group`: a label for the combination, such as `"year=2021"`, or
-#'     `"shared"` for a predictor with a single scale.
+#'   * `group`: a label for the combination, such as `"year=2021"` or
+#'     `"trait=-0.671, species=sp01"`, or `"shared"` for a predictor with a
+#'     single scale. Numeric covariates are shown to three significant
+#'     digits, or to more when needed to tell two values apart.
 #'   * `row`: a representative observation row with that combination.
 #'   * `mean`, `median`, `sd`, `lower`, `upper`: the posterior mean, median,
 #'     and SD, and the limits of the central `level` credible interval. Values

@@ -59,7 +59,8 @@ predictor and distinct active combination of scale covariates and groups.
 \itemize{
 \item \code{covariate}: the landscape predictor.
 \item \code{group}: a label for the covariates and groups of the row, such as
-\code{"year=2026"}.
+\code{"year=2026"}. Numeric covariates are shown as in
+\code{\link[=posterior_scales]{posterior_scales()}}.
 \item \code{row}: a representative row of \code{newdata}.
 \item \code{new_level}: whether the row contains an unseen scale group.
 \item \code{distribution}: which question the row answers. See "Read the

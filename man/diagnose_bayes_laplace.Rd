@@ -131,7 +131,10 @@ if (requireNamespace("RTMB", quietly = TRUE) &&
     requireNamespace("posterior", quietly = TRUE)) {
   example <- readRDS(system.file("extdata", "bayesian-annual-example.rds",
     package = "multiScaleR"))
-  # A joint Laplace fit of the annual model, which takes about a second
+  # A joint Laplace fit of the annual model, which takes about a second. It
+  # warns that joint Laplace overstates the between-year SD. The check
+  # below compares its annual-scale probabilities with a reweighted
+  # reference.
   fast_fit <- multiScale_bayes(count ~ habitat + factor(year) + (1 | site),
     example$inputs, example$data, scales = list(habitat = ~1 + (1 | year)),
     row_id = "site_year", family = "nbinom2",

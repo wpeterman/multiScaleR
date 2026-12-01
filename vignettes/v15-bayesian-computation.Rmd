@@ -281,9 +281,11 @@ corrected_fit <- multiScale_bayes(response, inputs, dat, scales = scales,
 fast_fit$diagnostics        # each fit stores its own numerical checks
 ```
 
-`laplace_draws` sets how many draws are taken from the approximation for
-summaries. More draws smooth the summaries and cannot repair a poor
-approximation. `method = "marginal"` works only when the model has exactly one
+The `"laplace"` call warns, because the scale formula has a random intercept,
+`(1 | year)`, and joint Laplace overstates the spread of scales among groups.
+The comparison below shows by how much. `laplace_draws` sets how many draws
+are taken from the approximation for summaries. More draws smooth the
+summaries and cannot repair a poor approximation. `method = "marginal"` works only when the model has exactly one
 spread of scales among groups, as `~1 + (1 | year)` does here. Each method has
 its own checks, stored in `fit$diagnostics`.
 
