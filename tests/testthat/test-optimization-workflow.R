@@ -670,11 +670,14 @@ test_that("multiScale_optim covers expow and warning branches via mocks", {
   expow_ki$kernel <- "expow"
   expow_ki$shape <- 2
 
+  # The mocked optim() stands in for the single search on the internal
+  # scale; the default grid start would call it on log(sigma) instead.
   out <- with_mocked_bindings(
     multiScale_optim(
       fitted_mod = fix$fitted_mod,
       kernel_inputs = expow_ki,
       par = NULL,
+      start_strategy = "single",
       verbose = FALSE
     ),
     optim = function(...) {

@@ -294,10 +294,11 @@ opt_full <- multiScale_optim(fitted_mod    = mod_full,
                              verbose       = FALSE)   # no progress messages
 ```
 
-The search starts every sigma at one quarter of the way from five cell widths
-to 80% of `max_D`, which is 415 m here, unless you supply starting values or
-request screened starts (see [Choose a start strategy]). This fit takes
-under a second. Slower models, such as mixed or `unmarked` models, can run in
+The search first refits the model at a coarse grid of sigma values, 5 per
+covariate (125 combinations here), spaced evenly on the log scale between one
+cell width and `max_D`. It then climbs from the best of them, unless you supply
+starting values or choose another start (see [Choose a start strategy]). This
+fit takes under a second. Slower models, such as mixed or `unmarked` models, can run in
 parallel with `n_cores`. Each worker holds its own copy of the inputs, so
 check the memory cost first.
 
@@ -490,17 +491,18 @@ shows when the two differ.
 
 The optimizer follows the likelihood uphill from its starting values. When the
 likelihood has several peaks or flat steps, a single start can stop short of
-the best fit. The fixed-buffer kernel shows the problem, because its
-likelihood changes only when a whole cell enters or leaves the buffer. For
-that reason `multiScale_optim()` screens starting values by default when the
-kernel is fixed, and uses one start for the smooth kernels.
+the best fit. For the smooth kernels, `multiScale_optim()` therefore starts
+from the best point of a coarse grid of sigma values, as described below. The
+fixed-buffer kernel shows the problem most clearly, because its likelihood
+changes only when a whole cell enters or leaves the buffer. For that kernel
+`multiScale_optim()` screens starting values by default.
 
 ```{r start-strategy}
 # One kernel_prep() call per kernel
 fixed_inputs <- kernel_prep(pts = pts, raster_stack = land_rast,
                             max_D = 1700, kernel = "fixed", verbose = FALSE)
 
-# One start, the default for the smooth kernels
+# One start, at the same default value for every buffer
 opt_fixed_single <- multiScale_optim(mod, fixed_inputs, verbose = FALSE,
                                      start_strategy = "single")
 
@@ -534,9 +536,32 @@ covariate. It then runs `screen_n_jitter` short optimizations of
 `screen_maxit` iterations from randomly shifted candidates and launches one
 full optimization from the best of them. It is already the default for the
 fixed-buffer kernel. Request it with `start_strategy = "screen"` for landscape
-metrics, for models with several landscape covariates, and whenever two runs
-disagree. For the full Gaussian model above, a screened start returns the same
-estimates as the default.
+metrics and whenever two runs disagree. For the full Gaussian model above, a
+screened start returns the same estimates as the default.
+
+For the smooth kernels the default start is a grid (`start_strategy = "grid"`),
+unless the model also optimizes the radius of a landscape metric or an
+unweighted surface metric, whose stepped likelihood keeps the single start.
+`multiScale_optim()` refits the model at 7 log-spaced sigma values for one
+covariate, or at 5 values per covariate for two or three, and starts from the
+best of them. With four or more covariates it instead scans 7 values of each
+sigma in turn. The search then works on the log scale of sigma, with a short
+first step, so it climbs the peak nearest the best grid point rather than
+jumping to the edge of the search range. The grid and its log-likelihoods are
+stored with the fit.
+
+```{r start-grid}
+# The five best grid points behind the default start of the full model
+start_grid <- diagnostics(opt_full)$start_grid$grid
+head(start_grid[order(-start_grid$log_likelihood), ], 5)
+```
+
+**How to read the output:** Each row is one combination of sigma values (m),
+with the log-likelihood of the model refit there. The search began at the top
+row and climbed from it. Rows far apart that fit almost equally well point to a
+flat or multimodal likelihood surface, where profile intervals deserve a
+close look. `start_strategy = "single"` restores the single start that earlier
+versions used, with every sigma at the same default value.
 
 You can also supply starting values through `par`. The optimizer works with
 sigma divided by `max_D`, so starting `land1` at 250 m and `land2` at 500 m is

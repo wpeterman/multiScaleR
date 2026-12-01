@@ -59,21 +59,28 @@ distance units (map distance divided by \code{unit_conv}), as for the rows of
 covariates, or twice that for \code{kernel = "expow"}, where the shape values
 follow the sigma values. The \code{"expow"} layout keeps one shape position per
 optimized covariate, including hard radii, which ignore it; give a finite
-positive placeholder there.}
+positive placeholder there. On the refit backend, a supplied \code{par}
+replaces the automatic start, and the search then runs as with
+\code{start_strategy = "single"}.}
 
 \item{start_strategy}{Character. How to choose starting values when
-\code{par = NULL}. \code{"single"} uses one shared default start. \code{"screen"} runs a
-cheap prescreen of sigma values and a few short searches before the one
-full search (see "Choose starting values" below). The default, \code{NULL},
-uses \code{"screen"} when \code{kernel_inputs} was prepared with \code{kernel = "fixed"}
-and the backend is \code{"refit"} without a \code{radius_grid}, and \code{"single"}
-otherwise. Under a fixed kernel every optimized scale is a hard radius,
-and a gradient search cannot leave a single start on that stepped
-likelihood. A refit search that returns its starting values gives a
-warning and records \code{start_stall} in \code{\link[=diagnostics]{diagnostics()}}. The analytic
-backends (\code{"profile_glm"}, \code{"joint_nb2"}, \code{"conditional_logit"}) run their
-own multi-start search and accept only \code{"single"}; set their starts with
-\code{profile_control}.}
+\code{par = NULL}. \code{"grid"} evaluates the log-likelihood at a coarse grid of
+sigma values, starts from the best one, and searches on the log scale of
+sigma. \code{"single"} starts every scale at one shared default value and
+searches on the scale of sigma itself, as earlier versions did by
+default. \code{"screen"} runs a cheap prescreen of sigma values and a few
+short searches before the one full search. "Choose starting values"
+below describes each. The default, \code{NULL}, uses \code{"grid"} on the refit
+backend when every optimized scale is a smooth kernel bandwidth and no
+\code{radius_grid} is given, \code{"screen"} when \code{kernel = "fixed"}, and
+\code{"single"} otherwise, including models that optimize the radius of a
+landscape metric or an unweighted surface metric. Under a fixed kernel
+every optimized scale is a hard radius, and a gradient search cannot
+leave a single start on that stepped likelihood. A refit search that
+returns its starting values gives a warning and records \code{start_stall} in
+\code{\link[=diagnostics]{diagnostics()}}. The analytic backends (\code{"profile_glm"}, \code{"joint_nb2"},
+\code{"joint_mixed"}, \code{"conditional_logit"}) run their own multi-start search
+and accept only \code{"single"}; set their starts with \code{profile_control}.}
 
 \item{screen_n_sigma}{Positive integer. Number of log-spaced sigma values
 evaluated per covariate during the prescreen when
@@ -92,8 +99,9 @@ Default: \code{0.5}.}
 
 \item{n_cores}{Positive integer. Number of cores for a parallel search
 through \code{optimParallel}. Default: \code{NULL} (serial). With
-\code{start_strategy = "screen"}, the short screening searches also use these
-cores. Parallel searches help most with many covariates or slow model
+\code{start_strategy = "grid"}, the grid is also evaluated on these cores, and
+with \code{start_strategy = "screen"}, the short screening searches also use
+them. Parallel searches help most with many covariates or slow model
 fits. Each worker refits the model once before searching and must
 reproduce the main R session's log-likelihood (see "Speed up the
 search"). When \code{n_cores > 1}, \code{multiScale_optim()} checks
@@ -192,7 +200,9 @@ into one covariate value per survey point. Its scale, sigma, sets how fast
 the weights decline with distance (see \link{multiScaleR-kernels}). The default
 refit backend proposes sigma values (and shape values for \code{"expow"}),
 recomputes the kernel-weighted covariates, refits \code{fitted_mod}, and keeps
-the values that maximize the log-likelihood. Standard errors come from the
+the values that maximize the log-likelihood. By default it starts from the
+best point of a coarse grid of sigma values and searches on the log scale
+of sigma (see "Choose starting values"). Standard errors come from the
 Hessian of this outer search. Hard-radius covariates have no Hessian
 standard error because their likelihood changes in steps. Profile
 likelihood intervals are available with \code{summary(fit, profile = TRUE)} or
@@ -221,6 +231,40 @@ A search that never leaves its starting values also warns and records
 }
 
 \section{Choose starting values}{
+By default (\code{start_strategy = "grid"} and \code{par = NULL}), the refit backend
+first evaluates the log-likelihood at a coarse grid of sigma values,
+spaced evenly on the log scale between \code{min_D} and \code{max_D}: 7 values for
+one optimized scale, and 5 values per scale for two or three (25 or 125
+refits). With four or more scales it instead scans 7 values of each sigma
+in turn, holding the others at their best values so far (7 refits per
+scale). The search starts from the best of these points and works on the
+logarithm of sigma, with its first step limited so that no sigma changes
+by more than about 35\%. Shapes of the \code{"expow"} kernel start at 2 and keep
+their own scale. \code{diagnostics(fit)$start_grid} stores the grid and its
+log-likelihoods, which also show whether other parts of the sigma range fit
+nearly as well. With a parallel search the grid is evaluated on the
+workers.
+
+The grid guards against two weaknesses of a single start. The likelihood
+surface of a scale often has more than one peak, for example a weak peak
+at the smallest scales, two ridges when two layers are correlated, or flat
+shoulders with binary responses. And a search that begins far from the
+best peak can take its first step to the edge of the search range and
+climb the wrong peak from there. In a simulation with one or two Gaussian
+scales, Poisson or binary responses, and 75 to 300 sites, the single start
+ended more than 0.5 log-likelihood units below the best optimum in 5.4\% of
+fits and the grid start in 0.9\%, with about the same number of refits.
+Standard errors come from the same Hessian, in the same units, for either
+start.
+
+\code{start_strategy = "single"} keeps the earlier default: every scale starts
+at 0.275 times \code{max_D}, and the search works on sigma itself. A supplied
+\code{par} uses the same search from your values. A model that optimizes the
+radius of a landscape metric or an unweighted surface metric also keeps
+this single start by default. Such a hard radius has a stepped likelihood,
+which the grid start was not designed for; request
+\code{start_strategy = "screen"} there when two runs disagree.
+
 With \code{start_strategy = "screen"} and \code{par = NULL}, \code{multiScale_optim()}
 first scouts the sigma range with one-dimensional, log-spaced scans of each
 covariate. It then tests a few jittered starts with short searches that skip

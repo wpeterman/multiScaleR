@@ -173,9 +173,10 @@ opt <- qs_cache$opt
 ```
 
 Larger problems can run in parallel with `n_cores`, which needs more memory.
-`estimate_multiscale_ram()` reports how much. If a model has several landscape
-covariates and the result seems sensitive to its starting values, see the
-screened-start option in `vignette("v02-user-guide", package = "multiScaleR")`.
+`estimate_multiscale_ram()` reports how much. The search starts from the best
+point of a coarse grid of sigma values. If the result seems sensitive to its
+starting values, see the start strategies in
+`vignette("v02-user-guide", package = "multiScaleR")`.
 
 ## Read the summary
 

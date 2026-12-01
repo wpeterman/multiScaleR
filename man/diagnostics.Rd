@@ -54,11 +54,13 @@ A named list with the following elements:
     change the initial model's sample are rejected during optimization.}
   \item{\code{start_stall}}{For the default refit backend, present only when
     the optimizer returned its starting values, so the reported scales are
-    those starts. A search from the default start is flagged whenever it
-    returns that start. A user-supplied or screened start is flagged only
-    when the search stopped after one evaluation, because such a start may
-    already be an optimum. Fields include \code{reason}, \code{screened}
-    (whether the start came from \code{start_strategy = "screen"}),
+    those starts. A search from the default start of
+    \code{start_strategy = "single"} is flagged whenever it returns that
+    start. A user-supplied, screened, or grid start is flagged only when the
+    search stopped after one evaluation, because such a start may already
+    be an optimum. Fields include \code{reason}, \code{screened}
+    (whether the start came from \code{start_strategy = "screen"} or
+    \code{"grid"}),
     \code{start} (starting sigma values in map units),
     \code{function_evaluations}, and \code{message}, which names the remedy.
     \code{reason} is \code{"hard_radius"} when every optimized scale is a
@@ -69,6 +71,20 @@ A named list with the following elements:
     non-positive-definite Hessian reports none. \code{reason} is
     \code{"no_progress"} otherwise. A warning gives the same message when
     the fit is made, and \code{print()} and \code{summary()} repeat it.}
+  \item{\code{start_grid}}{For the default refit backend, present when the
+    search started from \code{start_strategy = "grid"} (the default when
+    every optimized scale is a smooth kernel bandwidth and no \code{par} is
+    supplied). \code{method} is
+    \code{"grid"} for a coarse grid of sigma values (one, two, or three
+    optimized scales) or \code{"scan"} for 7-value scans of each sigma in
+    turn (four or more). \code{points} is the number of refits used to
+    choose the start, and \code{start} holds the chosen starting sigma
+    values in map units. For a grid, \code{grid} is a data frame with one
+    column of sigma values (map units) per optimized covariate and the
+    \code{log_likelihood} at each point; a failed refit scores
+    \code{-Inf}. Points far from the estimate with log-likelihoods close
+    to the fitted one suggest a flat or multimodal likelihood surface.
+    \code{triggered} is always \code{FALSE}.}
   \item{\code{refit_hessian}}{For the default refit backend, retains
     the outer curvature status and active smooth-parameter mask. A bound table
     records estimates, lower/upper bounds in reporting units, and bound flags.

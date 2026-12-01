@@ -1,6 +1,31 @@
 multiScaleR (development version)
 ---------------------------------
 
+* The default refit search of `multiScale_optim()` for smooth kernels now
+  starts from the best point of a coarse grid of sigma values and searches on
+  the log scale of sigma (`start_strategy = "grid"`, the new default). The
+  grid has 7 values for one optimized scale and 5 per scale for two or three;
+  with four or more scales, 7-value scans of each sigma in turn choose the
+  start. The single start at 0.275 times `max_D` often took its first step to
+  the edge of the search range and stopped on a lesser peak of the
+  likelihood. In a simulation with one or two Gaussian scales it ended more
+  than 0.5 log-likelihood units below the best optimum in 5.4% of fits,
+  against 0.9% for the grid start, at about the same number of refits.
+  Estimates change for fits that missed the best optimum and otherwise move
+  only within the optimizer's tolerance. Standard errors use the same Hessian
+  as before. `diagnostics(fit)$start_grid` stores the grid and its
+  log-likelihoods, and `start_strategy = "single"` reproduces the earlier
+  search exactly. Models that optimize the radius of a landscape metric or
+  an unweighted surface metric keep the single start by default, because
+  their likelihood changes in steps. Fixed kernels keep the screened start,
+  and a supplied `par`, a `radius_grid`, and the analytic backends are
+  unchanged.
+
+* A screened or grid start on a search bound that stays there, because the
+  best fit lies at the bound, is no longer reported as a stalled search. The
+  candidate scales at the ends of the screening scans now equal the bounds
+  exactly rather than differing in the last digit.
+
 * New experimental `profile_predict()` gives confidence limits for the
   expected response, or the linear predictor, that include uncertainty in the
   kernel scales. At every sigma vector the data support, it refits the

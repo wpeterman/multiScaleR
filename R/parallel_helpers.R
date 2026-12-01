@@ -361,6 +361,24 @@ extract_call_function_package <- function(x) {
 }
 
 
+# Runs on a worker: the objective for the grid strategy's log-scale search
+# (.msr_log_search()). The first `n_log` entries of `u` are logs of the
+# internal scales; any shapes that follow keep their own units.
+.msr_worker_objective_log <- function(u, n_log) {
+  idx <- seq_len(n_log)
+  u[idx] <- exp(u[idx])
+  .msr_worker_objective(u)
+}
+
+
+# Objective values at a list of parameter vectors (internal units), evaluated
+# on prepared workers: the grid start, the start gradient, and the Hessian's
+# finite differences of a parallel grid search.
+.msr_parallel_values <- function(cl, points) {
+  unlist(parallel::parLapply(cl, points, .msr_worker_objective))
+}
+
+
 # Runs on a worker: one short screening search from `par`, reading the stored
 # payload. Returns what .msr_screen_run() returns.
 .msr_worker_screen <- function(par, lwr, uppr, screen_maxit) {

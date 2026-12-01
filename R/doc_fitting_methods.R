@@ -35,7 +35,13 @@
 #' The default backend uses the L-BFGS-B algorithm (a bounded quasi-Newton
 #' search) to maximize the log-likelihood over sigma, and over shape for the
 #' `"expow"` kernel. At each candidate scale it refits the model, so the
-#' regression coefficients take their fitted values for that scale. Candidate
+#' regression coefficients take their fitted values for that scale. When
+#' every optimized scale is a smooth kernel bandwidth, it starts from the
+#' best point of a coarse grid of sigma values and searches on the log scale
+#' of sigma, which keeps it from
+#' stopping on a lesser peak of the likelihood; see "Choose starting values"
+#' in [multiScale_optim()]. `start_strategy = "single"` restores the earlier
+#' single start. Candidate
 #' scales that leave a covariate undefined at a modeled observation are
 #' rejected, so every candidate is compared on the same sample. The final
 #' `sample_size` entry of [diagnostics()] reports the prepared and fitted row

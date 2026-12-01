@@ -173,7 +173,7 @@ test_that("RAM guard allows requests within budget and ignores unavailable estim
 
 test_that("over-budget requests stop before main setup, screening, or any worker", {
   fix <- make_core_fixture()
-  for (strategy in c("single", "screen")) {
+  for (strategy in c("single", "screen", "grid")) {
     started <- character()
     expect_error(with_mocked_bindings(
       multiScale_optim(fix$fitted_mod, fix$kernel_inputs, n_cores = 3,

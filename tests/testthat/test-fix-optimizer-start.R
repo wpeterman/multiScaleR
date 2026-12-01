@@ -74,15 +74,35 @@ test_that("a fixed kernel screens starting values by default", {
             as.numeric(logLik(single$opt_mod)))
 })
 
-test_that("smooth kernels keep the single default start", {
+test_that("smooth kernels start from a coarse grid by default", {
   skip_on_cran()
   ex <- running_example("gaussian")
   fit <- multiScale_optim(ex$mod, ex$inputs, n_cores = 1, verbose = FALSE)
   single <- multiScale_optim(ex$mod, ex$inputs, n_cores = 1, verbose = FALSE,
                              start_strategy = "single")
   expect_null(diagnostics(fit)$start_stall)
-  expect_equal(fit$scale_est, single$scale_est)
-  expect_equal(fit$optim_results$counts, single$optim_results$counts)
+  grid <- diagnostics(fit)$start_grid
+  expect_identical(grid$method, "grid")
+  expect_equal(grid$points, 25L)
+  expect_equal(nrow(grid$grid), 25L)
+  expect_null(diagnostics(single)$start_grid)
+  # On this surface both starts reach the same optimum, and the standard
+  # errors come from the same Hessian.
+  expect_equal(fit$scale_est$Mean, single$scale_est$Mean, tolerance = 1e-4)
+  expect_equal(fit$scale_est$SE, single$scale_est$SE, tolerance = 1e-3)
+  expect_equal(as.numeric(logLik(fit$opt_mod)),
+               as.numeric(logLik(single$opt_mod)), tolerance = 1e-6)
+  # "single" keeps the earlier search exactly.
+  par0 <- rep(seq((ex$inputs$min_D / ex$inputs$unit_conv) * 5, 0.8,
+                  length = 5)[2], 2)
+  earlier <- optim(par0, kernel_scale_fn, hessian = TRUE,
+                   lower = rep(ex$inputs$min_D / ex$inputs$unit_conv, 2),
+                   upper = rep(1, 2), method = "L-BFGS-B", fitted_mod = ex$mod,
+                   d_list = ex$inputs$d_list, cov_df = ex$inputs$raw_cov,
+                   control = list(maxit = 1000), kernel = "gaussian",
+                   join_by = NULL, opt_context = single$opt_context)
+  expect_identical(single$optim_results$par, earlier$par)
+  expect_identical(single$optim_results$hessian, earlier$hessian)
 })
 
 test_that("a start where every refit fails warns with the refit remedy", {
