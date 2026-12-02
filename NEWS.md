@@ -52,21 +52,6 @@ multiScaleR (development version)
   (`?"multiScaleR-class"`) describes these intervals as approximate and states
   the limits of the evidence.
 
-* New experimental `kernel_shape_check()` asks whether the data agree with a
-  fitted kernel's shape. For one kernel-mean covariate of a `stats::glm()`
-  fit from the default refit backend (Poisson, binomial, or Gaussian), it
-  splits each point's buffer into 32 rings, fits a smooth distributed lag
-  over the ring means with `mgcv`, and tests the fitted kernel against that
-  curve with a likelihood-ratio test on 5 lag directions. In simulations of
-  6000 correctly specified Poisson fits, the test rejected at a rate of 0.044
-  at the 0.05 level. `plot()` draws the lag curve and its band beside the
-  curve the kernel implies. A new section of
-  `vignette("v09-estimates-and-intervals")`, "Check the kernel's shape",
-  shows how to read it: a second hump or a sign change points to two scales
-  for one layer, a hump of another width to `kernel = "expow"`, and weight at
-  the last ring to a wider `max_D`. The AIC contrast it prints is
-  descriptive only. Its arguments and output may change.
-
 * `vignette("v13-bayesian-scales")` has a new section, "Let the scale differ
   among species", on experimental community models. Stacked rows of species
   and sites with `scales = list(habitat = ~ trait + (1 | species))` give each
@@ -347,13 +332,6 @@ multiScaleR (development version)
   previously recorded the optimizer penalty (a log-likelihood of -1e60) on the
   default backend, and stopped with an error on the analytic and
   conditional-logistic backends.
-
-* New experimental `scale_information()` measures, before any responses are
-  collected, how much a set of survey sites is expected to tell you about a
-  Gaussian or negative exponential kernel scale. It ranks candidate sites by
-  the information they would add, and allocates additional sites across
-  several plausible scales, optionally within stratum budgets. It takes
-  inputs from `kernel_prep()` or `kernel_prep_by_group()` with `bin = TRUE`.
 
 * `kernel_scale.raster()` maps Gaussian kernel means with `terra::focal()`
   when terra 1.9-50 or later is installed, also under the default
