@@ -169,9 +169,9 @@ test_that("joint Laplace warns about scale random intercepts", {
 test_that("the stored community example holds the tables the vignette prints", {
   cache <- readRDS(system.file("extdata", "cache-bayesian-community.rds",
                                package = "multiScaleR"))
-  # Only summaries are stored: no fit and no prepared inputs.
-  expect_null(cache$fit)
-  expect_null(cache$inputs)
+  # Only summaries are stored: no fit and no prepared inputs. (Use exact
+  # names: `cache$fit` would partially match `fit_info`.)
+  expect_false(any(c("fit", "inputs") %in% names(cache)))
   expect_identical(nrow(cache$data), 960L)
   expect_identical(cache$scale_coefficients$coefficient, c("(Intercept)", "trait"))
   expect_identical(cache$tau$term, "hab:species")
