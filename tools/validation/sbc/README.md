@@ -118,6 +118,53 @@ uncorrected marginal Laplace failed for the group SDs of the annual model
 NUTS); and the importance-corrected marginal method was the only
 approximation that passed in the annual model (83 simulations).
 
+Full results, moved from the vignette on 2026-12-02. Every check used the
+annual example design (100 site-year rows, one habitat layer prepared with
+`min_D` of 100 m and `max_D` of 1,200 m), with `scale_median = 250`,
+`beta_sd = 1`, and the other priors at their defaults.
+
+| Model | Computation | Simulated data sets | Quantities that failed | 95% interval coverage |
+|:------|:------------|--------------------:|:-----------------------|:----------------------|
+| One shared scale, Poisson | NUTS (`"sample"`) | 90 | 0 of 4 | 0.92 to 0.97 |
+| One shared scale, Poisson | Slice | 59 | 0 of 4 | 0.90 to 0.97 |
+| One shared scale, Poisson | Joint Laplace | 600 | 3 of 4 | Sigma 0.90, habitat coefficient 0.91 |
+| One shared scale, binary | Joint Laplace | 400 | 1 of 4 | Habitat coefficient 0.89, sigma 0.93 |
+| Annual scales, NB2 with site effects | NUTS | 198 | 0 of 24 | 0.91 to 0.97 |
+| Annual scales, NB2 with site effects | Joint Laplace | 198 | 15 of 24 | Site-effect SD 0.03, NB2 size 0.42, between-year SD 0.69, typical scale 0.81 |
+| Annual scales, NB2 with site effects | Marginal Laplace | 198 | 8 of 24 | Site-effect SD 0.03, NB2 size 0.44, between-year SD 0.88, typical scale 0.94 |
+| Annual scales, NB2 with site effects | Marginal Laplace, importance-corrected | 83 | 0 of 24 | 0.89 to 0.99 |
+
+**How to read the table:** Each row is one SBC run. The annual model is the
+annual example of `vignette("v15-bayesian-computation")`, with a scale for each year, a between-year SD, and a
+random intercept for each site. A quantity failed when the uniformity test of
+its ranks gave p < 0.05 after a Bonferroni correction across the run's
+quantities. With one shared scale there are 4 quantities (the two
+coefficients, the log scale, and the log likelihood). The annual model adds
+year effects, each year's scale, the group SDs, the NB2 size, and some
+standardized group effects, for 24. The last column is the share of simulated
+data sets whose central 95% interval held the true value, which should be near
+0.95. It shows the range over all quantities for rows that passed and selected
+quantities for rows that failed. Near 0.95, its Monte Carlo standard error is
+about 0.01 with 400 or 600 data sets and 0.02 to 0.03 with 59 to 198.
+
+A pass shows only that the check found nothing, and small runs find only
+large errors. With 90 data sets, the uniformity test would catch a posterior
+shifted by half of its SD 99% of the time and one shifted by 0.3 SD 62% of the
+time, but a posterior 20% too narrow only 45% of the time and one 10% too
+narrow 16% of the time. With 83 data sets the chances are slightly lower, and
+with 600 a posterior 10% too narrow is caught 67% of the time.
+
+The approximations miss the group SDs for a structural reason. Each site's
+effect is stored as the site SD times a standard-normal value. A larger SD
+lets all 25 of those values shrink toward zero at once, which raises the
+posterior density, so the peak of the joint posterior sits at a larger SD than
+most of the posterior mass. A Gaussian curve centered at that peak inherits
+the shift, and the posterior of the site-effect SD sat above the true value in
+nearly every simulated data set. A larger site SD then absorbs variation that
+the NB2 size would otherwise describe, so the size is overstated too. The
+marginal method integrates the between-year SD on a grid but treats the site
+SD as joint Laplace does, so it fails the same way for the site SD.
+
 ## References
 
 Modrák, M., Moon, A. H., Kim, S., Bürkner, P., Huurre, N., Faltejsková, K.,

@@ -280,21 +280,19 @@ describes every element of the result.
 
 ## Profile one scale while the others adjust
 
-`profile_sigma()` draws the likelihood across the whole search range for each
+`profile_sigma()` draws the likelihood across the search range for each
 covariate of a model with several scales. By default it changes one sigma and
-holds every other scale at its estimate. That curve is a *slice* through the
-likelihood surface, and it answers a narrow question: how well would the data
-locate this scale if the other scales were known? With `method = "profile"`,
-the other scales are refit at each value as well. That curve is the *profile
-likelihood*, the same curve whose limits `summary(fit, profile = TRUE)`
-reports.
+holds every other scale at its estimate. That curve is a *slice*, and it shows
+how well the data would locate this scale if the other scales were known. With
+`method = "profile"`, the other scales are refit at each value as well. That
+curve is the *profile likelihood*, the one whose limits
+`summary(fit, profile = TRUE)` reports.
 
 The two curves agree when the landscape layers are unrelated. They part ways
-when two layers are correlated, because a larger scale for one layer can then
-make up for a smaller scale for the other. The example builds two such layers
-with `sim_rast()`. `habB` mixes the broad pattern of `habA` with a finer one,
-and the simulated counts respond to `habA` at a true sigma of 60 m and to
-`habB` at 150 m.
+when two layers are correlated, because a larger scale for one layer can make
+up for a smaller scale for the other. In the example, `habB` mixes the broad
+pattern of `habA` with a finer one, and the simulated counts respond to `habA`
+at a true sigma of 60 m and to `habB` at 150 m.
 
 ```{r correlated-fit}
 rs  <- sim_rast(dim = 120, resolution = 10, user_seed = 11)  # 1.2 km square, 10 m cells
@@ -322,7 +320,7 @@ at `r sprintf("%.2f", cor(sim_c$df$habA, sim_c$df$habB))`. The fit places `habA`
 `r round(fit_c$scale_est["habA", "Mean"])` m, far from its true 60 m, and
 withholds its standard error (`NA`), because the likelihood has competing modes
 for that scale. `habB` lands at `r round(fit_c$scale_est["habB", "Mean"])` m,
-near its true value. The next step asks how well each scale is located.
+near its true value.
 
 ```{r correlated-profiles}
 slice_c <- profile_sigma(fit_c, metric = "LL", verbose = FALSE)  # other scale held fixed
@@ -355,20 +353,14 @@ drop_A   <- -fit_c$optim_results$value - prof_c$zero_effect[["habA"]]
 
 **How to read the plot:** Each panel is one layer, and the dotted line is the
 95% cutoff, 1.92 log-likelihood units below the maximum. The profile can only
-lie on or above the slice, because it lets the other scale adjust. For `habB`
-the two curves tell different stories. The slice rises steeply to a single
-peak and clears the cutoff at only `r length(ok_slice)` of its 10 values,
+lie on or above the slice, because it lets the other scale adjust. For `habB`,
+the slice clears the cutoff at only `r length(ok_slice)` of its 10 values,
 around `r round(median(ok_slice))` m, so it suggests that the data pin `habB`
-there. The profile
-stays above the cutoff from `r round(min(ok_prof))` to `r round(max(ok_prof))`
-m. When the scale of `habB` is small, the scale of `habA` grows and takes over
-the broad-scale effect. For `habA`, the profile never falls below the cutoff,
-and `zero_effect` shows why. The model without `habA` is only
-`r round(drop_A, 2)` log-likelihood units below the fit, less than 1.92, so
-every scale of `habA` is supported and the data do not locate it.
-
-`summary(fit, profile = TRUE)` follows the same profile, so its limits agree
-with the curve.
+there. The profile stays above the cutoff from `r round(min(ok_prof))` to
+`r round(max(ok_prof))` m, because a small `habB` scale lets `habA` take over
+the broad-scale effect. For `habA`, the profile never falls below the cutoff.
+The model without `habA` (`zero_effect`) is only `r round(drop_A, 2)`
+log-likelihood units below the fit, so the data do not locate its scale.
 
 ```{r correlated-summary}
 sm_c <- summary(fit_c, profile = TRUE)$opt_scale
@@ -378,40 +370,16 @@ attr(sm_c, "interval_method")        # how each row's limits were found
 
 Both rows reach a search limit (`"profile-bound-limited"`). For `habA`, both
 limits are the edges of the search range, so neither is a confidence limit.
-For `habB`, only the lower limit is the edge of the range. The upper limit,
-`r round(sm_c["habB", "97.5%"])` m, is a profile limit.
-
-To see the trade-off directly, `profile_sigma_pair()` evaluates the likelihood
-on a grid of both scales. It is experimental, and its output may change.
-
-```{r correlated-pair, fig.cap = "***Joint likelihood of the two scales. The darkest cells form the joint 95% region; the lines trace the best scale of each layer given the other; the red point is the estimate.***"}
-pair_c <- profile_sigma_pair(fit_c, n_pts = 10, verbose = FALSE)  # 11 x 11 grid
-plot(pair_c)
-arm <- subset(pair_c$surface, supported & habB < 50)  # region where habB is small
-range(arm$habA)                                       # habA sigma there, in meters
-```
-
-**How to read the plot:** Each axis is one layer's sigma, and the darkest cells
-form the joint 95% region of the two scales, within 3.00 log-likelihood units
-of the maximum (the cutoff for two parameters). Here the region is a cross.
-Along one arm, `habB` stays near `r round(fit_c$scale_est["habB", "Mean"])` m
-while `habA` takes almost any value. Along the other, `habB` is small and
-`habA` lies between `r round(min(arm$habA))` and `r round(max(arm$habA))` m.
-Either layer can carry the broad-scale effect. The solid line follows the best
-`habB` for each `habA`, and the dashed line the best `habA` for each `habB`.
-Where the lines jump, the layers trade roles. A compact, round region would
-mean that the data locate both scales.
-
-A profile refits the other scales at every value, so it costs tens to hundreds
-of model refits per value instead of one. `?profile_sigma` describes how each
-value is checked and what each column of the result means.
+For `habB`, only the lower limit is an edge of the range. The upper limit,
+`r round(sm_c["habB", "97.5%"])` m, is a profile limit. A profile refits the
+other scales at every value, so it costs tens to hundreds of refits per value
+instead of one. `?profile_sigma` describes how each value is checked.
 
 > **What this means for your study.** When two landscape layers are
-> correlated, check the profile before you report a scale. Run
-> `profile_sigma(fit, method = "profile")`, and `profile_sigma_pair()` for the
-> pair in question. A slice can make a scale look well located when another
-> layer could take over its role. Report every supported range, and say when
-> the data do not separate the two scales.
+> correlated, check `profile_sigma(fit, method = "profile")` before you report
+> a scale. A slice can make a scale look well located when another layer could
+> take over its role. Report every supported range, and say when the data do
+> not separate the two scales.
 
 ## Test two scales for one layer
 
@@ -420,9 +388,7 @@ where it surrounds a site and lower them where it dominates the wider
 landscape. Stuber and Fontaine (2019) found evidence of several important
 scales within a single land cover predictor for 33% of the 86 bird species
 they studied. To test for this, enter the layer twice under two names, so that
-each copy gets its own sigma and its own coefficient.
-
-The example reuses `habB`, which has both fine and broad structure. The
+each copy gets its own sigma and its own coefficient. In the example, the
 simulated counts rise with `habB` near each site (true sigma 25 m) and fall
 with it at a broader scale (true sigma 120 m).
 
@@ -450,11 +416,10 @@ fit_2$scale_est   # sigma and SE, in meters
 **How to read the output:** The fit places `hab_near` at
 `r round(fit_2$scale_est["hab_near", "Mean"])` m and `hab_far` at
 `r round(fit_2$scale_est["hab_far", "Mean"])` m, close to the true 25 and
-120 m. Two settings keep the copies apart. The `sigma` values in
-`kernel_prep()` set the starting columns of `start_2`, and `par` sets where the
-search begins. With one shared start, the copies hold identical values,
-`glm()` reports `NA` for one of them, and the `"refit"` backend can stay where
-both scales are equal.
+120 m. The `sigma` values in `kernel_prep()` set the starting columns of
+`start_2`, and `par` sets where the search begins. With one shared start, the
+copies hold identical values, `glm()` reports `NA` for one of them, and the
+search can stay where both scales are equal.
 
 Does the layer need a second scale? Fit the same model with one copy and
 compare the two by AICc.
@@ -481,8 +446,6 @@ cor_2   <- cor(sim_2$df$hab_near, sim_2$df$hab_far)
 second sigma and a second coefficient, and still ranks first, by
 `r sprintf("%.1f", delta_1)` AICc units.
 
-The joint likelihood of the two scales shows how well the data separate them.
-
 ```{r two-scales-pair, fig.cap = "***Joint likelihood of two scales for one layer. The surface is a mirror image across the diagonal, because swapping the two copies gives the same fit.***"}
 pair_2 <- profile_sigma_pair(fit_2, n_pts = 10, verbose = FALSE)  # 11 x 11 grid
 plot(pair_2)
@@ -493,19 +456,14 @@ range(side$hab_far)             # supported broad scales on one side, in meters
 ```
 
 **How to read the plot:** Each axis is the sigma of one copy. Swapping the two
-scales, together with their coefficients, gives the same fit, so the surface
+copies, together with their coefficients, gives the same fit, so the surface
 is a mirror image across the diagonal. Read one side only, here the side where
-`hab_near` holds the smaller scale. On the diagonal itself, the white cells,
-the copies are identical and the model reduces to one scale. The best
-one-scale fit reaches
-a log-likelihood of `r sprintf("%.1f", -fit_1$optim_results$value)`, below the
+`hab_near` holds the smaller scale. The best one-scale fit reaches a
+log-likelihood of `r sprintf("%.1f", -fit_1$optim_results$value)`, below the
 joint cutoff of `r sprintf("%.1f", pair_2$cutoff)`, so the data rule out a
-single scale. On this side, the supported region spans
-`r round(min(side$hab_far))` to `r round(max(side$hab_far))` m for the broad
-scale. The data show that a second, broader scale exists, but they locate it
-only loosely.
-
-The profile limits for each copy tell a different and misleading story.
+single scale. On this side, the broad scale is supported from
+`r round(min(side$hab_far))` to `r round(max(side$hab_far))` m, so the data
+show that a second scale exists but locate it only loosely.
 
 ```{r two-scales-summary}
 sm_2 <- summary(fit_2, profile = TRUE)$opt_scale
@@ -514,8 +472,8 @@ sm_2[, c("Mean", "2.5%", "97.5%")]   # profile-likelihood limits, in meters
 
 **How to read the output:** Both rows have nearly the same limits, from about
 `r round(min(sm_2[, "2.5%"]))` to `r round(max(sm_2[, "97.5%"]))` m, because
-each copy's profile lets the other copy take over its role. Each interval
-spans both scales. Neither describes a scale on its own.
+each copy's profile lets the other copy take over its role. Neither interval
+describes a scale on its own.
 
 > **What this means for your study.** To test whether a layer acts at two
 > scales, enter it twice under different names and start the copies apart,
@@ -659,7 +617,7 @@ a prediction data set on its own.
   single distance.
 - **Correlated layers.** When two layers are correlated, a slice from
   `profile_sigma()` can make a scale look better located than it is. Use
-  `method = "profile"` and `profile_sigma_pair()`.
+  `method = "profile"`.
 - **Two scales of one layer.** Each copy's profile interval spans both scales,
   because the copies can swap roles. Report the scales from one side of the
   `profile_sigma_pair()` surface.
@@ -691,7 +649,6 @@ summary(fit, profile = TRUE)   # profile-likelihood limits for sigma
 # Several scales: refit the other scales at each sigma (a profile, not a slice)
 prof <- profile_sigma(fit, method = "profile", refine = TRUE)
 plot(prof)                      # dotted line: the 95% cutoff
-plot(profile_sigma_pair(fit))   # joint region of two scales (experimental)
 
 # One layer at two scales: enter it twice and start the copies apart
 two    <- c(hab, hab)
@@ -726,7 +683,7 @@ attr(predict(bfit, newdata, kernel_inputs = new_inputs, row_id = "site_year"),
 | `diagnostics()` | Report whether a fit passed the checks a joint interval requires |
 | `summary()`, `kernel_dist()` | Report sigma and the effective distance with their intervals |
 | `profile_sigma()` | Draw the likelihood across sigma for each covariate, as a slice or, with `method = "profile"`, a profile |
-| `profile_sigma_pair()` | Map the joint region of two scales (experimental) |
+| `profile_sigma_pair()` | Map the joint region of two scales, such as two copies of one layer (experimental) |
 | `scale_inference()` | Scan the likelihood for one scale across the whole search range, with optional bootstrap tests |
 | `predict()` | Expected response, with a conditional or joint confidence interval |
 | `multiScale_bayes()` | Estimate a posterior for scales and coefficients |

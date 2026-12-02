@@ -380,136 +380,45 @@ near the border lie outside the surveyed area, so read them with caution.
 # Know how far to trust the intervals
 
 The example above is a single data set, so it cannot show how often an
-interval misses. A simulation study asked two questions about field fits from
-the default `backend = "refit"`: how close the estimates of sigma and the
-coefficients come to the truth, and how often their 95% Wald intervals contain
-the true values. An interval of the right width holds the truth in about 95%
-of data sets. The study reused this vignette's 100 survey points and the
-`land2` layer, prepared as above with `max_D = 1700`, and set the true sigma
-to 500 m. Each data set had a site covariate with a coefficient of 0.3 and an
-exponential field drawn independently of the covariates. Counts had an
-intercept of 1 and a `land2` coefficient of 0.7, and binary (0 or 1) responses
-had an intercept of 0 and a coefficient of 1. Six scenarios varied the
-response, the field's range, and its SD, with 200 simulated data sets each.
-Every data set was fitted twice, once with the field, as in this vignette, and
-once without it.
+interval misses. A simulation study fitted 1,200 data sets that reused this
+vignette's 100 survey points and `land2` layer, with a true sigma of 500 m and
+an exponential field independent of the covariates. Six scenarios varied the
+response (counts or binary), the field's range, and its SD. Each data set was
+fitted with the default `backend = "refit"`, once with the field and once
+without it.
 
-```{r field-study-data, include = FALSE, eval = TRUE}
-# Results of the simulation study, as counts of simulated data sets. The n_
-# columns count the usable 95% Wald intervals and the hit_ columns count those
-# that contained the true value. The _nf columns are the same data fitted
-# without the field (every coefficient interval was usable, 200 per scenario).
-study <- data.frame(
-  response     = c("Counts", "Counts", "Counts", "Counts", "Binary", "Binary"),
-  range        = c(300, 300, 1200, 1200, 300, 1200),
-  field_sd     = c(0.5, 1, 0.5, 1, 1, 1),
-  n_sigma      = c(199, 199, 198, 200, 148, 171),
-  hit_sigma    = c(181, 174, 177, 170, 131, 158),
-  n_coef       = c(199, 200, 199, 200, 157, 177),
-  hit_land2    = c(181, 173, 163, 167, 138, 162),
-  hit_int      = c(169, 171, 139, 139, 145, 134),
-  hit_site     = c(189, 190, 189, 191, 152, 169),
-  n_sigma_nf   = c(200, 199, 200, 194, 198, 196),
-  hit_sigma_nf = c(129, 65, 137, 76, 173, 180),
-  hit_land2_nf = c(121, 63, 103, 47, 182, 164),
-  hit_int_nf   = c(106, 18, 80, 34, 177, 111)
-)
-# Share of usable intervals that held the truth, rounded half up to two
-# decimals with integer arithmetic, and its Monte Carlo standard error
-share <- function(hit, n) sprintf("%.2f", floor((200 * hit + n) / (2 * n)) / 100)
-mcse  <- function(hit, n) sprintf("%.2f", sqrt(hit / n * (1 - hit / n) / n))
-cell  <- function(hit, n) paste0(share(hit, n), " (", mcse(hit, n), ")")
-# Lowest and highest share across a set of scenarios, for the text
-span  <- function(hit, n) {
-  p <- hit / n
-  paste(share(hit[which.min(p)], n[which.min(p)]), "to",
-        share(hit[which.max(p)], n[which.max(p)]))
-}
-cnt <- study$response == "Counts"
-```
-
-```{r field-study-table, echo = FALSE, eval = TRUE}
-coverage_table <- with(study, data.frame(
-  response = response,
-  range    = formatC(range, format = "d", big.mark = ","),
-  field_sd = formatC(field_sd, format = "f", digits = 1),
-  sigma    = cell(hit_sigma, n_sigma),
-  land2    = cell(hit_land2, n_coef),
-  int      = cell(hit_int, n_coef),
-  site     = cell(hit_site, n_coef),
-  usable   = paste0(n_sigma, ", ", n_coef)
-))
-knitr::kable(coverage_table, align = "lrrccccc",
-             col.names = c("Response", "Field range (m)", "Field SD", "Sigma",
-                           "`land2` coefficient", "Intercept",
-                           "Site coefficient", "Usable intervals"))
-```
-
-**How to read the table:** Each row summarizes the 200 data sets of one
-scenario, fitted with the field. Sigma intervals came from `summary(fit)`, and
-coefficient intervals from the `glmmTMB` standard errors, which hold sigma at
-its estimate. A cell gives the share of 95% Wald intervals that held the true
-value, with its Monte Carlo standard error in parentheses.
-A share within about two standard errors of 0.95 fits an interval of the right
-width, and a lower share means the interval is too narrow. Shares count only
-the data sets that returned an interval. The last column gives that number for
-sigma and then for the coefficients. Count fits returned intervals in at least
-198 of 200 data sets. Binary fits did not: `r sum(study$n_sigma[!cnt])` of 400
-returned a sigma interval, and 61 of the 81 that did not had a final
-`glmmTMB` fit whose Hessian was not positive definite. Their shares therefore
-describe the better-behaved binary fits only.
-
-Sigma itself was estimated with little bias. Its median estimate fell within
-7 m of the true 500 m in every count scenario. Binary data gave much noisier
-estimates, with root mean square errors of 229 and 259 m against 71 to 153 m
-for counts. The intervals were too narrow, though. Sigma intervals held the
-truth in `r span(study$hit_sigma[cnt], study$n_sigma[cnt])` of count data
-sets and `r span(study$hit_sigma[!cnt], study$n_sigma[!cnt])` of binary ones.
-The `land2` coefficient fared similarly
-(`r span(study$hit_land2, study$n_coef)`), lowest for counts with the
-long-range field. The intercept fared worst, at
-`r span(study$hit_int, study$n_coef)`. Only the site coefficient, a covariate
-measured at each point, stayed near the nominal level
-(`r span(study$hit_site, study$n_coef)`). The field itself was
-underestimated. In every scenario, the median estimates of its SD and its range
-fell below the true values. An underestimated field may explain part of the
-shortfall, but the study did not test that.
-
-Leaving the field out was far worse. Fitted to the same counts without the
-field, sigma intervals held the truth in only
-`r span(study$hit_sigma_nf[cnt], study$n_sigma_nf[cnt])` of data sets, the
-`land2` coefficient in `r span(study$hit_land2_nf[cnt], rep(200, 4))`, and the
-intercept in `r span(study$hit_int_nf[cnt], rep(200, 4))`. Part of the
-intercept's shortfall is a change of target rather than an error. Averaging
-over a field with SD s raises the log expected count by s^2^/2, so a model
-without the field estimates a larger intercept. With binary data, the fits
-with and without the field held sigma about equally often, because binary
-intervals are wide either way. Leaving a field out of a logit model also
-changes what its coefficients mean.
-
-These results describe one design: 100 fixed survey points, one landscape
-layer with a Gaussian kernel and a true sigma of 500 m, an exponential field
-independent of the covariates, and Wald intervals from the refit backend. The
-study did not measure profile limits (`summary(fit, profile = TRUE)`), other
-landscapes, kernels, or numbers of points, or fields that are correlated with
-the covariates. It also ran before the scale search began from a coarse grid
-of starting scales by default (`start_strategy` in `?multiScale_optim`). The
-grid start finds the best optimum more often, so a few estimates could differ
-now, but the Wald limits are computed the same way.
+- **Field fits locate sigma, but their Wald intervals are too narrow.** The
+  median estimate of sigma fell within 7 m of the true 500 m in every count
+  scenario. A nominal 95% interval held the truth in 85% to 92% of data sets
+  for sigma, 82% to 92% for the `land2` coefficient, and 70% to 92% for the
+  intercept. Only the site coefficient, a covariate measured at each point,
+  stayed near 95%. Binary fits returned a sigma interval in only 319 of 400
+  data sets.
+- **Leaving a needed field out is far worse.** Fitted to the same counts
+  without the field, sigma intervals held the truth in 33% to 69% of data sets
+  and `land2` intervals in 24% to 61%.
+- **A field does not protect a broad-scale kernel coefficient.** A second
+  simulation added an unmeasured driver that shared the landscape layer's
+  broad pattern. The field removed 72% to 75% of a smooth driver's bias in the
+  kernel coefficient when the true sigma was 25 m, but only 1% to 2% at
+  225 m, because a kernel mean at a broad scale is nearly as smooth as the
+  driver. Comparing fits with and without the field does not reveal this. The
+  smaller the change in the coefficient, the larger the share of the bias that
+  remained (rank correlations of -0.96 and -0.95 in two sets of scenarios).
 
 > **What this means for your study.** Fit the field when neighboring residuals
-> are alike, because leaving it out gave far worse intervals. Read the Wald
-> intervals of a field fit as somewhat too narrow. Here a nominal 95% interval
-> for sigma held the truth in 85% to 92% of data sets, and intervals for the
-> intercept were the least reliable. With binary data, read the warnings and
-> `diagnostics(fit)` before you trust any interval.
+> are alike, and read its Wald intervals as somewhat too narrow, most of all
+> for the intercept. Do not read a coefficient that barely moves when the
+> field is added as evidence that the field removed confounding, especially
+> for a layer with a broad scale of effect. With binary data, read the warnings
+> and `diagnostics(fit)` before you trust any interval.
 
 # Current restrictions
 
 Support for spatial fields is experimental. The package checks that its
-predictions match those of `glmmTMB`. The simulation study in the previous
-section measured how well field fits recover sigma and how often their Wald
-intervals hold the truth, for one design only.
+predictions match those of `glmmTMB`. The simulations in the previous section
+measured how well field fits recover sigma and how often their Wald intervals
+hold the truth, for one design each.
 
 | Feature | Checked and supported | Not supported, or not checked |
 |:--------|:----------------------|:------------------------------|

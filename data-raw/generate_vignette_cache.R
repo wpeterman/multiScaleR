@@ -16,7 +16,7 @@
 # spatial-fields        v11-spatial-fields         cache-spatial-fields.rds         ~2 min
 # distance-removal      v12-distance-removal       cache-distance-removal.rds       ~15 s
 # bayesian-scales       v13-bayesian-scales        cache-bayesian-scales.rds        ~1 min
-# bayesian-community    v13-bayesian-scales        cache-bayesian-community.rds     ~15 min (4 workers)
+# bayesian-community    v13-bayesian-scales        cache-bayesian-community.rds     ~8 min (4 workers)
 # bayesian-computation  v15-bayesian-computation   cache-bayesian-computation.rds   several min
 # slim-bayesian-examples v09, v13, v14, v15        bayesian-*-example.rds           ~5 s
 #
@@ -438,14 +438,12 @@ sections[["bayesian-scales"]] <- quote({
 
 # ---- bayesian-community: species-specific scales (v13-bayesian-scales) -----
 # A simulated community of 12 species counted at the same 80 sites, fitted
-# with NUTS under four scale models that share the response formula: the
-# community model (a trait trend plus species scatter), no pooling, pooling
-# without the trait, and the community model with a wider prior on tau. Only
-# the community fit is stored. It keeps every second draw and drops the
-# stanfit and the binned kernel values, as the annual example does, so
-# summary() still reports the sampler checks computed on the full chains.
-# The other fits keep only the tables the vignette reads. Needs RTMB,
-# tmbstan, rstan, posterior, and processx for the four parallel chains.
+# with NUTS under the community model (a trait trend plus species scatter)
+# with the default and a wider prior on tau. Only the tables the vignette
+# prints are stored, not the fits: the trait effect, tau, and the species
+# scales from every second draw of the community fit, and a, b, and tau from
+# the full draws of both fits. Needs RTMB, tmbstan, rstan, posterior, and
+# processx for the four parallel chains.
 sections[["bayesian-community"]] <- quote({
   stopifnot(requireNamespace("processx", quietly = TRUE))
 
@@ -499,26 +497,8 @@ sections[["bayesian-community"]] <- quote({
     cores = 4
   ))[["elapsed"]]
 
-  # The comparison models change only the scale formula, the prior on tau,
-  # and the seed. The vignette names each one. At the default adapt_delta of
-  # 0.9 the no-pooling fit had one divergent transition, so it uses 0.95, the
-  # remedy the vignette's diagnostics table gives.
-  seconds["separate"] <- system.time(fit_sep <- multiScale_bayes(
-    count ~ 0 + species + species:hab, inputs_comm, comm,
-    scales = list(hab = ~ 0 + species),
-    row_id = "site", family = "poisson",
-    priors = list(scale_median = 100),
-    method = "sample", chains = 4, iter = 2000, warmup = 1000, seed = 3102,
-    control = list(adapt_delta = 0.95), cores = 4
-  ))[["elapsed"]]
-  seconds["exchangeable"] <- system.time(fit_exch <- multiScale_bayes(
-    count ~ 0 + species + species:hab, inputs_comm, comm,
-    scales = list(hab = ~ 1 + (1 | species)),
-    row_id = "site", family = "poisson",
-    priors = list(scale_median = 100),
-    method = "sample", chains = 4, iter = 2000, warmup = 1000, seed = 3103,
-    cores = 4
-  ))[["elapsed"]]
+  # The same model with a wider prior on tau (seeds 3102 and 3103 belonged to
+  # comparison fits that the vignette no longer shows)
   seconds["community_tau_prior_1"] <- system.time(fit_wide <- multiScale_bayes(
     count ~ 0 + species + species:hab, inputs_comm, comm,
     scales = list(hab = ~ trait + (1 | species)),
@@ -527,8 +507,7 @@ sections[["bayesian-community"]] <- quote({
     method = "sample", chains = 4, iter = 2000, warmup = 1000, seed = 3104,
     cores = 4
   ))[["elapsed"]]
-  fits <- list(community = fit_comm, separate = fit_sep,
-               exchangeable = fit_exch, community_tau_prior_1 = fit_wide)
+  fits <- list(community = fit_comm, community_tau_prior_1 = fit_wide)
 
   # Sampler checks for every fit, computed on the full chains
   fit_info <- do.call(rbind, lapply(names(fits), function(m) {
@@ -539,19 +518,6 @@ sections[["bayesian-community"]] <- quote({
                min_tail_ess = min(d$parameters$ess_tail),
                divergences = d$divergences, depth_hits = d$max_treedepth_hits)
   }))
-
-  # Species scales under the first three models, with the simulated truth
-  comparison <- do.call(rbind, lapply(c("community", "separate", "exchangeable"),
-    function(m) {
-      ps <- posterior_scales(fits[[m]])
-      data.frame(model = m,
-                 species = sub(".*species=([^,]+).*", "\\1", ps$group),
-                 median = ps$median, lower = ps$lower, upper = ps$upper,
-                 p_below_min_D = ps$p_below_min_D,
-                 p_above_max_D = ps$p_above_max_D)
-    }))
-  comparison$truth <- exp(log_sigma)[match(comparison$species, species)]
-  comparison$total <- as.numeric(totals[comparison$species])
 
   # The trait effect, the typical scale, and tau under both priors on tau
   sensitivity <- do.call(rbind, lapply(c("community", "community_tau_prior_1"),
@@ -564,26 +530,22 @@ sections[["bayesian-community"]] <- quote({
     }))
   rownames(sensitivity) <- NULL
 
-  # Keep every second draw of the community fit and drop the stanfit and the
-  # binned kernel values. summary(), posterior_scales(), and predict_scales()
-  # need neither, and diagnose_bayes_scales() reports available = FALSE.
+  # The tables the vignette prints, from every second draw of the community
+  # fit (summary() still reports the sampler checks made on the full chains)
   keep <- seq(1, nrow(fit_comm$draws[[1]]), by = 2)
   stored <- fit_comm
   stored$draws <- lapply(stored$draws, function(m) m[keep, , drop = FALSE])
-  stored$sampler <- NULL
-  stored$specification[c("V", "C", "delta")] <- NULL
-  stored$example_provenance <- list(original_draws = nrow(fit_comm$draws[[1]]),
-                                    stored_draws = length(keep),
-                                    diagnostics_unthinned = TRUE, seed = 3101)
-  stopifnot(identical(nrow(posterior_scales(stored)), as.integer(S)),
-            identical(summary(stored)$diagnostics, fit_comm$diagnostics))
+  stopifnot(identical(summary(stored)$diagnostics, fit_comm$diagnostics))
+  sm <- summary(stored)
 
-  cache <- list(inputs = inputs_comm, data = comm,
+  cache <- list(data = comm,
                 truth = data.frame(species = species, trait = trait,
                                    sigma = exp(log_sigma),
                                    total = as.numeric(totals)),
-                fit = stored, comparison = comparison, sensitivity = sensitivity,
-                fit_info = fit_info,
+                scale_coefficients = sm$scale_coefficients$hab[c("coefficient", "median", "lower", "upper")],
+                tau = sm$group_sd$log_scale_group_sd[c("term", "median", "lower", "upper")],
+                species_scales = posterior_scales(stored)[c("group", "median", "lower", "upper")],
+                sensitivity = sensitivity, fit_info = fit_info,
                 package_version = as.character(packageVersion("multiScaleR")),
                 created = Sys.Date())
 

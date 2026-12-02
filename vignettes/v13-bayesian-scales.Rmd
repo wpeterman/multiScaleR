@@ -60,8 +60,8 @@ You work through three examples. The first fits the count data from
 The second uses a stored fit to five years of surveys, each with its own
 habitat map, prepared as in
 `vignette("v06-year-specific-rasters", package = "multiScaleR")`. The third uses
-stored fits to a simulated community of twelve species counted at the same
-sites, with a species trait that shifts each species' scale.
+stored results for a simulated community of twelve species counted at the
+same sites, with a species trait that shifts each species' scale.
 
 # Decide whether you need a Bayesian model
 
@@ -598,47 +598,40 @@ counts, new sites, and years that were not surveyed.
 
 # Let the scale differ among species
 
-## Why model a community
-
 Species surveyed at the same sites rarely share one scale of effect, and the
 traits you might expect to explain the differences predict scale only weakly. A
 systematic review of 1059 scale-of-effect estimates for 291 species found them
 weakly related to six mobility-related traits (Arroyo-Rodríguez et al. 2023).
-A community model does not force a rule from traits. It gives every species its
-own sigma, lets a trait shift the typical sigma, and estimates how far species
-scatter around that trend:
+A community model gives every species its own sigma, lets a trait shift the
+typical sigma, and estimates how far species scatter around that trend:
 
 $$\log \sigma_s = a + b\,\text{trait}_s + \tau z_s, \qquad z_s \sim N(0, 1).$$
 
 Here `a` is the log of the typical sigma for a species with an average trait,
 `b` is the change in log sigma per unit of the trait, and `tau` is the standard
 deviation of log sigma among species with the same trait value. Species with
-few detections borrow information from the others, so their scales are
-estimated more precisely than they would be alone. The price is that a species
-whose scale really is unusual gets pulled toward the trend.
+few detections borrow information from the others, and a species whose scale
+really is unusual gets pulled toward the trend. This use of
+`multiScale_bayes()` is experimental and needs no special function. The
+simulation results quoted below come from 2250 simulated communities of 5, 10,
+or 20 species with Poisson counts and a Gaussian kernel.
 
-This use of `multiScale_bayes()` is experimental. It needs no special function.
-The simulation results quoted in this section come from 2250 simulated
-communities of 5, 10, or 20 species counted at 50 or 100 sites, with Poisson
-counts and a Gaussian kernel. Binary detections, other kernels, and several
-landscape layers were not simulated.
-
-## Arrange the data with one row per species and site
+## Arrange the data and write the formulas
 
 Stack the surveys so that each row is one species at one site, and point every
 row at its site's landscape through `row_id`. The trait is a species-level
-column, repeated on every row of that species. The example below is simulated,
-and the package stores it with its fits. The `bayesian-community` section of
-`data-raw/generate_vignette_cache.R`, in the package source, rebuilds both.
+column, repeated on every row of that species. The example is simulated:
+twelve species counted at the same 80 sites, with
+$\log \sigma_s = \log(100) + 0.4\,\text{trait}_s + u_s$ and species deviations
+$u_s$ with a standard deviation of 0.3. The `bayesian-community` section of
+`data-raw/generate_vignette_cache.R`, in the package source, rebuilds the data
+and the stored results.
 
 ```{r community-data}
 community_cache <- readRDS(system.file("extdata", "cache-bayesian-community.rds",
                                        package = "multiScaleR"))
 comm <- community_cache$data          # one row per species and site
-inputs_comm <- community_cache$inputs # one prepared landscape per site
 head(comm, 3)
-nlevels(comm$species)                 # number of species
-length(unique(comm$site))             # number of sites
 community_cache$truth                 # trait, simulated sigma (m), total count
 ```
 
@@ -646,36 +639,21 @@ community_cache$truth                 # trait, simulated sigma (m), total count
 truth <- community_cache$truth
 ```
 
-**How to read the output:** Twelve species were counted at the same 80 sites,
-so the data have 960 rows. `site` repeats once per species, and
-`row_id = "site"` tells the model that all of those rows read the same prepared
-landscape. The counts were simulated with
-$\log \sigma_s = \log(100) + 0.4\,\text{trait}_s + u_s$, where the species
-deviations $u_s$ have a standard deviation of 0.3, so the true sigmas run from
-`r round(min(truth$sigma))` to `r round(max(truth$sigma))` m. `total` is each
-species' summed count, which runs from `r min(truth$total)` to
-`r format(max(truth$total), big.mark = ",")`, so rare and common species are
-both present. The stored inputs keep only the distance-binned summaries
-(`kernel_prep(store_cell_data = FALSE)`), which is all `multiScale_bayes()`
-reads.
-
-## Write the response formula and the scale formula
-
-```{r community-prepare}
-prepared_comm <- multiScale_bayes(
+```{r community-fit, eval = FALSE}
+fit_comm <- multiScale_bayes(
   count ~ 0 + species + species:hab,             # own intercept and slope per species
-  inputs_comm, comm,
+  inputs_comm, comm,                             # inputs_comm: kernel_prep() at the 80 sites
   scales = list(hab = ~ trait + (1 | species)),  # trait trend plus species scatter
   row_id = "site", family = "poisson",
   priors = list(scale_median = 100),
-  method = "prepare"
+  method = "sample", chains = 4, iter = 2000, warmup = 1000, seed = 3101,
+  cores = 4                                      # four chains at once; needs processx
 )
-prepared_comm
 ```
 
 The response formula gives each species its own intercept (`0 + species`) and
 its own habitat coefficient (`species:hab`). The scale formula is the community
-model. `trait` is the fixed trend in log sigma and `(1 | species)` is the
+model. `trait` is the fixed trend in log sigma, and `(1 | species)` is the
 scatter of species around it. Three other scale formulas are useful for
 comparison.
 
@@ -686,348 +664,91 @@ comparison.
 | `~ 0 + species` | A separate sigma for each species, each with the same prior, and no pooling |
 | `~ trait` | Sigma set exactly by the trait, with no residual variation. Rarely defensible |
 
-The priors work as in the annual example. `scale_median` centers the prior for
-`a`, here at 100 m. `scale_coef_sd` (default 0.5) is the prior standard
-deviation of `b` on the log scale, so the default prior puts 95% of its weight
-on a trait effect that multiplies sigma by between
-`r round(exp(-1.96 * 0.5), 2)` and `r round(exp(1.96 * 0.5), 2)` per trait
-unit. Standardize a continuous trait before fitting so that this prior means
-"per standard deviation of the trait". `scale_group_sd` (default 0.5) is the
-half-normal prior scale for `tau`. Both priors pull toward zero: toward no
-trait effect, and toward species that share one scale.
+`scale_coef_sd` (default 0.5) is the prior standard deviation of `b` on the log
+scale, so standardize a continuous trait before fitting. `scale_group_sd`
+(default 0.5) is the half-normal prior scale for `tau`. Both priors pull toward
+no trait effect and toward species that share one scale.
 
-## Fit the model and check it
-
-```{r community-fit, eval = FALSE}
-fit_comm <- multiScale_bayes(
-  count ~ 0 + species + species:hab, inputs_comm, comm,
-  scales = list(hab = ~ trait + (1 | species)),
-  row_id = "site", family = "poisson",
-  priors = list(scale_median = 100),
-  method = "sample", chains = 4, iter = 2000, warmup = 1000, seed = 3101,
-  cores = 4                                      # four chains at once; needs processx
-)
-```
-
-```{r community-load}
-fit_comm <- community_cache$fit      # the stored result of the call above
-community_cache$fit_info             # run time (s) and sampler checks of each stored fit
-```
-
-```{r community-info, include = FALSE}
-info <- community_cache$fit_info
-```
-
-**How to read the output:** Each row is one of the four stored fits. The first
-is the call above, and the other three change only the scale formula or the
-prior on `tau`, as later sections describe. `passed` combines the checks from
-the table in the first example, and all four fits pass. The community fit took
-`r round(info$seconds[1] / 60, 1)` minutes with four chains on four workers,
-its largest R-hat is `r sprintf("%.3f", info$max_rhat[1])`, and its smallest
-effective sample size is
-`r format(round(min(info$min_bulk_ess[1], info$min_tail_ess[1])), big.mark = ",")`.
-The stored object keeps every second draw and drops the sampler's own record,
-so `summary(fit_comm)$diagnostics` reports the checks made on the full chains
-while `diagnose_bayes_scales(fit_comm)` reports `available = FALSE`. Run it on
-your own fit.
-
-Sampling time grows with the number of species times the number of sites,
-because every row is smoothed at its own species' scale at every step. In
-timing runs with four chains of 1000 iterations in one process, NUTS used about
-40 seconds of CPU time for 5 species at 50 sites, about 6.5 minutes for 10
-species at 100 sites, and about 12 minutes for 20 species at 100 sites. One of
-the two 20-species fits fell short of the effective sample size check, so give
-larger communities more iterations. `cores = 4` runs the four chains at once,
-which cuts the wait by up to four times at the cost of more memory, and returns
-the same draws as one process.
-
-Two faster methods exist, and neither replaces sampling here. This model has
-exactly one scale-group standard deviation, so `method = "marginal"` applies.
-In the timing runs it usually agreed with NUTS about `a`, `b`, and `tau`, but
-it misplaced some species' scales by up to a factor of three. Use it for a
-first look at the trait effect and `tau`, and take species scales from
-`method = "sample"` or `method = "slice"`. `method = "laplace"`, the joint
-Laplace approximation, overstated `tau` in every comparison with NUTS.
-`multiScale_bayes()` warns whenever you use it with a random term in a scale
-formula, and you should not use it for community models.
+NUTS took `r round(community_cache$fit_info$seconds[1] / 60, 1)` minutes for
+this fit with four chains on four workers, and sampling time grows with the
+number of species times the number of sites. Do not use `method = "laplace"`
+for community models. It overstated `tau` in every comparison with NUTS, and
+`multiScale_bayes()` warns when a scale formula has a random term.
+`method = "marginal"` suits a first look at `b` and `tau`, but it misplaced
+some species' scales by up to a factor of three.
 
 ## Read the trait effect, the scatter, and each species' scale
 
-```{r community-read}
+```{r community-read, eval = FALSE}
 sm <- summary(fit_comm)
 sm$scale_coefficients$hab[c("coefficient", "median", "lower", "upper")]
 sm$group_sd$log_scale_group_sd[c("term", "median", "lower", "upper")]
 posterior_scales(fit_comm)[c("group", "median", "lower", "upper")]
 ```
 
+```{r community-read-show, echo = FALSE}
+community_cache$scale_coefficients    # a and b, log meters
+community_cache$tau                   # tau
+community_cache$species_scales        # sigma for each species, in meters
+```
+
 ```{r community-read-values, include = FALSE}
-coef_comm <- sm$scale_coefficients$hab
+coef_comm <- community_cache$scale_coefficients
 a_row <- coef_comm[coef_comm$coefficient == "(Intercept)", ]
 b_row <- coef_comm[coef_comm$coefficient == "trait", ]
-tau_row <- sm$group_sd$log_scale_group_sd
-ps_comm <- posterior_scales(fit_comm)
+tau_row <- community_cache$tau
+ps_comm <- community_cache$species_scales
 covered <- sum(ps_comm$lower <= truth$sigma & truth$sigma <= ps_comm$upper)
-share <- b_row$median^2 / (b_row$median^2 + tau_row$median^2)
-full_b_lower <- with(community_cache$sensitivity,
-                     lower[scale_group_sd == 0.5 & coefficient == "trait"])
-```
-
-**How to read the output:** The `(Intercept)` row is `a` in log meters, so
-`exp()` of its median, `r round(exp(a_row$median))` m, is the typical sigma for
-a species with an average trait. The simulation used 100 m. The `trait` row is
-`b`, and `exp(b)` is the multiplicative change in sigma per unit of the trait.
-Its median of `r round(b_row$median, 2)` means that a species one trait
-standard deviation above average has a sigma about
-`r round(exp(b_row$median), 2)` times larger. The simulation used 0.4, a factor
-of `r round(exp(0.4), 2)`. The interval for `b` runs from
-`r sprintf("%.3f", b_row$lower)` to `r round(b_row$upper, 2)`. Its lower limit
-sits at zero. The full 4000 draws, before thinning, put it at
-`r sprintf("%.3f", full_b_lower)`, so whether this
-interval excludes zero is decided by Monte Carlo error, not by the data. The
-`hab:species` row of the group standard deviation table is
-`tau`, with a median of `r round(tau_row$median, 2)` against the simulated 0.3.
-`posterior_scales()` gives one sigma per species, and each label names the
-species and its trait value, shown to three significant digits. All
-`r covered` intervals contain the simulated sigma.
-
-Read `b` and `tau` together. With a standardized trait, $b^2 / (b^2 + \tau^2)$
-approximates the share of the variation in log sigma among species that the
-trait explains, about `r round(share, 2)` at the posterior medians here. A
-trait explains a meaningful share only when `b` is large next to `tau`. With
-the default priors, in simulations with 5 to 20 species, the interval for `b`
-excluded zero in 3.4% of data sets when traits had no effect. A strong trait
-effect, 0.5 per trait standard deviation, was found in only 11% of data sets
-with 5 species and 66% with 20. A weak one of 0.15, the size published studies
-suggest, was found in at most 12%. The zero-centered prior also pulls the
-estimate toward zero, by about 0.12 on average for a true effect of 0.5 and by
-0.18 with 5 species. Treat a single interval that barely excludes zero with
-caution, and a trait effect you cannot detect as unresolved rather than absent.
-
-## See what pooling does to each species
-
-The package stores the species scales from two comparison fits that change only
-the scale formula. One uses `scales = list(hab = ~ 0 + species)`, a separate
-sigma for each species with no pooling (seed 3102). At the default
-`adapt_delta` of 0.9 it had one divergent transition, so the stored fit uses
-`control = list(adapt_delta = 0.95)`, the remedy from the diagnostics table in
-the first example. The other uses `scales = list(hab = ~ 1 + (1 | species))`,
-pooling toward one typical sigma with no trait (seed 3103).
-
-```{r community-compare, fig.height = 4.5, fig.cap = "***Posterior sigma by species under three scale models. Species are ordered by their total count, rarest on the left. Crosses mark the values used to simulate the data.***"}
-cmp <- community_cache$comparison   # posterior_scales() of the three fits
-cmp$species <- factor(cmp$species, levels = unique(cmp$species[order(cmp$total)]))
-cmp$model <- factor(cmp$model, levels = c("separate", "exchangeable", "community"),
-                    labels = c("No pooling", "Pooled, no trait", "Community model"))
-ggplot2::ggplot(cmp, ggplot2::aes(x = species, y = median, ymin = lower,
-                                  ymax = upper, color = model)) +
-  ggplot2::geom_pointrange(position = ggplot2::position_dodge(width = 0.6)) +
-  ggplot2::geom_point(ggplot2::aes(y = truth), color = "black", shape = 4,
-                      size = 3) +
-  ggplot2::scale_y_log10() +
-  ggplot2::scale_color_brewer(palette = "Dark2") +
-  ggplot2::labs(x = "Species (rarest left)", y = "Sigma (m, log scale)",
-                color = "Scale model") +
-  ggplot2::theme_classic() +
-  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1))
-```
-
-```{r community-compare-values, include = FALSE}
-width <- function(model) {
-  x <- cmp[cmp$model == model, ]
-  x <- x[order(x$total), ]
-  log(x$upper / x$lower)
-}
-rare <- seq_len(4)                  # the four rarest species
-width_ratio <- mean(width("Community model")[rare] / width("No pooling")[rare])
-cover <- function(model) {
-  x <- cmp[cmp$model == model, ]
-  sum(x$lower <= x$truth & x$truth <= x$upper)
-}
-covers <- c(cover("Community model"), cover("No pooling"), cover("Pooled, no trait"))
-coverage_text <- if (all(covers == nrow(truth)))
-  "Every interval from all three models contains the simulated sigma" else
-  sprintf(paste("The community, no-pooling, and pooled intervals contain the",
-                "simulated sigma for %d, %d, and %d of the twelve species"),
-          covers[1], covers[2], covers[3])
-rarest <- truth[order(truth$total), ][rare, ]
-top <- truth$species[which.max(truth$trait)]
-pooled_top <- cmp$median[cmp$model == "Pooled, no trait" & cmp$species == top]
-community_top <- cmp$median[cmp$model == "Community model" & cmp$species == top]
-```
-
-**How to read this plot:** Points are posterior medians and bars are 95%
-credible intervals. For common species, on the right, the three models agree,
-because each species' own data dominate. For rare species, on the left, the
-no-pooling model gives wide intervals, and the community model narrows them by
-pulling each estimate toward the trait trend. For the four rarest species, with
-`r min(rarest$total)` to `r max(rarest$total)` individuals counted, the
-community intervals are on average `r round(width_ratio, 2)` times as wide as
-the no-pooling intervals on the log scale. `r coverage_text`, so this one data
-set cannot rank the models by coverage. The simulations below can. Pooling
-without the trait pulls rare species toward one typical
-sigma instead. `r top`, the species with the largest trait value, moves to
-`r round(pooled_top)` m against a simulated
-`r round(truth$sigma[truth$species == top])` m, while the community model
-places it at `r round(community_top)` m.
-
-In simulations, the community model's intervals for species with fewer than 30
-individuals counted were about two-thirds as wide as the no-pooling intervals
-(0.68), and they still covered the true sigma 94% of the time. The same pull
-can move a species whose scale truly departs from the trend too far. When one
-species was simulated three residual standard deviations from the trend, its
-interval covered the true value only 81% of the time. With only 5 species the
-trait trend gave no gain over fitting species separately, and when species'
-scales differed severalfold (a true `tau` of 0.6), pooling under the default
-prior gained little or lost.
-
-> **What this means for your study.** Use the community model to estimate
-> scales for many species at once and to ask whether a trait shifts them. Do
-> not use the trait trend to assign scales to unsurveyed species unless `tau`
-> is small next to `b`, and report `tau` alongside `b`. Rare species gain the
-> most precision, and they are also the ones whose estimates depend most on the
-> assumption that species scatter normally around the trend.
-
-## Check that the species' scales are identified before you pool
-
-Pooling helps species whose own data say something about their scale. It
-misleads when most species say nothing. If the landscape effect is weak for
-most species, each species' likelihood for sigma is nearly flat over large
-scales. The community model can read that shared plateau as evidence for a
-large typical scale, then pull every species toward it with intervals that
-look confident. In simulations with weak habitat effects, the community
-model's error in log sigma was about 1.7 times that of fitting species
-separately, its species intervals covered the truth only 75% of the time, and
-its typical sigma, `exp(a)`, came out about 2.3 times the true value on
-average.
-
-The no-pooling fit shows which species carry information about their own
-scale. A posterior that reaches past `max_D` or below the cell size (`min_D`)
-says that the data could not bound the scale.
-
-```{r community-identified}
-sep <- community_cache$comparison
-sep <- sep[sep$model == "separate", ]
-rownames(sep) <- NULL
-sep$open <- sep$lower < inputs_comm$min_D | sep$upper > inputs_comm$max_D
-sep[c("species", "total", "lower", "upper", "p_below_min_D", "p_above_max_D", "open")]
-sum(sep$open)                        # species whose interval reaches a limit
-```
-
-**How to read the output:** `open` marks a species whose no-pooling interval
-reaches below `min_D`, the `r inputs_comm$min_D` m cell size, or above `max_D`
-(`r inputs_comm$max_D` m). Here `r sum(sep$open)` of the twelve species are
-open, `r paste(sep$species[sep$open], collapse = " and ")`. `sp10` is the
-rarest species, with 12 individuals counted, and its interval spans a factor
-of about `r round(with(sep[sep$species == "sp10", ], upper / lower))`. `sp07`
-has 75 individuals counted, but its scale is close to the cell size, so its
-interval reaches below what the map can resolve. That is a limit of the map
-rather than of the species' data. The other ten species have bounded intervals, so the community
-model has species-level information to pool, and its estimate for `sp10`
-leans on the trait trend. Had most species been open, the community estimates
-would describe the prior and the plateau rather than the species.
-
-Before you report a community fit:
-
-- Fit the no-pooling model, `scales = list(hab = ~ 0 + species)`, and report
-  how many species have an interval that reaches past `min_D` or `max_D`, or
-  posterior mass piled near either limit (`p_below_min_D`, `p_above_max_D`).
-  With `multiScale_optim()` fits of each species, the equivalent sign is a
-  `profile_sigma()` interval that reaches a search bound.
-- Compare the community fit with the no-pooling fit species by species. Large
-  shifts for species with open intervals mean the community trend, not the
-  species' data, sets their scales.
-- If most species' scales are unidentified, do not pool. Report those species
-  as having no identified scale.
-
-Dropping the unidentified species and pooling the rest is not a remedy. In
-simulations, a rule that dropped every species whose profile interval reached a
-search bound removed about half of the species in the main scenarios, mostly
-rare ones, and the species it kept were estimated no better.
-
-## Check how much the prior on tau matters
-
-With fewer than about 20 species, the data say little about `tau`, and its
-prior fills the gap. In simulations with 5 or 10 species whose scales differed
-by about threefold (true `tau` of 0.6), the default `scale_group_sd = 0.5`
-underestimated `tau` by 0.12 to 0.20, which pooled the species too strongly. A
-prior scale of 1 removed that bias but overstated a small `tau`, and a prior
-scale of 0.25 failed outright when species differed. The package stores the
-community fit repeated with `scale_group_sd = 1` (seed 3104).
-
-```{r community-sensitivity}
-community_cache$sensitivity     # a, b, and tau under two priors on tau
-```
-
-```{r community-sensitivity-values, include = FALSE}
 sens <- community_cache$sensitivity
-tau_05 <- sens[sens$coefficient == "tau" & sens$scale_group_sd == 0.5, ]
 tau_1 <- sens[sens$coefficient == "tau" & sens$scale_group_sd == 1, ]
-b_05 <- sens[sens$coefficient == "trait" & sens$scale_group_sd == 0.5, ]
 b_1 <- sens[sens$coefficient == "trait" & sens$scale_group_sd == 1, ]
 ```
 
-**How to read the output:** Each prior has three rows: the intercept `a`, the
-trait effect `b`, and `tau`. The table summarizes the full 4000 draws of each
-fit. With `scale_group_sd = 1` the median of `tau` rises from
-`r sprintf("%.2f", tau_05$median)` to `r sprintf("%.2f", tau_1$median)` and its
-upper limit from `r sprintf("%.2f", tau_05$upper)` to
-`r sprintf("%.2f", tau_1$upper)`. The median of `b` barely moves
-(`r sprintf("%.2f", b_05$median)` against `r sprintf("%.2f", b_1$median)`), but
-its lower limit falls from `r sprintf("%.3f", b_05$lower)` to
-`r sprintf("%.2f", b_1$lower)`, so under the wider prior the interval clearly
-includes zero. A larger `tau` leaves more of the variation among species
-unexplained, so the same data give weaker evidence for the trait. With twelve
-species, the evidence for this trait effect is borderline under either prior.
-Reporting both fits lets a reader see that.
+**How to read the output:** `exp()` of the `(Intercept)` median,
+`r round(exp(a_row$median))` m, is the typical sigma for a species with an
+average trait. The simulation used 100 m. The `trait` row is `b`, so a species
+one trait standard deviation above average has a sigma about
+`r round(exp(b_row$median), 2)` times larger, against
+`r round(exp(0.4), 2)` in the simulation. Its interval runs from
+`r sprintf("%.3f", b_row$lower)` to `r round(b_row$upper, 2)`, so the evidence
+for this trait effect is borderline. `tau` has a median of
+`r round(tau_row$median, 2)` against the simulated 0.3. Each species row of
+`posterior_scales()` names the species and its trait value, and all
+`r covered` species intervals contain the simulated sigma.
 
-> **What this means for your study.** Fit the community model with
-> `scale_group_sd = 0.5` and `scale_group_sd = 1`, report both, and say whether
-> your conclusions change. Prefer 1 when you will predict the scales of
-> species you did not survey. Published communities span wide ranges of
-> scales, for example 100 to 8000 m among wild bees in the northeastern
-> United States (Simpson et al. 2025), which a prior scale of 0.5 can
-> understate.
+Read `b` and `tau` together. A trait explains a meaningful share of the
+variation among species only when `b` is large next to `tau`. In simulations
+with the default priors, the interval for `b` excluded zero in 3.4% of data
+sets when traits had no effect, and a strong effect (0.5 per trait standard
+deviation) was found in only 11% of data sets with 5 species and 66% with 20.
+Treat a trait effect you cannot detect as unresolved rather than absent.
 
-## Predict the scale of a species you did not survey
+## Check before you pool
 
-`predict_scales()` turns the trait trend into a prediction for a new species.
-With `new_levels = "sample"`, each posterior draw adds a new species deviation
-drawn from the estimated scatter, so the interval includes `tau` as well as the
-uncertainty in `a` and `b`.
+- **Identified scales.** Pooling misleads when most species' own data say
+  nothing about their scale. In simulations with weak habitat effects, the
+  community model's error in log sigma was about 1.7 times that of fitting
+  species separately, and its typical sigma came out about 2.3 times the true
+  value. Fit the no-pooling model, `scales = list(hab = ~ 0 + species)`, and
+  count the species whose intervals reach past `min_D` or `max_D`. If most do,
+  do not pool.
+- **The prior on tau.** With fewer than about 20 species, the data say little
+  about `tau`. When species' scales differed about threefold, the default
+  `scale_group_sd = 0.5` underestimated `tau` and pooled too strongly. Here,
+  `scale_group_sd = 1` raises the median of `tau` to
+  `r sprintf("%.2f", tau_1$median)` and moves the lower limit for `b` to
+  `r sprintf("%.2f", b_1$lower)`. Fit both, and say whether your conclusions
+  change.
+- **What the model does not do.** Habitat coefficients are separate for each
+  species, because random slopes are not supported. Species scatter
+  independently around the trend, with no phylogenetic correlation. Traits are
+  treated as known without error. A species with no response to the layer has
+  an unidentified scale, and the model then reports the trend for it.
 
-```{r community-new-species}
-new_sp <- data.frame(trait = c(-1, 0, 1), species = c("new1", "new2", "new3"))
-new_scales <- predict_scales(fit_comm, new_sp, new_levels = "sample", seed = 11)
-new_scales[c("group", "distribution", "median", "lower", "upper")]
-```
-
-```{r community-new-values, include = FALSE}
-spread <- new_scales$upper / new_scales$lower
-```
-
-**How to read the output:** `distribution` is `"new_group_predictive"`, the
-range of sigma a new species with that trait value could have. The medians
-rise with the trait, from `r round(new_scales$median[1])` m at a trait of -1
-to `r round(new_scales$median[3])` m at +1. Each interval, though, spans a
-factor of `r round(min(spread))` to `r round(max(spread))` from its lower to
-its upper limit, so the intervals for traits of -1 and +1 overlap widely. When
-`tau` is comparable to `b`, the trait says little about the scale of any one
-species. In simulations with 5 to 20 species and the default priors, these
-intervals covered the true sigma of a new species in 89% to 100% of data sets,
-and their limits differed by a factor of 5 to 34. With `scale_group_sd = 1`
-they covered it in 94% to 100%, at the price of wider intervals, which is why
-the wider prior suits prediction.
-
-## What the community model does not do
-
-- Habitat coefficients are separate for each species. Random slopes are not
-  supported, so they are not pooled.
-- Species scatter independently around the trend. Phylogenetic correlation is
-  not modeled.
-- Traits are treated as known without error.
-- Every species reads the same landscape layer through the same kernel. A
-  species with no response to the layer has an unidentified scale, and the
-  model then reports the trend for it.
+> **What this means for your study.** Use the community model to estimate
+> scales for many species at once and to ask whether a trait shifts them.
+> Report `tau` alongside `b`, fit the model under both priors on `tau`, and do
+> not pool when most species' scales are unidentified.
 
 # Current restrictions
 
@@ -1098,7 +819,6 @@ fit_comm <- multiScale_bayes(
 summary(fit_comm)$scale_coefficients$hab          # a (Intercept) and b (trait)
 summary(fit_comm)$group_sd$log_scale_group_sd     # tau, scatter around the trend
 posterior_scales(fit_comm)                        # sigma for each species
-predict_scales(fit_comm, new_sp, new_levels = "sample", seed = 11)   # new species
 ```
 
 ## Summary of key functions
@@ -1141,8 +861,3 @@ San-José, M., & Fahrig, L. (2023). Does a species' mobility determine the scale
 at which it is influenced by the surrounding landscape pattern? *Current
 Landscape Ecology Reports*, 8(1), 23–33.
 <https://doi.org/10.1007/s40823-022-00082-7>
-
-Simpson, D. T., Smith, C., & Winfree, R. (2025). Wild bees and landcover: Bee
-species' body size does not predict the scale of effect, but bee phenology
-predicts association with landcover type. *Ecography*, e07982.
-<https://doi.org/10.1002/ecog.07982>

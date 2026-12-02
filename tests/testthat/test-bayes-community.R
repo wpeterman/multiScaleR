@@ -166,27 +166,25 @@ test_that("joint Laplace warns about scale random intercepts", {
   expect_identical(fit[setdiff(names(fit), "call")], quiet[setdiff(names(quiet), "call")])
 })
 
-test_that("the stored community example supports the vignette's calls", {
+test_that("the stored community example holds the tables the vignette prints", {
   cache <- readRDS(system.file("extdata", "cache-bayesian-community.rds",
                                package = "multiScaleR"))
-  fit <- cache$fit
-  # The stored fit keeps no stanfit or binned kernel values.
-  expect_null(fit$sampler)
-  expect_null(fit$specification$V)
-  expect_identical(fit$specification$observation_ids, as.character(cache$data$site))
-  expect_true(fit$diagnostics$passed)
-  ps <- posterior_scales(fit)
+  # Only summaries are stored: no fit and no prepared inputs.
+  expect_null(cache$fit)
+  expect_null(cache$inputs)
+  expect_identical(nrow(cache$data), 960L)
+  expect_identical(cache$scale_coefficients$coefficient, c("(Intercept)", "trait"))
+  expect_identical(cache$tau$term, "hab:species")
+  # One scale per species, labeled as posterior_scales() labels it.
+  ps <- cache$species_scales
   expect_identical(ps$group, paste0("trait=", vapply(cache$truth$trait, format, "", digits = 3),
                                     ", species=", cache$truth$species))
-  new_sp <- data.frame(trait = c(-1, 0, 1), species = c("new1", "new2", "new3"))
-  pred <- predict_scales(fit, new_sp, new_levels = "sample", seed = 11, draws = 200)
-  expect_identical(pred$distribution, rep("new_group_predictive", 3L))
-  expect_true(all(pred$lower < pred$median & pred$median < pred$upper))
-  prep <- multiScale_bayes(count ~ 0 + species + species:hab, cache$inputs, cache$data,
-    scales = list(hab = ~ trait + (1 | species)), row_id = "site", family = "poisson",
-    priors = list(scale_median = 100), method = "prepare")
-  expect_equal(prep$specification$center, fit$specification$center)
-  expect_equal(prep$specification$spread, fit$specification$spread)
+  expect_true(all(ps$lower < ps$median & ps$median < ps$upper))
+  # Both stored runs passed their sampler checks, and the sensitivity table
+  # covers both priors on tau.
+  expect_identical(cache$fit_info$model, c("community", "community_tau_prior_1"))
+  expect_true(all(cache$fit_info$passed))
+  expect_setequal(cache$sensitivity$scale_group_sd, c(0.5, 1))
 })
 
 test_that("a community fit recovers a strong trait effect (marginal Laplace)", {
