@@ -1,401 +1,93 @@
 multiScaleR (development version)
 ---------------------------------
 
-* `summary()` of a `multiScale_bayes()` fit from joint Laplace
-  (`method = "laplace"`) or uncorrected marginal Laplace now marks its group
-  SDs as exploratory, and the NB2 size of an NB2 model. Each `group_sd`
-  table, and the `dispersion` table of an NB2 model, gains a logical column
-  `exploratory`. New last elements, `group_sd_caution` and
-  `dispersion_caution`, name the quantities and point to NUTS, and
-  `summary()` repeats them in a message. No row is dropped and no number
-  changes. In simulation-based calibration of the bundled annual design,
-  central 95% intervals from either approximation held the site-effect SD in
-  3% of simulated data sets, against 93% for NUTS, and the NB2 size in 42%
-  and 44%, against 92%.
+* `multiScale_optim()` now starts smooth-kernel refit searches from the best
+  point of a coarse grid of sigma values (`start_strategy = "grid"`). In
+  simulations, missed optima fell from 5.4% to 0.9% of fits.
 
-* `simulate_bayes_prior()` gains `return_parameters = FALSE`. With `TRUE`,
-  the result adds `parameters`, the complete parameter list behind each
-  simulated data set, laid out like `object$parameters`, which a
-  simulation-based calibration check needs. The responses for a given seed
-  are unchanged.
+* A screened or grid start that stays on a search bound, because the best fit
+  lies there, is no longer reported as a stalled search.
 
-* `vignette("v15-bayesian-computation")` has a new section, "Check that a
-  computation is calibrated", that explains simulation-based calibration and
-  reports it for every method on the bundled annual design. NUTS and the
-  corrected slice sampler showed no detectable miscalibration. Joint Laplace
-  and uncorrected marginal Laplace failed for group SDs (95% coverage of the
-  site-effect SD 0.03, of the NB2 size 0.42 and 0.44). The
-  importance-corrected marginal method was the only approximation that
-  passed (83 data sets), and it took longer per fit than NUTS. `?multiScale_bayes`
-  summarizes the evidence under "Choose a computation method", and
-  `inference_metadata` still records calibration as `"not_established"`. The
-  harness that produced the evidence is a developer script in
-  `tools/validation/sbc/` of the source repository, not an export. The
-  vignette's stored slice-sampling runs were regenerated with the corrected
-  slice-sampler start; they still fail their checks, as the text says.
+* Slice sampling in `multiScale_bayes()` starts each chain's coefficients from
+  their Gaussian approximation instead of near zero, which had left Poisson
+  chains stuck. Slice draws for non-Gaussian responses change.
 
-* `?multiScale_optim` ("Speed up the search") now advises leaving some
-  processors idle when you refit `glmmTMB` models. On a Windows laptop with
-  20 logical processors, `glmmTMB` refits ran 5 to 300 times slower once
-  every logical processor was busy with other R work, while `glm()` refits
-  ran about twice as slowly. Keep `n_cores`, plus any other R jobs, below the
-  number of logical processors.
+* The default refit replays the model's call where the model was fitted.
+  Refits of top-level `lme4` models could silently use a data frame named
+  `data`, and calls naming `q`, `gamma`, or a helper's `formula` failed.
 
-* `vignette("v11-spatial-fields")` has a new section, "Know how far to trust
-  the intervals", that replaces the statement that coverage with a spatial
-  field had not been evaluated. In 1,200 simulated data sets (100 points, one
-  layer, true sigma 500 m, an exponential field independent of the
-  covariates, Poisson or binary responses), sigma estimates were close to the
-  truth, but 95% Wald intervals held sigma in 85% to 92% of data sets, the
-  landscape coefficient in 82% to 92%, and the intercept in 70% to 92%. Fits
-  that left out the field did far worse. The fit-object help
-  (`?"multiScaleR-class"`) describes these intervals as approximate and states
-  the limits of the evidence.
+* `multiScale_joint()` builds the offset models of shared coefficients the
+  same way, so models fitted inside functions no longer stop the joint fit.
 
-* `vignette("v13-bayesian-scales")` has a new section, "Let the scale differ
-  among species", on experimental community models. Stacked rows of species
-  and sites with `scales = list(habitat = ~ trait + (1 | species))` give each
-  species its own scale, a trait trend in log scale, and an estimated scatter
-  of species around it (tau). The section reports what 2250 simulated
-  communities showed about the trait test, species scales, and the prior on
-  tau, and when pooling misleads. `?multiScale_bayes` has a matching section.
-  No fitting code changed for this.
+* `summary()` of joint Laplace and uncorrected marginal Laplace fits marks
+  group SDs and the NB2 size as exploratory (`group_sd_caution`,
+  `dispersion_caution`). Their intervals rarely held the true values.
 
-* `multiScale_bayes(method = "laplace")` now warns whenever a scale formula
-  has a random intercept, such as `(1 | year)` or `(1 | species)`. Joint
-  Laplace overstated the between-group SD of log scale in every comparison
-  with NUTS, for the annual example of `vignette("v15-bayesian-computation")`
-  and for simulated communities. The fit itself is unchanged.
+* `multiScale_bayes(method = "laplace")` warns when a scale formula has a
+  random intercept, because joint Laplace overstated between-group scale SDs.
 
-* Scale group labels in `posterior_scales()`, `predict_scales()`, and the
-  diagnostic tables now show numeric scale covariates to three significant
-  digits, or to more when needed to tell two values apart, as in
-  `trait=-0.671, species=sp01` rather than
-  `trait=-0.671007556254786, species=sp01`. Rows are still grouped by their
-  full-precision values. A fit saved by an earlier version keeps the labels
-  stored with it.
+* Scale group labels show numeric covariates to three significant digits, as
+  in `trait=-0.671, species=sp01`.
 
-* The default refit of `multiScale_optim()` now replays the model's fitting
-  call where the model was fitted, with the new data bound as `data`. For a
-  model fitted at top level, it replayed the call inside `multiScaleR`, where
-  a name finds base functions and the package's imports before your
-  workspace. `lme4::glmer(..., nAGQ = q)` then received `base::q()` and
-  stopped with "comparison (>) is possible only for atomic and list types",
-  and `mgcv::gam(..., gamma = gamma)` received `base::gamma()`. An `lme4`
-  model fitted at top level to a data frame named `data` fared worse. lme4's
-  `update()` method looks for `data` in the formula's environment first, so
-  every refit used that data frame instead of the new covariates. The
-  likelihood never changed, and the search returned the lower search bound in
-  a test, without an error. The refit no longer calls lme4's `update()`
-  method. Fits that worked before give the same estimates, and refitted
-  models now store a package-qualified call, such as `stats::glm(...)`, as
-  models fitted inside functions already did. The explicit `refit_fn` example
-  in `?multiScale_optim` now evaluates the call in the formula's environment
-  rather than in a frame inside `multiScaleR`, and the help warns against an
-  `update()`-based `refit_fn` for `lme4` fits.
-
-* A model fitted by a helper function that receives its formula as an
-  argument, as in `fit_one <- function(formula, d) glm(formula, data = d,
-  family = poisson)`, can now be optimized. Its call names `formula`, which
-  outside the helper finds `stats::formula()`, so the first refit stopped
-  with "object of type 'closure' is not subsettable". When the call holds its
-  formula as a name or an expression rather than written out, the refit now
-  uses the model's own formula, the value that argument had when the model
-  was fitted, so a different object under the same name cannot replace it.
-  A name that finds only a function of the same name, such as a helper's
-  argument that no longer exists, now stops `multiScale_optim()` before the
-  search, with the advice given for names that cannot be found.
-
-* `multiScale_joint()` now builds the offset model of each data set that
-  shares a coefficient (`share`) the same way, by replaying the model's call
-  where the model was fitted. It called `update()` from inside `multiScaleR`,
-  so a model fitted inside a function whose call names a local object, such
-  as a `family` object, stopped the joint fit with "Could not refit ... with
-  its shared coefficient as an offset", and a workspace object named like a
-  base function lost to that function.
-
-* Slice sampling in `multiScale_bayes()` (`method = "slice"`) now starts each
-  chain's response coefficients at a draw from the Gaussian approximation to
-  their conditional posterior that the coefficient update already uses. Chains
-  used to start the coefficients near zero. For non-Gaussian responses with a
-  strong effect, that start can lie so far from the posterior that the
-  coefficients stayed near zero for thousands of iterations; simulations found
-  this in Poisson models. In simulation-based calibration of a Poisson model
-  with one shared scale, 95% intervals for the coefficients and the log
-  likelihood held the true values in 77% to 78% of 60 simulated data sets
-  before the change and in 90% to 97% of 59 after it. Slice draws for
-  Poisson, binomial, and negative binomial responses change. Gaussian
-  responses, whose coefficients are drawn exactly, and the other methods are
-  unchanged. Mixing is still slow: 27 of those 59 fits failed the chain checks
-  at the default settings, so `method = "sample"` (NUTS) remains the better
-  choice. Refit earlier slice results for non-Gaussian responses, or compare
-  them with a NUTS fit.
-
-* The default refit search of `multiScale_optim()` for smooth kernels now
-  starts from the best point of a coarse grid of sigma values and searches on
-  the log scale of sigma (`start_strategy = "grid"`, the new default). The
-  grid has 7 values for one optimized scale and 5 per scale for two or three;
-  with four or more scales, 7-value scans of each sigma in turn choose the
-  start. The single start at 0.275 times `max_D` often took its first step to
-  the edge of the search range and stopped on a lesser peak of the
-  likelihood. In a simulation with one or two Gaussian scales it ended more
-  than 0.5 log-likelihood units below the best optimum in 5.4% of fits,
-  against 0.9% for the grid start, at about the same number of refits.
-  Estimates change for fits that missed the best optimum and otherwise move
-  only within the optimizer's tolerance. Standard errors use the same Hessian
-  as before. `diagnostics(fit)$start_grid` stores the grid and its
-  log-likelihoods, and `start_strategy = "single"` reproduces the earlier
-  search exactly. Models that optimize the radius of a landscape metric or
-  an unweighted surface metric keep the single start by default, because
-  their likelihood changes in steps. Fixed kernels keep the screened start,
-  and a supplied `par`, a `radius_grid`, and the analytic backends are
-  unchanged.
-
-* A screened or grid start on a search bound that stays there, because the
-  best fit lies at the bound, is no longer reported as a stalled search. The
-  candidate scales at the ends of the screening scans now equal the bounds
-  exactly rather than differing in the last digit.
-
-* New experimental `profile_predict()` gives confidence limits for the
-  expected response, or the linear predictor, that include uncertainty in the
-  kernel scales. At every sigma vector the data support, it refits the
-  coefficients, and it adds `sqrt(2 * (LL - cutoff))` conditional standard
-  errors on each side of that vector's link-scale prediction. The limits are
-  the union over those vectors, which extends profile-wise analysis (Simpson
-  and Maclaren 2023). One or two smooth scales are searched on a refined log
-  grid over the region their profiles support, and three or more use the
-  union of univariate profiles, labeled approximate. It works with the
-  `"refit"`, `"profile_glm"`, and `"joint_nb2"` backends at fitted rows and
-  new points, holds hard radii at their estimates (`conditional_on`), flags
-  and warns when the supported scales reach `min_D` or `max_D`
-  (`open_at_bound`), and reports sigma-only limits for each scale. In a
-  coverage simulation, the conditional limits of `predict()` covered 0.82 to
-  0.92 against a nominal 0.95. The grid limits covered 0.940 to 0.961 in 17
-  of 18 scenarios at 1.10 to 1.27 times the conditional width, and 0.937 with
-  two correlated scales and counts at 300 points.
-
-* `profile_predict()` also maps its limits across a raster of source
-  layers. At every supported sigma vector it smooths the layers, standardizes
-  them with that vector's training mean and standard deviation, and with
-  `raster_args = list(clamp = TRUE)` clamps them to that vector's training
-  range, then keeps running lower and upper limits for every cell. It prints
-  the number of vectors and an estimated time first. `n_cores` now also runs
-  the predictions at the supported vectors on parallel workers, for points
-  and maps, and `max_vectors` caps the number of vectors a map uses.
-
-* `cross_validate()` and `cross_validate_glm()` can record a log score for
-  Gaussian fits. Request it with
-  `metrics = c("rmse", "mae", "neg_log_score")`, and the defaults stay
-  `rmse` and `mae`. Each fold freezes its training residual variance, the
-  training deviance divided by the number of analysis rows, and scores the
-  held-out rows with a normal density at that variance. The value is stored
-  in `training[[fold]]$gaussian_density` and in a `residual_sd` column of
-  `predictions`. `cv_tab()` and `select_cv()` compare a Gaussian log score
-  only with other Gaussian results.
-
-* The `multiScaleR-kernels` help page now explains where a kernel draws its
-  weight. Each cell weighs the most at the point, but a ring of cells at
-  distance d holds more cells as d grows, so the ring with the most total
-  weight lies at d = sigma for the Gaussian and negative exponential kernels.
-  Only about 39% of a Gaussian kernel's planar weight lies within sigma of the
-  point. The page cites Huck et al. (2025), who call the buffer version of
-  this focal area bias.
-
-* The same page names a likely reason that a sigma estimate keeps following
-  `max_D` outward. Aue et al. (2012) found that distance weighting turns the
-  humped correlation-by-scale curves of buffer analyses into saturation
-  curves with no clear maximum. When `profile_sigma()` shows a likelihood that
-  rises toward the upper limit without an interior peak, report the profile
-  and describe the scale as broad.
-
-* `vignette("v09-estimates-and-intervals")` has a new section, "Test two
-  scales for one layer". It enters one raster layer twice so that each copy
-  gets its own sigma, and shows why the copies need different starting values
-  in `kernel_prep()` and `multiScale_optim()`. With one shared start, the
-  `"refit"` backend can return equal scales for both. The section compares
-  the fit with a one-scale model by AICc and explains how to read the
-  mirror-image joint surface from `profile_sigma_pair()`. New tests cover the
-  workflow.
-
-* Parallel `multiScale_optim()` searches (`n_cores > 1`) now send each worker
-  one copy of the data its refits need. `optimParallel()` received the model,
-  the binned or cell-level data, and the model's data as extra arguments and
-  exported them inside an environment that carried them twice more, so each
-  worker held three copies. On a 400-point test with cell-level data stored,
-  each worker received 70 MB instead of 210 MB and used 211 MB less memory.
-  In lean mode (`store_cell_data = FALSE`) it received 5.1 MB instead of
-  15 MB. Parallel screening workers now also receive only the fields their
-  refits read, 5.1 MB instead of 11.4 MB in lean mode. Estimates are
-  unchanged.
-
-* Before a parallel search or parallel screening, every worker now refits the
-  model once at the starting scales, and `multiScale_optim()` stops if a
-  worker fails, finds no finite log-likelihood, or disagrees with the main R
-  session. PSOCK workers (always used on Windows) start without the objects
-  in your R session, so a model whose fitting call names one, such as
-  `glmmTMB(fml, data = md, family = fam)` run at top level, could not be
-  refitted there. Every worker refit then failed silently, the search
-  returned its starting values, and the warning blamed the starting model.
-  The new error names the missing object.
-
-* Parallel `profile_sigma()` runs (`n_cores > 1`) now send each worker the
-  fit's data once. A slice sent each worker a function whose environment
-  held the fitted object three times, and a profile (`method = "profile"`)
-  sent such a function twice. On a 400-point test with cell-level data
-  stored, each worker received 74 MB instead of 230 MB for a slice and
-  instead of 461 MB for a profile. Without cell-level data, it received
-  3.3 MB instead of 20 MB and 39 MB. Before profiling, every worker refits
-  the model at the estimated scales, and `profile_sigma()` stops if a worker
-  fails or disagrees with the main R session. A model whose fitting call
-  names an object that exists only in your R session made a parallel
-  profile report every value except the estimate as `"failed"`, without an
-  error. A slice now starts at most one worker per covariate. Profile
-  values are unchanged.
-
-* Raster predictions with `raster_args = list(cores = 2)` or more now send
-  each worker the prediction model once, and then only its share of the
-  cells in each block. terra's parallel path sent every worker about 43 MB
-  for each block, mostly terra's own call frames, whatever the size of the
-  fit. On a 400-point test, each worker received 0.6 MB instead of 45 MB
-  for a raster read in one block, and 0.6 MB instead of 171 MB in four
-  blocks. Every worker first predicts the cells terra checks, and
-  `predict()` stops if a worker fails or disagrees with the main R session,
-  for example when the model's formula calls a function that exists only in
-  your R session. Predictions are unchanged.
-
-* `summary(fit, profile = TRUE)` no longer turns a failed profile refit into
-  a limit. With the default refit backend, a failed refit counted as lying
-  outside the interval, so a limit could land next to the failure. With the
-  analytic backends (`"profile_glm"` and `"joint_nb2"`), a failed nuisance
-  refit stopped `summary()` with an error. Such a limit is now `NA`, and its
-  row is labeled `"profile-unresolved"` in the `interval_method` attribute of
-  `opt_scale`. A refit whose likelihood is below the cutoff still counts
-  toward the interval when the optimizer stops early, and the refit backend
-  restarts such a refit before its value can end the interval, so optimizer
-  warnings alone do not remove a limit. Repeated sigma values reuse cached
-  refits exactly. With four or more scales, the analytic backends start
-  refits from the nearest solved point and recheck each limit from the
-  original starts. In a four-scale test this cut likelihood evaluations by
-  about 45% with identical limits.
-
-* `multiScale_joint()` profile limits now bound the region around the
-  estimate where the likelihood stays within the cutoff. Previously a limit
-  could jump to the search bound when the likelihood came back within the
-  cutoff farther out. A new `disconnected` column in `$parameters`, and a
-  printed note, flag such a second supported region, for example the common
-  scale at `kappa = 0` under `scales = "footprint_scaled"`. Profile refits
-  also start with `kappa = 0`, as the optimizer has since 1.1.0. A profile
-  refit that finds a higher likelihood than the joint fit leaves that
-  parameter's limits `NA` with a warning, instead of reporting limits around
-  a fit that missed its optimum, and a profile that fails no longer stops the
-  joint fit. Printed tables keep profile limits when only some limits are
-  resolved, and a note names any unresolved (`NA`) limit.
+* New experimental `profile_predict()` gives confidence limits for
+  predictions, at points or across a raster, that include uncertainty in the
+  kernel scales.
 
 * `profile_sigma()` gains `method = "profile"`, which refits the other scales
-  of effect at each sigma value, so the curve is a profile likelihood rather
-  than a slice. When layers are correlated, a slice can make a scale look
-  well located while the profile shows a wide or second supported range.
-  Each value starts from its neighbor's solution, and every value outside the
-  cutoff is rechecked from independent starts. The result adds `status`,
-  `verified`, and `supported` columns, the other scales at each value
-  (`ridge`), the log-likelihood of the model without each covariate
-  (`zero_effect`), and a warning when a profile beats the fitted model. The
-  default is still `method = "slice"`. On the default backend, `n_cores` runs
-  each covariate's profile as two warm chains, one on each side of the
-  estimate, and exactly repeated refits are reused.
+  at each value, plus `refine` and `level`. On the analytic backends it
+  returns an exact `slope`, which `plot()` uses to draw a smooth curve.
 
-* `profile_sigma(refine = TRUE)` adds sigma values where the curve crosses the
-  cutoff set by the new `level` argument, near its peak, and where it bends or
-  changes sharply, up to 20 per covariate.
+* New experimental `profile_sigma_pair()` maps the joint region of two
+  scales, such as two copies of one landscape layer.
 
-* On the analytic backends, `profile_sigma()` returns a `slope` column, the
-  exact slope of the log-likelihood with respect to log(sigma) from the
-  likelihood's gradient. `plot.sigma_profile()` uses it to draw a cubic curve
-  between values (new argument `smooth`), so a coarse grid still shows the
-  peak and bends.
+* `simulate_bayes_prior()` gains `return_parameters`, which keeps the
+  parameter values behind each simulated data set for calibration checks.
 
-* New experimental `profile_sigma_pair()` evaluates the likelihood on a grid
-  of two scales, and its `plot()` method maps their joint region. It shows when
-  two correlated layers can trade roles.
+* `cross_validate()` and `cross_validate_glm()` can score Gaussian fits with
+  `metrics = "neg_log_score"`.
 
-* `summary(fit, profile = TRUE)` first refits the model with each covariate's
-  terms set to zero. When that model fits within the cutoff, every sigma in
-  the search range is supported, so both limits are the search bounds and no
-  search is run. The analytic backends now start refits from the nearest
-  solved point with two or more scales (previously four or more), including
-  root-finding steps inside the cutoff, and the refit backend reuses exactly
-  repeated refits. Limits are unchanged; in two test fits the analytic
-  backends used 69% to 82% fewer likelihood evaluations and the refit backend
-  25% to 27% fewer refits.
+* Every cross-validation function accepts lean inputs prepared with the new
+  `kernel_prep(bin_domain = "envelope")`, with the same results as inputs
+  that keep their cells.
 
-* A `profile_sigma()` slice now gives `NA` for a value whose refit fails. It
-  previously recorded the optimizer penalty (a log-likelihood of -1e60) on the
-  default backend, and stopped with an error on the analytic and
-  conditional-logistic backends.
+* `summary(fit, profile = TRUE)` reports an `NA` limit labeled
+  `"profile-unresolved"` instead of a limit next to a failed refit, and a
+  failed `profile_sigma()` slice value is `NA`.
 
-* `kernel_scale.raster()` maps Gaussian kernel means with `terra::focal()`
-  when terra 1.9-50 or later is installed, also under the default
-  `fft = TRUE`. The Gaussian window is separable, and terra evaluates it as
-  two one-dimensional passes on several threads. On a 1000 x 1000 layer with
-  missing cells, a Gaussian kernel mean took 0.05 to 0.11 s instead of 0.5 to
-  2.4 s (8 to 22 times faster), with the same values to rounding error. Other
-  kernels, `match_buffer = TRUE`, and the landscape and surface metrics keep
-  the FFT.
+* `multiScale_joint()` profile limits bound the region around the estimate,
+  and a new `disconnected` column flags a second supported region.
 
-* The FFT used by `kernel_scale.raster()` is faster. A kernel mean takes its
-  value and weight sums from one complex transform instead of two
-  (`match_buffer = TRUE` kernel means from one convolution instead of two),
-  which made kernel means 1.3 to 2 times faster on a 1000 x 1000 layer. When
-  a transform length has a prime factor above 100, which slows R's FFT
-  sharply, it is now padded to the next length whose only prime factors are
-  2, 3, and 5. At such lengths, kernel means and landscape and surface
-  metrics ran 7 to 8.5 times faster. Values are centered before the
-  transform, so layers with large values, such as elevation, lose less
-  precision. Results agree with the previous version to rounding error.
+* Parallel searches, profiles, and raster predictions send each worker one
+  copy of the data it needs (70 MB instead of 210 MB in one test), and stop
+  with an error when a worker cannot refit the model.
 
-* `plot.multiScaleR()` draws its interval band once. It drew one copy per
-  plotted distance (200), whose transparency stacked into the solid band you
-  see. The band looks the same.
+* Lean `kernel_prep()` (`store_cell_data = FALSE`) bins cells as it reads the
+  raster: 1,000 points took 6 s instead of 79 s and 1.3 GB instead of 5.9 GB
+  in one test, with identical bins.
 
-* In lean mode (`store_cell_data = FALSE` with only kernel means),
-  `kernel_prep()` and `kernel_prep_by_group()` no longer extract and store
-  every point's cells before binning them. They find each buffer's cells
-  directly on the raster grid, read the raster in windows of about 64 MB,
-  and add each point's cells to its bins as they are read, so memory during
-  preparation no longer grows with the number of cells per buffer. On a
-  13-layer stack of 90-m cells with `max_D` = 8 km (about 25,000 cells per
-  buffer), 1,000 points took 6 s instead of 79 s, and the R process peaked at
-  1.3 GB instead of 5.9 GB. On three layers of 30-m cells, 1,000 points took
-  0.7 s instead of 8.7 s with `max_D` = 1.5 km, and 2 s instead of 20 s with
-  `max_D` = 3 km. The bins are identical, because each buffer is still the
-  polygon `sf::st_buffer()` builds and every cell that shares area with it
-  counts, so optimization starts from the same inputs. The starting
-  covariates in `kernel_dat` agree to rounding error (within 1e-13).
-  Unprojected points, points whose CRS differs from the raster's, and runs
-  after `options(multiScaleR.fast_bins = FALSE)` still extract the cells.
+* `kernel_scale.raster()` maps Gaussian kernel means with `terra::focal()`,
+  8 to 22 times faster, and its FFT is faster for other kernels and metrics.
+  Values agree to rounding error.
 
-* `cross_validate()` and `cross_validate_bayes()` now accept lean inputs
-  (`store_cell_data = FALSE`) prepared with the new argument
-  `bin_domain = "envelope"` of `kernel_prep()` and `kernel_prep_by_group()`.
-  The default `bin_domain = "observed"` ends the distance bins at the largest
-  cell distance, as before, so existing objects and fits do not change.
-  `"envelope"` ends them at `max_D` plus half a cell diagonal, the edges every
-  CV fold uses, and `binned` also keeps each point's distance sums, cell
-  counts, and starting kernel means. A fold then builds its training-only
-  bins and starting values from those rows, and lean CV gives the same
-  results as CV from the cells, to rounding error. The extra summaries add
-  12 bytes per point and bin, about 6% of the bins with 13 kernel means. Fits
-  from envelope bins differ slightly from fits from observed bins. Lean
-  inputs still cannot use `radius_grid`.
+* Profile limits reuse repeated refits and start from nearby solutions, with
+  identical limits and up to about 80% fewer likelihood evaluations.
 
-* `cross_validate_mixed()`, `cross_validate_field()`, and
-  `cross_validate_clogit()` now also accept lean inputs prepared with
-  `bin_domain = "envelope"`. Each fold builds its training-only bins and
-  starting values from the stored rows, so the results equal those from
-  inputs that keep their cells, to rounding error, and exactly when the lean
-  inputs were prepared after `options(multiScaleR.fast_bins = FALSE)`. Lean
-  inputs prepared with the default `bin_domain = "observed"`, and lean inputs
-  with `radius_grid`, stop before any fold with a message that names the fix.
+* `plot.multiScaleR()` draws its interval band once instead of 200 times.
+
+* `vignette("v09-estimates-and-intervals")` shows profiles for correlated
+  layers and how to test two scales for one layer.
+
+* `vignette("v11-spatial-fields")` reports how often field-fit intervals held
+  the truth, and that a field does not protect a broad-scale kernel
+  coefficient from an unmeasured driver.
+
+* `vignette("v13-bayesian-scales")` adds experimental community models with a
+  trait trend in species' scales, and `vignette("v15-bayesian-computation")`
+  reports simulation-based calibration of each method.
+
+* `?cross_validate` notes that held-out scores rank kernel families at about
+  chance. `?"multiScaleR-kernels"` explains ring weights and a sigma that
+  follows `max_D`. `?multiScale_optim` advises spare processors for `glmmTMB`.
 
 multiScaleR 1.1.0
 -----------------
