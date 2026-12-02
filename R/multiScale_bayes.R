@@ -112,28 +112,13 @@
 #' `vignette("v15-bayesian-computation", package = "multiScaleR")` compares
 #' the methods on one model and shows what to do when a fit struggles.
 #'
-#' Simulation-based calibration (SBC) checked the methods on the bundled
-#' annual design (100 site-year counts, one habitat layer). Each check drew
-#' parameters from the priors, simulated counts, and refitted them, so the
-#' central 95% intervals of a calibrated method hold the true values in about
-#' 95% of the simulated data sets. NUTS showed no detectable miscalibration,
-#' either with one shared scale (90 data sets) or with annual scales, a
-#' between-year SD, NB2 counts, and site effects (198 data sets, coverage
-#' 0.91 to 0.97 for 24 quantities). Slice sampling passed with one shared
-#' scale (59 data sets), although about half of its fits at the default
-#' length failed their own checks. Joint Laplace and uncorrected marginal
-#' Laplace failed for group SDs. Their intervals held the site-effect SD in
-#' 3% of the data sets, against 93% for NUTS, and the NB2 size in 42% and
-#' 44%. Joint Laplace also held the between-year SD in only 69%. `summary()`
-#' therefore marks the group SDs of these fits as exploratory, and the NB2
-#' size too when the model has group SDs, and repeats the caution in a
-#' message. The
-#' importance-corrected marginal method was the only approximation that
-#' passed (83 data sets, coverage 0.89 to 0.99), and it took longer than NUTS
-#' (117 against 73 seconds per fit, on average). About 90 data sets detect a
-#' posterior shifted by half its SD almost every time but one whose SD is 10%
-#' too small only about one time in six, so a pass rules out large errors
-#' only. Two designs do not establish calibration in general, and
+#' Simulation-based calibration on the bundled annual design found NUTS
+#' calibrated: its 95% intervals held the true values in 0.91 to 0.97 of 198
+#' simulated data sets for all 24 quantities. Joint Laplace and uncorrected
+#' marginal Laplace intervals held the site-effect SD in 3% of the data sets
+#' and the NB2 size in 42% and 44%, so `summary()` marks them as exploratory.
+#' The importance-corrected marginal method passed, but took longer than
+#' NUTS. Two designs do not establish calibration in general, and
 #' `inference_metadata$uncertainty$calibration` remains `"not_established"`.
 #'
 #' Preparation, NUTS, slice sampling, and joint Laplace accept several
@@ -263,30 +248,12 @@
 #' and points every row at its site's landscape through `row_id`. With
 #' `count ~ 0 + species + species:habitat` as the response formula and
 #' `scales = list(habitat = ~ trait + (1 | species))`, each species has its
-#' own intercept, habitat coefficient, and scale. A species-level trait
-#' shifts the typical log scale, and tau measures how far species scatter
-#' around that trend. Species with sparse data borrow information from the
-#' others, and a species whose scale departs from the trend is pulled toward
-#' it. This use is experimental.
-#'
-#' * Fit the model with NUTS or slice sampling. Joint Laplace overstated tau
-#'   in every comparison with NUTS and warns. Marginal Laplace is fine for a
-#'   first look at the trait effect and tau, but it misplaced some species'
-#'   scales by up to a factor of three, so take species scales from a
-#'   sampler.
-#' * With fewer than about 20 species, tau depends on its prior. Fit
-#'   `scale_group_sd = 0.5` (the default) and `scale_group_sd = 1`, and
-#'   report both. Prefer 1 when you will predict the scales of unsurveyed
-#'   species with [predict_scales()].
-#' * Pooling misleads when most species' scales are unidentified, because the
-#'   typical scale can drift toward the large distances at which flat
-#'   likelihoods agree. Fit the no-pooling formula `~ 0 + species` and report
-#'   how many species have a posterior that reaches past `min_D` or `max_D`
-#'   (`p_below_min_D` and `p_above_max_D` in [posterior_scales()]), or a
-#'   [profile_sigma()] interval that reaches a search bound. Compare the
-#'   community fit with the no-pooling fit, and do not pool when most
-#'   species' scales are unidentified.
-#'
+#' own intercept, habitat coefficient, and scale, a species-level trait shifts
+#' the typical log scale, and tau measures the scatter around that trend. This
+#' use is experimental. Fit it with NUTS or slice sampling (joint Laplace
+#' warns), fit it with `scale_group_sd = 0.5` and `1` and report both, and do
+#' not pool when a no-pooling fit (`~ 0 + species`) shows that most species'
+#' scales are unidentified.
 #' `vignette("v13-bayesian-scales", package = "multiScaleR")` works through a
 #' community example.
 #'

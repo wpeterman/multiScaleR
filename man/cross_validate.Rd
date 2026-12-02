@@ -247,18 +247,14 @@ explains how binomial log and Brier scores are weighted, and
 the \link[=multiScaleR_cv-class]{multiScaleR_cv} page defines every score.
 \subsection{Gaussian log scores}{
 
-A Gaussian model predicts a mean, but a log score also needs the spread
-around that mean. Request \code{"neg_log_score"} in \code{metrics}, and each fold
-freezes the residual variance of its training fit, the training deviance
-divided by the number of analysis rows. This is the variance the native
-Gaussian log-likelihood and AIC use, and the same rule sets the Gamma
-dispersion. The held-out rows are then scored with a normal density whose
-mean is the prediction and whose standard deviation is the square root of
-that variance, stored in \code{training[[fold]]$gaussian_density} and in the
-\code{residual_sd} column of \code{predictions}. As a density, the score depends on
-the response units and can be negative. The log score is not a Gaussian
-default, so results run without it keep their columns, and it compares
-only with other Gaussian results, as \code{\link[=cv_tab]{cv_tab()}} explains.
+A Gaussian model predicts a mean, but a log score also needs a spread. With
+\code{"neg_log_score"} in \code{metrics}, each fold freezes the residual variance of
+its training fit (the training deviance divided by the number of analysis
+rows, the variance the Gaussian log-likelihood and AIC use) and scores the
+held-out rows with that normal density. The standard deviation is stored in
+\code{training[[fold]]$gaussian_density} and in the \code{residual_sd} column of
+\code{predictions}. The score depends on the response units, can be negative, and
+compares only with other Gaussian results, as \code{\link[=cv_tab]{cv_tab()}} explains.
 }
 
 \subsection{Negative binomial and Gamma responses}{
@@ -415,6 +411,15 @@ metric, the winning score is optimistic. Assess the chosen procedure with
 an outer validation layer or an independent test set. \code{\link[=select_cv]{select_cv()}} scores
 a predeclared training-AIC rule without this bias, because the assessment
 outcomes never choose the winner within a fold.
+
+A ranking of kernel families is weak evidence about the family. On smooth
+landscapes, kernels of different families give nearly the same covariates
+and predict almost equally well. In simulations in which the true kernel
+was among the candidates, the family with the best held-out log score was
+the true family in 0.325 of data sets, against 0.297 expected by chance,
+and in 0.265 to 0.45 against 0.25 with four kernels and spatially blocked
+folds. Read such a ranking as a comparison of predictions, not as a test
+of which family is right.
 
 \code{cross_validate()} fits GLMs. For other model structures use
 \code{\link[=cross_validate_mixed]{cross_validate_mixed()}} (a random intercept for repeated surveys),

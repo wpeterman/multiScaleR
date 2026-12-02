@@ -88,12 +88,10 @@ can change the realized weight in the prepared data.
 A profile-likelihood interval for sigma holds the values whose
 log-likelihood, with the model's other parameters refitted, stays within
 1.92 units of the maximum (half the 95\% chi-square quantile with one degree
-of freedom). The search starts at the estimated sigma and moves outward on
-each side until it first finds a value outside that cutoff, then locates
-the crossing. Each limit therefore bounds the supported range next to the
-estimate. Sampling the curve at a finite set of points can miss a narrow
-dip, or a second supported range farther out. \code{\link[=profile_sigma]{profile_sigma()}} draws the
-curve across the whole search range.
+of freedom). The search starts at the estimate and moves outward on each
+side until it first leaves the cutoff, then locates the crossing, so each
+limit bounds the supported range next to the estimate. A second supported
+range farther out can be missed. \code{\link[=profile_sigma]{profile_sigma()}} draws the whole curve.
 
 The \code{interval_method} attribute of \code{opt_scale} labels each row:
 \itemize{
@@ -108,46 +106,19 @@ Draw that covariate with \code{\link[=profile_sigma]{profile_sigma()}}, then ref
 values or a wider search range before you report it.
 }
 
-For the default refit and analytic backends, any refit with a valid
-likelihood below the cutoff shows that a sigma value lies inside the
-interval, even when the optimizer reports that it stopped early. A value
-can end the interval only when its refit converged. The default refit
-backend restarts a refit that stopped early and rechecks values at or above
-the cutoff from the estimate's starting values. With two or more scales,
-the analytic backends start refits from the nearest solved point to save
-time, and recheck every value at or above the cutoff from the original
-starting values.
+Refits that stop early are restarted, and values at or above the cutoff are
+rechecked from the original starting values. Before it searches, the model
+is refit with the covariate's terms set to zero. When that model lies within
+the cutoff, every sigma in the search range is supported, both limits are
+the search bounds, and no search is needed (\code{\link[=profile_sigma]{profile_sigma()}} lists when
+this check applies). Some problems stop with an error instead of giving an
+\code{NA} limit, for example a stored call that cannot be refitted, or a profile
+refit that finds a higher likelihood than the fit, which means the fit
+missed a better optimum. Refit with additional starts in those cases.
 
-Before it searches, the model is refit with the covariate's terms set to
-zero, with the other scales refit. That model fits equally well at every
-sigma of the covariate, so when its log-likelihood lies within the cutoff,
-every sigma in the search range is supported. Both limits are then the
-search bounds, labeled as bound-limited, and no search is needed. This
-zero-effect check applies to the default refit and analytic backends when
-every term that uses the covariate vanishes at zero; \code{\link[=profile_sigma]{profile_sigma()}}
-lists the exceptions.
-
-Some problems stop with an error instead of giving an \code{NA} limit. The
-default refit backend stops when the stored model call cannot be refitted
-at its estimate. The analytic and joint mixed backends stop when the
-estimate fails the profile check, or when a profile refit (or, on the
-analytic backends, the model without a covariate) finds a higher
-likelihood than the fit, which means the fit missed a better optimum. The
-joint mixed backend also stops when a native refit fails. Refit with
-additional starts before inference in those cases.
-
-Exactly repeated points reuse their fitted likelihood within one profile
-calculation, and on the default refit backend, so does every exactly
-repeated set of parameter values. That backend also caches completed interval
-results during the current R session. Set
-\code{options(multiScaleR.profile_cache_max_bytes = 64 * 1024^2)} to bound the
-retained cache entries (64 MiB by default), or set it to zero to disable
-caching and clear retained entries at the next profile request. Oversized
-entries and custom refits are computed without the cache. A failure to
-store a cache key warns and computes the intervals directly. The refit scale
-table records cache availability in its \code{profile_cache} attribute. The
-option bounds retained entries, not temporary key construction or the
-memory used by the numerical profile.
+Completed intervals are cached for the R session.
+\code{options(multiScaleR.profile_cache_max_bytes = 64 * 1024^2)} sets the limit
+(64 MiB by default), and \code{0} disables the cache.
 
 Two kinds of fit have no profile intervals. For a fit with a declared
 \code{radius_grid} (see \code{\link[=multiScale_optim]{multiScale_optim()}}), \code{profile = TRUE} warns and

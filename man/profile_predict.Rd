@@ -176,128 +176,73 @@ function is experimental, and its arguments and output may change.
 \section{How the limits are computed}{
 A kernel scale changes every kernel-weighted covariate, so it changes the
 prediction. \code{profile_predict()} refits the model at many sigma vectors (one
-sigma per optimized covariate), with the coefficients, and any shape or
-dispersion parameter, at their best values for that vector. Each refit
-gives a log-likelihood \code{LL_k}, a link-scale prediction \code{eta_k}, and its
-standard error \code{se_k} with that sigma vector held fixed.
-
-The cutoff is \code{c = LL_max - qchisq(level, 1) / 2}, which lies 1.92
-log-likelihood units below the best fit for 95\%. \code{LL_max} is the highest
-log-likelihood found by the fit, the profile, or the grid. A sigma vector
-with \code{LL_k >= c} is supported. At a supported vector, only coefficient
-values whose likelihood stays above \code{c} count, which leaves a budget of
-\code{LL_k - c} log-likelihood units. Under a quadratic approximation in the
-coefficients, those values move the link prediction by at most
-\code{sqrt(2 * (LL_k - c)) * se_k}. The limits are the union, over every
-supported vector, of \code{eta_k - sqrt(2 * (LL_k - c)) * se_k} to
-\code{eta_k + sqrt(2 * (LL_k - c)) * se_k}, transformed with the inverse link
-for \code{type = "response"}.
-
-At the estimate the budget is the full 1.92 units, the multiplier is
-\code{sqrt(qchisq(level, 1))} (1.96 for 95\%), and that vector contributes
-exactly the conditional limits. At the edge of the supported region the
-budget is zero, and a vector adds only its own prediction. The limits
-therefore contain the conditional limits, and they widen most where a
-prediction depends on a scale that the data locate poorly.
-
-This construction extends profile-wise analysis (Simpson and Maclaren
-2023), a workflow that carries the parameter values a profile likelihood
-supports through to predictions. Their profile-wise prediction sets follow
-each parameter's profile path, with the other parameters at their best
-values. \code{profile_predict()} also keeps the coefficient uncertainty at each
-sigma vector through the remaining likelihood budget, so it extends their
-workflow rather than reproducing the construction published in the paper.
+sigma per optimized covariate). Each refit gives a log-likelihood \code{LL_k}, a
+link-scale prediction \code{eta_k}, and its standard error \code{se_k} with that
+vector held fixed. A vector is supported when \code{LL_k >= c}, where
+\code{c = LL_max - qchisq(level, 1) / 2}, 1.92 log-likelihood units below the
+best fit for 95\%. Each supported vector contributes
+\verb{eta_k +/- sqrt(2 * (LL_k - c)) * se_k}, the coefficient values that keep the
+likelihood above \code{c} under a quadratic approximation. The limits are the
+union of these intervals, transformed with the inverse link for
+\code{type = "response"}. At the estimate this is the conditional interval, so the
+limits always contain it, and they widen most where a prediction depends on a
+scale that the data locate poorly. The construction extends profile-wise
+analysis (Simpson and Maclaren 2023) by keeping the coefficient uncertainty
+at each sigma vector.
 }
 
 \section{Which sigma vectors are searched}{
 \itemize{
-\item \strong{One smooth scale.} \code{grid_points} (41) log-spaced values over the
-sigma values that the profile supports, widened by one profile value on
-each side.
-\item \strong{Two smooth scales.} A \code{grid_points} by \code{grid_points} (21 by 21)
-log-spaced grid over the box that the two profiles support. The region
-that two scales support together reaches, along each axis, exactly the
-values that axis's profile supports, so the box holds the whole region.
-An axis whose end still holds a supported vector is extended one step at
-a time.
-\item \strong{Three or more smooth scales.} The supported points of each scale's
-profile, where the other scales sit at their best values. This union of
-univariate profiles costs little, but it can miss combinations of scales
-that the data support together, so the result is labeled approximate
-(\code{attr(x, "approximate")}). In the coverage simulation described below,
-with two scales, this union fell 0.5 to 1.0 coverage points short of the
-grid, and short of 0.95 by more than its simulation error in 4 of 12
-scenarios.
+\item \strong{One smooth scale:} \code{grid_points} (41) log-spaced values over the sigma
+values that the profile supports.
+\item \strong{Two smooth scales:} a \code{grid_points} by \code{grid_points} (21 by 21) grid
+over the box that the two profiles support, which holds the whole region
+the two scales support together.
+\item \strong{Three or more smooth scales:} the supported points of each scale's
+profile. This union can miss combinations of scales that the data support
+together, so the result is labeled approximate (\code{attr(x, "approximate")}).
 }
 
-After the grid, one refinement pass adds the geometric midpoints next to
-every grid value within 1 log-likelihood unit of the cutoff, which halves
-the step across the supported region. The supported points of the
-profiles are always included, and they also supply the sigma-only
-columns.
-
-The search costs one refit per grid value, then one refit and one
-prediction per supported vector. Two scales usually give a few hundred to
-about two thousand supported vectors, and a wide supported region gives
-the most. Use \code{n_cores} to run the work on parallel workers, \code{grid_points}
-to search more coarsely, or \code{max_vectors} to predict at fewer vectors.
+A refinement pass halves the step next to the cutoff. The search costs one
+refit per grid value and one prediction per supported vector, usually a few
+hundred to about two thousand vectors for two scales. Use \code{n_cores},
+\code{grid_points}, or \code{max_vectors} to trade time for resolution.
 }
 
 \section{Predict across a raster}{
 Give the source layers as \code{newdata}, in a projected or local planar
 coordinate reference system at the prepared resolution, as
 \code{\link[=kernel_scale.raster]{kernel_scale.raster()}} needs for \code{match_buffer = TRUE}. At every supported
-sigma vector, the layers are smoothed at that vector's scales over the
-preparation footprint, standardized with that vector's training mean and
-standard deviation, and, with \code{raster_args = list(clamp = TRUE)}, clamped
-to that vector's training range. The model refit at that vector then
-predicts every cell, and the function keeps running lower and upper limits,
-two numbers per cell, so memory does not grow with the number of vectors.
-
-Each vector costs about one call of \code{\link[=kernel_scale.raster]{kernel_scale.raster()}} and one of
-\code{\link[=predict.multiScaleR]{predict.multiScaleR()}} on the map. The function maps the estimate first,
-then prints the number of vectors and an estimated time. Use \code{max_vectors}
-to map fewer vectors and \code{n_cores} to map them on parallel workers. Cells
-at the survey points reproduce the point limits when the points sit at
-cell centers and the inputs were prepared without distance bins
-(\code{bin = FALSE}); binning moves them slightly.
+sigma vector, the layers are smoothed at that vector's scales, standardized
+with that vector's training mean and standard deviation (and clamped to its
+training range with \code{raster_args = list(clamp = TRUE)}), and predicted by the
+model refit at that vector. Only running lower and upper limits are kept, so
+memory does not grow with the number of vectors. Each vector costs about one
+call of \code{\link[=kernel_scale.raster]{kernel_scale.raster()}} and one of \code{\link[=predict.multiScaleR]{predict.multiScaleR()}} on the
+map. The function prints the number of vectors and an estimated time before
+it starts.
 }
 
 \section{Coverage and when to trust the limits}{
-A coverage simulation checked how often each kind of interval held the
-true expected response at the fitted sites, in 18 scenarios: one or two
-Gaussian kernel scales, independent or correlated layers, Poisson counts or
-binary responses, and 75, 150, or 300 points, with 300 data sets each and
-the refit backend. The conditional limits from \code{predict()} covered 0.82 to
-0.92 against a nominal 0.95. Limits built as here, on a grid, covered 0.940
-to 0.961 in 17 of the 18 scenarios, and their median width was 1.10 to
-1.27 times that of the conditional limits. The exception was the hardest
-scenario, two correlated scales with counts at 300 points, where coverage
-was 0.937 even on a fully refined grid. With correlated scales, these
-limits can therefore fall 1 to 2 points short of nominal, even in
-well-sampled data. The shortfall came from data sets whose estimated scales
-lay far from the truth, not from the grid.
-
-Keep these limits in mind:
+In a simulation of 18 scenarios (one or two Gaussian scales, independent or
+correlated layers, Poisson or binary responses, 75 to 300 points, the refit
+backend), the conditional limits from \code{predict()} held the true expected
+response at the fitted sites in 0.82 to 0.92 of data sets against a nominal
+0.95. These limits held it in 0.940 to 0.961 in 17 scenarios and in 0.937 in
+the hardest one (two correlated scales, counts, 300 points), at 1.10 to 1.27
+times the conditional width. Keep in mind that:
 \itemize{
-\item They are pointwise. Each row's interval aims for \code{level} on its own. In
-the simulation, all of the first 50 sites were covered together in only
-47\% to 79\% of data sets, so they are not a band for a whole map at once.
-\item The coefficient part is a Wald approximation at each sigma vector, so the
-limits share its weaknesses, for example with few observations or near
-separation in a binary model.
-\item They describe the expected response, not a future observation, so they
-leave out observation noise.
-\item The simulation used one landscape, the refit backend, fitted sites, and at
-most two scales. Gaussian and negative binomial responses, new points,
-raster cells, and three or more scales were not simulated.
+\item they are pointwise, not a band for a whole map at once;
+\item the coefficient part is a Wald approximation at each sigma vector;
+\item they describe the expected response, not a future observation;
+\item Gaussian and negative binomial responses, new points, raster cells, and
+three or more scales were not simulated.
 }
 
 On the analytic backends, \code{predict(fit, uncertainty = "joint")} also adds
 scale uncertainty, by the delta method. It is refused under weak
 identification or competing scale modes, and it holds a scale at a search
-bound fixed. Those are the cases where scale uncertainty matters most, and
-these limits remain available in them.
+bound fixed, the cases where these limits matter most.
 }
 
 \section{Hard radii}{

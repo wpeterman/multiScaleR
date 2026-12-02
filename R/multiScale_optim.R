@@ -625,97 +625,54 @@
 #' # Choose starting values
 #'
 #' By default (`start_strategy = "grid"` and `par = NULL`), the refit backend
-#' first evaluates the log-likelihood at a coarse grid of sigma values,
-#' spaced evenly on the log scale between `min_D` and `max_D`: 7 values for
-#' one optimized scale, and 5 values per scale for two or three (25 or 125
-#' refits). With four or more scales it instead scans 7 values of each sigma
-#' in turn, holding the others at their best values so far (7 refits per
-#' scale). The search starts from the best of these points and works on the
-#' logarithm of sigma, with its first step limited so that no sigma changes
-#' by more than about 35%. Shapes of the `"expow"` kernel start at 2 and keep
-#' their own scale. `diagnostics(fit)$start_grid` stores the grid and its
-#' log-likelihoods, which also show whether other parts of the sigma range fit
-#' nearly as well. With a parallel search the grid is evaluated on the
-#' workers.
+#' first evaluates the log-likelihood at a coarse log-spaced grid of sigma
+#' values between `min_D` and `max_D`: 7 values for one scale, 5 per scale for
+#' two or three, and a scan of 7 values per scale for four or more. The search
+#' starts from the best of these points, works on the logarithm of sigma, and
+#' limits its first step so that no sigma changes by more than about 35%.
+#' `diagnostics(fit)$start_grid` stores the grid and its log-likelihoods, which
+#' also show whether other parts of the sigma range fit nearly as well. In a
+#' simulation with one or two Gaussian scales, a single start ended more than
+#' 0.5 log-likelihood units below the best optimum in 5.4% of fits and the grid
+#' start in 0.9%, with about the same number of refits.
 #'
-#' The grid guards against two weaknesses of a single start. The likelihood
-#' surface of a scale often has more than one peak, for example a weak peak
-#' at the smallest scales, two ridges when two layers are correlated, or flat
-#' shoulders with binary responses. And a search that begins far from the
-#' best peak can take its first step to the edge of the search range and
-#' climb the wrong peak from there. In a simulation with one or two Gaussian
-#' scales, Poisson or binary responses, and 75 to 300 sites, the single start
-#' ended more than 0.5 log-likelihood units below the best optimum in 5.4% of
-#' fits and the grid start in 0.9%, with about the same number of refits.
-#' Standard errors come from the same Hessian, in the same units, for either
-#' start.
-#'
-#' `start_strategy = "single"` keeps the earlier default: every scale starts
-#' at 0.275 times `max_D`, and the search works on sigma itself. A supplied
-#' `par` uses the same search from your values. A model that optimizes the
-#' radius of a landscape metric or an unweighted surface metric also keeps
-#' this single start by default. Such a hard radius has a stepped likelihood,
-#' which the grid start was not designed for; request
-#' `start_strategy = "screen"` there when two runs disagree.
-#'
-#' With `start_strategy = "screen"` and `par = NULL`, `multiScale_optim()`
-#' first scouts the sigma range with one-dimensional, log-spaced scans of each
-#' covariate. It then tests a few jittered starts with short searches that skip
-#' the Hessian. The marginal scans are serial, but the short searches use
-#' `n_cores` when you request a parallel search. Screening only chooses one
-#' starting vector for the single full search. On Windows those parallel
-#' screening searches use PSOCK workers, so the advice and the worker check
-#' under "Speed up the search" apply to them too. Call `set.seed()` before
-#' `multiScale_optim()` for reproducible screened starts.
+#' `start_strategy = "single"` starts every scale at 0.275 times `max_D` and
+#' searches on sigma itself, as does a supplied `par`. Models that optimize the
+#' radius of a landscape metric or an unweighted surface metric keep this
+#' single start by default, because their stepped likelihood does not suit the
+#' grid. Request `start_strategy = "screen"` there when two runs disagree.
+#' Screening scans each covariate's sigma range and tests a few jittered starts
+#' with short searches (on `n_cores` workers when requested) to choose one
+#' starting vector. Call `set.seed()` first for reproducible screened starts.
 #'
 #' To continue from an earlier fit, rebuild the inputs with `fit$next_run$max_D`
-#' and pass `fit$next_run$start_par` as `par`. Those starts are scaled to that
-#' `max_D`.
+#' and pass `fit$next_run$start_par` as `par`.
 #'
 #' # Speed up the search
 #'
-#' When [kernel_prep()] was run with `bin = TRUE` (the default),
-#' kernel-weighted covariates are computed from precomputed distance-binned
-#' summaries instead of every buffer cell at each evaluation. The cost of an
-#' evaluation then no longer depends on `max_D`, which usually speeds the
-#' search by an order of magnitude or more for large buffers, with a
-#' negligible binning approximation. Inputs created with
-#' `store_cell_data = FALSE` (lean mode) carry only the binned summaries; they
-#' still optimize, profile, and refit normally. Landscape-metric covariates
-#' always use the exact per-cell path and so need the cell-level data.
+#' With `bin = TRUE` in [kernel_prep()] (the default), kernel-weighted
+#' covariates come from distance-binned summaries, so an evaluation no longer
+#' depends on `max_D`, which usually speeds the search by an order of magnitude
+#' for large buffers. Lean inputs (`store_cell_data = FALSE`) carry only those
+#' summaries and still optimize, profile, and refit normally. Landscape-metric
+#' covariates need the cell-level data.
 #'
-#' A parallel search sends each worker one copy of the data its refits need
-#' (the binned summaries or cell-level data of the model's covariates, the
-#' model, and the model's data) and afterwards only candidate scales. Before
-#' the search, and before parallel screening, every worker refits the model
-#' once at the starting scales. `multiScale_optim()` stops if a worker fails,
-#' finds no finite log-likelihood, or disagrees with the main R session.
+#' A parallel search sends each worker one copy of the data its refits need,
+#' and every worker refits the model once before the search starts.
+#' `multiScale_optim()` stops if a worker fails or disagrees with the main R
+#' session. PSOCK workers, always used on Windows, start without the objects in
+#' your R session, so the model's fitting call must not name them. Write such
+#' inputs into the call, for example
+#' `eval(bquote(glmmTMB::glmmTMB(.(fml), data = md, family = .(fam))))`, use
+#' namespace-qualified functions such as `MASS::glm.nb()`, or use
+#' `n_cores = 1`.
 #'
-#' PSOCK workers, which are always used on Windows, start without the objects
-#' in your R session, so the model's fitting call must not name them. A fit
-#' run at top level as `glmmTMB(fml, data = md, family = fam)` names `fml` and
-#' `fam`, which the workers cannot find, and stops with an error that names
-#' the missing object. (The `data` argument is replaced at each refit, so
-#' `md` is not a problem.) Write such inputs into the call itself, for
-#' example with
-#' `eval(bquote(glmmTMB::glmmTMB(.(fml), data = md, family = .(fam))))`, or
-#' use `n_cores = 1`. Fit the starting model with namespace-qualified
-#' functions, such as `fitted_mod <- MASS::glm.nb(y ~ x, data = df)`, rather
-#' than relying on an attached package.
-#'
-#' Leave some processors idle when you refit `glmmTMB` models, such as the
-#' spatial-field models of
-#' `vignette("v11-spatial-fields", package = "multiScaleR")`. On a Windows
-#' laptop with 20 logical processors, `glmmTMB` refits, with or without
-#' random effects, ran 5 to 300 times slower once every logical processor was
-#' busy with other R work, often receiving only a few percent of a processor.
-#' `glm()` refits ran about twice as slowly under the same load. With 12 busy
-#' processes on the same machine, `glmmTMB` refits slowed no more than other R
-#' code. Keep `n_cores`, plus any other R jobs running at the same time, below
-#' the number of logical processors (`parallel::detectCores()`).
-#' [estimate_multiscale_ram()] reports a CPU-based worker limit in
-#' `max_cores_by_cpu`.
-#'
+#' Leave some processors idle when you refit `glmmTMB` models. On a Windows
+#' laptop with 20 logical processors, `glmmTMB` refits ran 5 to 300 times
+#' slower once every logical processor was busy, against about twice as slow
+#' for `glm()`. Keep `n_cores`, plus any other R jobs, below
+#' `parallel::detectCores()`. [estimate_multiscale_ram()] reports a CPU-based
+#' limit in `max_cores_by_cpu`.
 #' # Fit unmarked models with repeated sites
 #'
 #' When the rows of an `unmarked` model repeat spatial sites, for example a

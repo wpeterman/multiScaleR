@@ -180,30 +180,17 @@ after binning.
 }
 
 \section{Bin edges for cross-validation}{
-\code{\link[=cross_validate]{cross_validate()}}, \code{\link[=cross_validate_bayes]{cross_validate_bayes()}}, \code{\link[=cross_validate_mixed]{cross_validate_mixed()}},
-\code{\link[=cross_validate_field]{cross_validate_field()}}, and \code{\link[=cross_validate_clogit]{cross_validate_clogit()}} rebuild the
-distance bins inside every fold, so that the representative distance of
-each bin comes from the analysis points alone. Their bins span 0 to
-\code{max_D} plus half a cell diagonal, the farthest that the center of a cell
-intersecting the buffer can lie. These edges depend on \code{max_D} and the
-cell size only, never on the points.
-
-The default \code{bin_domain = "observed"} instead ends the bins at the largest
-cell distance around any point. A fold cannot reuse those bins, so it needs
-the cell data, and a lean object cannot be cross-validated. With
-\code{bin_domain = "envelope"}, the bins use the cross-validation edges, and
-\code{binned} also keeps, for each point, the sum of its cell distances and the
-number of its cells in every bin, and its starting kernel means. A fold
-then pools the distances of its own analysis points, and a lean object
-gives the same cross-validation results, to rounding error, as an object
-that keeps its cells. Preparation stops if a cell lies outside the
-envelope.
-
-The extra summaries add 12 bytes per point and bin, about 6\% of the bins
-with 13 kernel means and more with fewer. Because the edges move, a fit
-from envelope bins differs slightly from a fit from observed bins, within
-the approximation that binning itself makes. Use one rule for every model
-you compare.
+The cross-validation functions (\code{\link[=cross_validate]{cross_validate()}} and its variants) rebuild
+the distance bins inside every fold from the analysis points alone, with
+edges from 0 to \code{max_D} plus half a cell diagonal. The default
+\code{bin_domain = "observed"} ends the bins at the largest cell distance around
+any point, so a fold needs the cell data and a lean object cannot be
+cross-validated. With \code{bin_domain = "envelope"}, the bins use the
+cross-validation edges and keep per-point distance sums, so a lean object
+gives the same cross-validation results as one that keeps its cells.
+Preparation stops if a cell lies outside the envelope. The extra summaries
+add about 6\% to the bins, and a fit from envelope bins differs slightly from
+one from observed bins, so use one rule for every model you compare.
 }
 
 \section{Related preparation functions}{

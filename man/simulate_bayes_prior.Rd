@@ -98,14 +98,10 @@ never clipped and draws are never replaced.
 }
 
 \section{Check a computation with simulated data}{
-Simulation-based calibration (SBC) uses these simulations to check a
-computation method rather than a model. Simulate data sets with
-\code{return_parameters = TRUE}, put each simulated response into a copy of
-your data, refit it with the same priors and \code{method}, and record where
-each true parameter value falls among the posterior draws. When the
-computation is correct, these positions (ranks) are uniform over the
-simulations. The check covers only the data sets your priors imply, and it
-costs one fit per simulated data set.
+With \code{return_parameters = TRUE}, these simulations support
+simulation-based calibration of a computation method: refit each simulated
+data set with the same priors and \code{method}, and check that the true values
+fall among the posterior draws as often as they should.
 \code{vignette("v15-bayesian-computation", package = "multiScaleR")} reports
 what such checks showed for each method.
 }

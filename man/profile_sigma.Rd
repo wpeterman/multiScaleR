@@ -176,38 +176,22 @@ contains the estimate. See
 }
 
 \section{Slice or profile}{
-A slice answers a narrower question than a profile: how well would the
-data locate this scale if the other scales were known? When the layers are
-nearly independent, the two curves agree. When two layers are correlated,
-a change in one scale can be offset by a change in the other, so the
-profile is flatter than the slice, and the profile can show a second
-supported range where the layers trade roles. A slice then understates the
-uncertainty. In a simulation with two layers whose kernel means were
-correlated at about 0.92, the slice's 95\% range was 24\% to 39\% narrower
-than the profile's at the median, and it held the true scale in 38 of 50
-profiles, against 46 of 50 for the profile.
+A slice answers a narrower question than a profile: how well would the data
+locate this scale if the other scales were known? The two curves agree when
+the layers are nearly independent. When two layers are correlated, a change
+in one scale can be offset by a change in the other, so the profile is
+flatter than the slice and can show a second supported range where the
+layers trade roles. In a simulation with kernel means correlated at about
+0.92, the slice's 95\% range was 24\% to 39\% narrower than the profile's, and
+it held the true scale in 38 of 50 profiles against 46 of 50.
 
-Each profile value fixes sigma and refits every other scale, starting from
-the solution at the neighboring value and walking outward from the
-estimate. Any refit gives a log-likelihood that the profile can only
-exceed, so a warm-started value above the cutoff is enough to show that a
-sigma is supported. A value below the cutoff is rechecked from independent
-starts (the estimate and three spread values on the default backend, the
-stored starts on the analytic backends), and an improvement found there is
-passed on to the neighboring values. A \code{"joint_mixed"} profile refits from
-every eligible start of the fit at each value.
-
-A slice costs one refit per value. A profile costs an optimization of the
-other scales at each value: in tests with two or three covariates, about
-20 to 180 refits per value on the default backend, and 25 to 90
-evaluations of the analytic objective. On the default backend, profile
-refits stop at a relative tolerance of about 2e-7 (\code{factr = 1e9} in
-\code{\link[stats:optim]{stats::optim()}}), which moves values by less than 1e-6 log-likelihood
-units, and an exactly repeated refit reuses its stored likelihood. For slow
-models such as \code{unmarked} fits, use a coarse grid, \code{sigma_values}, or
-\code{n_cores}, which runs the two sides of each profile as separate warm
-chains.
-
+Each profile value fixes sigma and refits every other scale, warm-started
+from the neighboring value. A value that falls below the cutoff is rechecked
+from independent starts, and any improvement is passed on to its neighbors.
+A slice costs one refit per value. A profile costs an optimization at each
+value, about 20 to 180 refits on the default backend in tests with two or
+three covariates. For slow models such as \code{unmarked} fits, use a coarse
+grid, \code{sigma_values}, or \code{n_cores}.
 \strong{Zero-effect check.} Before it profiles a covariate, \code{method = "profile"}
 refits the model with that covariate's terms set to zero, with the other
 scales refit. That model fits equally well at every sigma of the

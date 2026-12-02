@@ -129,33 +129,18 @@
 #' **Profile limits.** A profile-likelihood interval for one parameter holds
 #' the values whose joint log-likelihood, with every other parameter refitted,
 #' stays within half the chi-square quantile of the maximum (1.92 units for a
-#' 95% interval). For each parameter the search starts at the estimate and
-#' moves outward on each side, on the log scale for sigma, until it first
-#' finds a value outside that cutoff. It then locates the crossing, which is
-#' the reported limit, so the limits bound the supported region around the
-#' estimate. After finding a limit, the search refits once at that side's
-#' search bound when the bound is finite. If the likelihood is within the
-#' cutoff again there, the `disconnected` column of `$parameters` is `TRUE` and
-#' the printed notes name the parameter. A second region is then also
-#' supported, for example the common scale (`kappa = 0`) under
-#' `scales = "footprint_scaled"`. Compare those structures directly with
-#' `anova()`.
-#'
-#' A limit at the search bound with `bound_limited = TRUE` means the likelihood
-#' stays within the cutoff all the way to that bound, so the bound is not a
-#' confidence limit. Widen `max_D` (and run [kernel_prep()] again) before you
-#' rely on it. A limit is `NA` when no refit could settle it, either because a
-#' refit failed before the cutoff was reached or because a refit found a
-#' higher likelihood than the joint fit. The second case also gives a warning,
-#' because the joint fit missed a better optimum. Refit with additional starts
-#' before you report it.
-#' Any refit with a valid likelihood below the cutoff shows that a value lies
-#' inside the interval, but a value can end the interval only when its refit
-#' converged. Refits start from the estimate, the optimizer's starting values,
-#' a start with every scale at the middle of its search range, and copies of
-#' these with `kappa = 0`. Later refits also start from the nearest solved
-#' point. Sampling the profile at a finite set of points can still miss a
-#' narrow dip in the likelihood.
+#' 95% interval). The search moves outward from the estimate on each side (on
+#' the log scale for sigma), locates the first crossing, and then refits once
+#' at that side's search bound. If the likelihood is within the cutoff again
+#' there, the `disconnected` column of `$parameters` is `TRUE` and a second
+#' region is supported, for example the common scale (`kappa = 0`) under
+#' `scales = "footprint_scaled"`. Compare those structures with `anova()`. A
+#' limit with `bound_limited = TRUE` is the search bound, not a confidence
+#' limit, so widen `max_D` (and run [kernel_prep()] again) before you rely on
+#' it. A limit is `NA` when no refit could settle it. When a refit found a
+#' higher likelihood than the joint fit, the function also warns, because the
+#' joint fit missed a better optimum. Refit with additional starts before you
+#' report it.
 #'
 #' **Component fits.** `$fits` holds one `multiScaleR` object per data set at
 #' the jointly estimated scales, with standard errors from the joint fit. Use

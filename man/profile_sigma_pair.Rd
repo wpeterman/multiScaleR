@@ -76,37 +76,27 @@ profile of one scale at a time cannot show. Plot the result with
 arguments and output may change.
 }
 \section{How the surface is computed}{
-Each cell fixes both scales and refits the model. With
-\code{method = "profile"}, the other scales and shapes are refit as well. The
-first cell is the estimate, and cells are solved outward from it, each
-starting from its solved neighbor. A cell that lies outside the joint
-region by less than 2 log-likelihood units is then rechecked from
-independent starts, so the boundary of the region does not depend on one
-starting path, and an improvement found there is carried to its neighbors.
-With exactly two scales there is nothing else to refit, so each cell is a
-single refit.
+Each cell fixes both scales and refits the model, and with
+\code{method = "profile"} any other scales and shapes as well. Cells are solved
+outward from the estimate, each starting from a solved neighbor, and cells
+just outside the region are rechecked from independent starts. The joint
+region uses a chi-square cutoff with 2 degrees of freedom (3.00
+log-likelihood units for 95\%), so it is wider along each axis than the
+one-scale interval from \code{summary(fit, profile = TRUE)}.
 
-The joint region uses a chi-square cutoff with 2 degrees of freedom,
-because it covers two scales at once. It is wider along each axis than the
-interval for one scale from \code{summary(fit, profile = TRUE)}, which uses 1
-degree of freedom (1.92 units for 95\%).
-
-\strong{How to read the surface.} A compact, round region means the data
-locate both scales and that the two estimates are nearly independent. A
-long diagonal region means the two scales trade off: a larger scale for one
-covariate can be offset by a smaller scale for the other. A cross-shaped or
-L-shaped region, or two separate regions, means either layer can carry the
-broad-scale effect while the other layer's scale is nearly free. Then
-report the alternatives rather than a single pair of estimates.
+\strong{How to read the surface.} A compact, round region means the data locate
+both scales. A long diagonal region means the two scales trade off. A
+cross-shaped or L-shaped region, or two separate regions, means either layer
+can carry the broad-scale effect, so report the alternatives rather than a
+single pair of estimates. For two copies of one layer, the surface is a
+mirror image across the diagonal, so read one side only.
 }
 
 \section{Cost}{
-The default 12 values per axis give 169 cells. With two scales, that is
-169 refits, a few seconds for a generalized linear model. With more scales
-and \code{method = "profile"}, each cell refits the other scales, which can
-take 20 to 60 refits per cell. Use a coarser grid, or \code{method = "slice"},
-for slow models such as \code{unmarked} fits.
-
+The default 12 values per axis give 169 cells, each one refit with two
+scales, which takes a few seconds for a generalized linear model. With more
+scales and \code{method = "profile"}, each cell can take 20 to 60 refits, so use
+a coarser grid or \code{method = "slice"} for slow models such as \code{unmarked} fits.
 Hard-radius covariates (landscape metrics, unweighted surface metrics, and
 \code{kernel = "fixed"}) and the \code{"conditional_logit"} and \code{"joint_mixed"}
 backends are not supported.
