@@ -506,7 +506,12 @@ fit_gdr_response_field <- function(model, coords, crs, range, cold_starts,
   }
   if (!all(eligible)) {
     record$status <- "failed"
-    stop("Every declared GDR field start must pass the unchanged fit and curvature gates; inspect audit_dir.", call. = FALSE)
+    # Name each failed start and the gates it failed, so a log from another
+    # machine (such as a CRAN check) shows the cause without the audit files.
+    failed <- vapply(which(!eligible), function(i) sprintf("%s (%s)", names(declared)[i],
+      .msr_gdr_start_failure(record$attempts[[i]])), character(1))
+    stop("Every declared GDR field start must pass the unchanged fit and curvature gates; ",
+      "inspect audit_dir. Failed: ", paste(failed, collapse = "; "), ".", call. = FALSE)
   }
   if (diff(range(values)) > 1e-5 || difference > 1e-3) {
     record$status <- "start_disagreement"
@@ -594,4 +599,39 @@ fit_gdr_response_field <- function(model, coords, crs, range, cold_starts,
 .msr_gdr_field_configuration_hash <- function(field) {
   .msr_gdr_hash(field[c("settings", "original_Z", "row_ids", "crs", "planned_bytes",
     "format_version", "diagnostics")])
+}
+
+# Describe why a declared GDR field start failed its eligibility gates: the
+# fit error, a nonzero convergence code, warnings raised during the fit, each
+# covariance condition that failed, or a gradient at or above 1e-3. `attempt`
+# is one element of the audit record's `attempts` list.
+.msr_gdr_start_failure <- function(attempt) {
+  if (!identical(attempt$status, "returned")) {
+    err <- if (is.null(attempt$error)) "unknown error" else attempt$error
+    return(paste("fit failed:", substr(err, 1L, 200L)))
+  }
+  why <- character()
+  if (!identical(as.integer(attempt$convergence), 0L))
+    why <- c(why, paste("convergence code", paste(attempt$convergence, collapse = " ")))
+  if (length(attempt$warnings))
+    why <- c(why, sprintf("%d warning(s), first: %s", length(attempt$warnings),
+      substr(attempt$warnings[[1L]], 1L, 160L)))
+  cv <- attempt$covariance
+  if (!identical(cv$status, "available")) {
+    flags <- c("pdHess", "fixed_covariance_positive_definite",
+      "joint_precision_positive_definite", "covariance_at_optimizer",
+      "covariance_at_current_latent_mode", "current_fixed_coordinates_at_optimizer",
+      "conditional_latent_precision_positive_definite", "conditional_latent_stationary")
+    bad <- flags[!vapply(flags, function(f) isTRUE(cv[[f]]), logical(1))]
+    gap <- cv$returned_value_gap
+    if (!(length(gap) == 1L && is.finite(gap) && gap < 1e-7))
+      bad <- c(bad, sprintf("returned_value_gap %s", format(signif(gap, 3))))
+    if (!length(bad)) bad <- "status unusable"
+    why <- c(why, paste("covariance:", paste(bad, collapse = ", ")))
+  }
+  gradient <- cv$maximum_absolute_gradient
+  if (!(length(gradient) == 1L && is.finite(gradient) && gradient < 1e-3))
+    why <- c(why, sprintf("max |gradient| %s", format(signif(gradient, 3))))
+  if (!length(why)) why <- "eligibility gate"
+  paste(why, collapse = "; ")
 }

@@ -1,0 +1,34 @@
+# fit_gdr_response_field() stops when a declared start fails its eligibility
+# gates. The error names each failed start and gate, through
+# .msr_gdr_start_failure(), so a check log from another machine shows the
+# cause without the audit files.
+
+test_that("a failed GDR field start names the gates it failed", {
+  describe <- multiScaleR:::.msr_gdr_start_failure
+  ok_cov <- list(status = "available", pdHess = TRUE,
+    fixed_covariance_positive_definite = TRUE,
+    joint_precision_positive_definite = TRUE, covariance_at_optimizer = TRUE,
+    covariance_at_current_latent_mode = TRUE,
+    current_fixed_coordinates_at_optimizer = TRUE,
+    conditional_latent_precision_positive_definite = TRUE,
+    conditional_latent_stationary = TRUE, returned_value_gap = 0,
+    maximum_absolute_gradient = 1e-5)
+
+  # A fit that stopped with an error reports the error.
+  expect_identical(describe(list(status = "failed", error = "boom")), "fit failed: boom")
+
+  # A nonzero code, warnings, failed covariance conditions, a misaligned
+  # value, and a large gradient are each named.
+  bad_cov <- utils::modifyList(ok_cov, list(status = "unusable", pdHess = FALSE,
+    returned_value_gap = 3e-6, maximum_absolute_gradient = 2e-3))
+  msg <- describe(list(status = "returned", convergence = 1L,
+    warnings = c("NaNs produced", "another"), covariance = bad_cov))
+  expect_match(msg, "convergence code 1", fixed = TRUE)
+  expect_match(msg, "2 warning(s), first: NaNs produced", fixed = TRUE)
+  expect_match(msg, "covariance: pdHess, returned_value_gap 3e-06", fixed = TRUE)
+  expect_match(msg, "max |gradient| 0.002", fixed = TRUE)
+
+  # A record that passes every gate falls back to a generic label.
+  expect_identical(describe(list(status = "returned", convergence = 0L,
+    covariance = ok_cov)), "eligibility gate")
+})
