@@ -703,6 +703,19 @@
 #' functions, such as `fitted_mod <- MASS::glm.nb(y ~ x, data = df)`, rather
 #' than relying on an attached package.
 #'
+#' Leave some processors idle when you refit `glmmTMB` models, such as the
+#' spatial-field models of
+#' `vignette("v11-spatial-fields", package = "multiScaleR")`. On a Windows
+#' laptop with 20 logical processors, `glmmTMB` refits, with or without
+#' random effects, ran 5 to 300 times slower once every logical processor was
+#' busy with other R work, often receiving only a few percent of a processor.
+#' `glm()` refits ran about twice as slowly under the same load. With 12 busy
+#' processes on the same machine, `glmmTMB` refits slowed no more than other R
+#' code. Keep `n_cores`, plus any other R jobs running at the same time, below
+#' the number of logical processors (`parallel::detectCores()`).
+#' [estimate_multiscale_ram()] reports a CPU-based worker limit in
+#' `max_cores_by_cpu`.
+#'
 #' # Fit unmarked models with repeated sites
 #'
 #' When the rows of an `unmarked` model repeat spatial sites, for example a

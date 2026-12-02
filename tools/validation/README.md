@@ -142,3 +142,10 @@ remain identical; report that scope rather than replaying unchanged numerical
 qualification or claiming new mathematical coverage.
 
 The explicit `unmarked_prediction` profile selects the five native unmarked/GDR prediction, trained-recipe and raster guard files. Use it for fast feedback in that area; the broader `native_prediction` profile remains available across model classes. The small profile has the exact file selection exercised by the installed GDR prediction qualification. It does not replace the complete release gate or narrow automatic source-dependency selection.
+
+## Simulation-based calibration of Bayesian fits
+
+`sbc/` holds the simulation-based calibration (SBC) harness for
+`multiScale_bayes()`: `sbc_bayes()` with `summary()` and `plot()` methods, the
+rank statistics, and a command-line driver for long runs. It needs no Python
+runner. See `sbc/README.md`.

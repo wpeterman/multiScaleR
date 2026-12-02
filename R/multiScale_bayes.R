@@ -112,6 +112,30 @@
 #' `vignette("v15-bayesian-computation", package = "multiScaleR")` compares
 #' the methods on one model and shows what to do when a fit struggles.
 #'
+#' Simulation-based calibration (SBC) checked the methods on the bundled
+#' annual design (100 site-year counts, one habitat layer). Each check drew
+#' parameters from the priors, simulated counts, and refitted them, so the
+#' central 95% intervals of a calibrated method hold the true values in about
+#' 95% of the simulated data sets. NUTS showed no detectable miscalibration,
+#' either with one shared scale (90 data sets) or with annual scales, a
+#' between-year SD, NB2 counts, and site effects (198 data sets, coverage
+#' 0.91 to 0.97 for 24 quantities). Slice sampling passed with one shared
+#' scale (59 data sets), although about half of its fits at the default
+#' length failed their own checks. Joint Laplace and uncorrected marginal
+#' Laplace failed for group SDs. Their intervals held the site-effect SD in
+#' 3% of the data sets, against 93% for NUTS, and the NB2 size in 42% and
+#' 44%. Joint Laplace also held the between-year SD in only 69%. `summary()`
+#' therefore marks the group SDs of these fits as exploratory, and the NB2
+#' size too when the model has group SDs, and repeats the caution in a
+#' message. The
+#' importance-corrected marginal method was the only approximation that
+#' passed (83 data sets, coverage 0.89 to 0.99), and it took longer than NUTS
+#' (117 against 73 seconds per fit, on average). About 90 data sets detect a
+#' posterior shifted by half its SD almost every time but one whose SD is 10%
+#' too small only about one time in six, so a pass rules out large errors
+#' only. Two designs do not establish calibration in general, and
+#' `inference_metadata$uncertainty$calibration` remains `"not_established"`.
+#'
 #' Preparation, NUTS, slice sampling, and joint Laplace accept several
 #' landscape predictors and additive or crossed random intercepts. Marginal
 #' Laplace, with or without importance correction, needs exactly one
@@ -361,6 +385,18 @@
 #'   scale, or `NULL` for Poisson and binomial models.
 #' * `diagnostics`: the fit's stored checks, described on the class page
 #'   [multiScaleR_bayes-class].
+#' * `group_sd_caution`: present only for joint Laplace and uncorrected
+#'   marginal Laplace fits of models with group SDs. A sentence that names
+#'   the group-SD terms whose intervals to treat as exploratory. The
+#'   `group_sd` tables of these fits gain a logical column `exploratory`,
+#'   `TRUE` on every row. No row is dropped and no number changes. See
+#'   "Choose a computation method" for the evidence.
+#' * `dispersion_caution`: present only when such a fit is of an NB2 model. A
+#'   sentence that says to treat the NB2 size as exploratory. The
+#'   `dispersion` table gains the same `exploratory` column.
+#'
+#' For these fits, `summary()` also repeats the cautions in a message, which
+#' `suppressMessages()` silences.
 #'
 #' Summary intervals are marginal central 95% intervals for individual
 #' quantities, not a joint band. `mean` and `sd` are summaries of the draws.

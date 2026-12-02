@@ -4,7 +4,12 @@
 \alias{simulate_bayes_prior}
 \title{Simulate Prior Predictive Responses and Landscape Scales}
 \usage{
-simulate_bayes_prior(object, nsim = 100L, seed = NULL)
+simulate_bayes_prior(
+  object,
+  nsim = 100L,
+  seed = NULL,
+  return_parameters = FALSE
+)
 }
 \arguments{
 \item{object}{A \code{\link[=multiScale_bayes]{multiScale_bayes()}} object. An object from
@@ -17,6 +22,12 @@ memory.}
 
 \item{seed}{Optional positive integer simulation seed. Your own
 random-number state is restored afterward, even when simulation fails.}
+
+\item{return_parameters}{Logical. \code{FALSE} (default) returns the simulated
+data only. \code{TRUE} also returns the complete set of parameter values
+behind each simulated data set, which simulation-based calibration needs
+(see "Check a computation with simulated data"). A given \code{seed} gives the
+same responses either way.}
 }
 \value{
 A list with these elements.
@@ -39,6 +50,15 @@ exponentiate medians and interval limits to read them as distances.
 \item \code{observation_ids}: the prepared landscape ID of each observation, in
 the row order of \code{responses} and \code{means}.
 \item \code{priors}: the complete prior settings used, with defaults filled in.
+\item \code{parameters} (only with \code{return_parameters = TRUE}): a list with one
+element per simulated data set, named like the columns of \code{responses}.
+Each element is a named list of seven numeric vectors laid out like
+\code{object$parameters}, on the internal scales that "Find each parameter"
+in \link[=multiScaleR_bayes-class]{multiScaleR_bayes} describes. Response coefficients are on
+the link scale, scale intercepts are
+\code{log(distance / specification$unit_conv)}, group deviations are
+standard-normal coordinates, and group SDs and the dispersion are on
+the log scale.
 }
 }
 \description{
@@ -77,6 +97,19 @@ nonfinite value stops with an error that names the replicate. Values are
 never clipped and draws are never replaced.
 }
 
+\section{Check a computation with simulated data}{
+Simulation-based calibration (SBC) uses these simulations to check a
+computation method rather than a model. Simulate data sets with
+\code{return_parameters = TRUE}, put each simulated response into a copy of
+your data, refit it with the same priors and \code{method}, and record where
+each true parameter value falls among the posterior draws. When the
+computation is correct, these positions (ranks) are uniform over the
+simulations. The check covers only the data sets your priors imply, and it
+costs one fit per simulated data set.
+\code{vignette("v15-bayesian-computation", package = "multiScaleR")} reports
+what such checks showed for each method.
+}
+
 \examples{
 example <- readRDS(system.file("extdata", "bayesian-annual-example.rds",
   package = "multiScaleR"))
@@ -92,6 +125,11 @@ range(vapply(prior$responses, function(y) mean(y == 0), numeric(1)))
 # Prior range of sigma for each year, in meters
 exp(apply(prior$log_scales$habitat, 1, stats::quantile, c(.025, .5, .975)))
 # These are prior scale intervals, not posterior estimates or evidence of fit.
+
+# Keep the parameter values behind each simulated data set
+truth <- simulate_bayes_prior(prepared, nsim = 2, seed = 64,
+  return_parameters = TRUE)
+exp(truth$parameters$sim_1$log_scale_sd)  # between-year SD of log sigma
 }
 \seealso{
 \code{\link[=multiScale_bayes]{multiScale_bayes()}}, \code{\link[=simulate.multiScaleR_bayes]{simulate.multiScaleR_bayes()}},

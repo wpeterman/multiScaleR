@@ -111,6 +111,31 @@
 #' set proportion (by default 90 percent) of the kernel's total weight, which
 #' is usually the easiest number to report. See [multiScaleR-kernels].
 #'
+#' # Read intervals from a spatial-field fit
+#'
+#' For a `glmmTMB` model with a spatial field (see
+#' `vignette("v11-spatial-fields", package = "multiScaleR")`), the sigma `SE`
+#' and the Wald limits in `summary(fit)` are approximate. They come from the
+#' curvature of the log-likelihood at the estimate. The coefficient standard
+#' errors of `opt_mod` come from the native `glmmTMB` fit and condition on the
+#' estimated sigma, so they leave out its uncertainty. Wald intervals for the
+#' field SD and range, if you compute them, come from the final `glmmTMB` fit
+#' alone.
+#'
+#' A simulation study measured these intervals in one design: 100 fixed survey
+#' points, one landscape layer with a Gaussian kernel and a true sigma of
+#' 500 m, an exponential field independent of the covariates, and Poisson or
+#' binary responses (six scenarios, 200 data sets each). Nominal 95% Wald
+#' intervals held the true sigma in 85% to 92% of the data sets that returned
+#' one, the
+#' landscape coefficient in 82% to 92%, and the intercept in 70% to 92%. Binary
+#' fits returned no sigma interval in 81 of 400 data sets. Median estimates of
+#' the field SD and range fell below their true values in every scenario, and
+#' their Wald intervals were unavailable in 222 of 2,400 cases and had an
+#' infinite upper limit in 63 more. Coverage of profile limits, and for other
+#' landscapes, sample sizes, and fields correlated with the covariates, is
+#' unknown.
+#'
 #' # Functions that read the object
 #'
 #' | Function | What it gives you |

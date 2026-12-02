@@ -61,7 +61,8 @@ safe to report.
 
 You will check a model before fitting, run a short pilot, read its
 diagnostics, compare five computations of one model, check a probability from
-a fast approximation, and work through what to do when a fit struggles. Every result shown is stored in the package, so
+a fast approximation, see what simulation-based calibration showed about each
+method, and work through what to do when a fit struggles. Every result shown is stored in the package, so
 nothing here needs sampling software. Read
 `vignette("v13-bayesian-scales", package = "multiScaleR")` first for priors and
 model fitting.
@@ -381,7 +382,9 @@ scale probabilities, the largest difference from NUTS was 0.033. Matching NUTS
 is not the same as a calibrated interval. In one repeated-site Poisson design,
 90% intervals for the first year's scale held the true value in 39 of 48 data
 sets for the corrected fits and 38 of 48 for NUTS. The evidence covers those
-designs only.
+designs only. A Bayesian interval is not expected to reach its stated level at
+one fixed set of true values, so these counts neither establish nor refute
+calibration. "Check that a computation is calibrated" below tests it directly.
 
 ## Check one probability from an uncorrected approximation
 
@@ -418,6 +421,165 @@ Laplace fits and 21 of 67 for marginal fits, and it never marked a real
 difference as within tolerance. Most checks, 448 of 630, were unresolved,
 including every one in models with repeated site effects. Expect
 `"unresolved"` often, and read it as "not checked", not as "close enough".
+
+# Check that a computation is calibrated
+
+A posterior is *calibrated* when its intervals contain the true values at
+their stated rate across the data sets the model can produce. A central 95%
+interval should miss the truth in about 5% of them, no more and no less.
+Simulation-based calibration (SBC) checks this for a computation method
+(Talts et al. 2018; Modrák et al. 2025). It repeats four steps many times.
+
+1. Draw every parameter from its prior, as `simulate_bayes_prior()` does.
+2. Simulate a response from those parameters.
+3. Fit the simulated data with the same priors and the same computation.
+4. Record where each true value falls among the posterior draws, as a rank.
+
+If the computation is correct, every rank is equally likely, so a histogram of
+the ranks is flat and their empirical cumulative distribution follows the
+diagonal. A U-shaped histogram means the posterior is too narrow, a hump means
+it is too wide, and a slope means it is shifted. The joint log likelihood of
+the simulated data is ranked as well, because it reacts when a computation
+ignores part of the data, which parameter ranks alone can miss (Modrák et al.
+2025).
+
+SBC checks the computation, not the model. It says nothing about whether the
+model fits your data, and it covers only the range of data sets that the
+priors imply.
+
+## Run one replicate
+
+`simulate_bayes_prior(return_parameters = TRUE)` keeps the parameter values
+behind each simulated data set, which step 4 compares with the posterior. The
+chunk below runs one replicate for the model of this vignette.
+
+```{r sbc-replicate, eval = FALSE}
+# beta_sd = 1 keeps simulated counts plausible; other priors stay at defaults
+sbc_priors <- list(scale_median = 250, beta_sd = 1)
+sbc_model  <- multiScale_bayes(response, inputs, dat, scales = scales,
+                               row_id = "site_year", family = "nbinom2",
+                               priors = sbc_priors, method = "prepare")
+
+# Steps 1 and 2: draw parameters from the priors and simulate counts
+truth   <- simulate_bayes_prior(sbc_model, nsim = 1, seed = 1001,
+                                return_parameters = TRUE)
+sim_dat <- dat
+sim_dat$count <- truth$responses$sim_1
+
+# Step 3: refit the simulated counts with the same priors and computation
+sim_fit <- multiScale_bayes(response, inputs, sim_dat, scales = scales,
+                            row_id = "site_year", family = "nbinom2",
+                            priors = sbc_priors, method = "sample",
+                            seed = 1002)
+
+# Step 4: where does the true site-effect SD fall among the draws?
+true_sd <- exp(truth$parameters$sim_1$log_response_sd)
+mean(exp(sim_fit$draws$log_response_sd[, 1]) < true_sd)  # fractional rank
+```
+
+One replicate says almost nothing. Over a few hundred simulated data sets, the
+fractional ranks of a calibrated computation spread evenly between 0 and 1.
+The checks reported below ranked each truth among 99 draws spread evenly
+through each fit, tested the ranks for uniformity with a simultaneous band
+around their empirical cumulative distribution (Säilynoja et al. 2022), and
+recorded how often central 95% intervals held the truth. The scripts that ran
+them are in the `tools/validation/sbc` folder of the package's source
+repository. One run of 200 NUTS fits of this model took about four hours on
+one process.
+
+## What the checks showed
+
+Every check used the annual example design of this vignette (100 site-year
+rows, one habitat layer prepared with `min_D` of 100 m and `max_D` of
+1,200 m), with `scale_median = 250`, `beta_sd = 1`, and the other priors at
+their defaults.
+
+| Model | Computation | Simulated data sets | Quantities that failed | 95% interval coverage |
+|:------|:------------|--------------------:|:-----------------------|:----------------------|
+| One shared scale, Poisson | NUTS (`"sample"`) | 90 | 0 of 4 | 0.92 to 0.97 |
+| One shared scale, Poisson | Slice | 59 | 0 of 4 | 0.90 to 0.97 |
+| One shared scale, Poisson | Joint Laplace | 600 | 3 of 4 | Sigma 0.90, habitat coefficient 0.91 |
+| One shared scale, binary | Joint Laplace | 400 | 1 of 4 | Habitat coefficient 0.89, sigma 0.93 |
+| Annual scales, NB2 with site effects | NUTS | 198 | 0 of 24 | 0.91 to 0.97 |
+| Annual scales, NB2 with site effects | Joint Laplace | 198 | 15 of 24 | Site-effect SD 0.03, NB2 size 0.42, between-year SD 0.69, typical scale 0.81 |
+| Annual scales, NB2 with site effects | Marginal Laplace | 198 | 8 of 24 | Site-effect SD 0.03, NB2 size 0.44, between-year SD 0.88, typical scale 0.94 |
+| Annual scales, NB2 with site effects | Marginal Laplace, importance-corrected | 83 | 0 of 24 | 0.89 to 0.99 |
+
+**How to read the table:** Each row is one SBC run. The annual model is the
+one this vignette fits, with a scale for each year, a between-year SD, and a
+random intercept for each site. A quantity failed when the uniformity test of
+its ranks gave p < 0.05 after a Bonferroni correction across the run's
+quantities. With one shared scale there are 4 quantities (the two
+coefficients, the log scale, and the log likelihood). The annual model adds
+year effects, each year's scale, the group SDs, the NB2 size, and some
+standardized group effects, for 24. The last column is the share of simulated
+data sets whose central 95% interval held the true value, which should be near
+0.95. It shows the range over all quantities for rows that passed and selected
+quantities for rows that failed. Near 0.95, its Monte Carlo standard error is
+about 0.01 with 400 or 600 data sets and 0.02 to 0.03 with 59 to 198.
+
+A pass shows only that the check found nothing, and small runs find only
+large errors. With 90 data sets, the uniformity test would catch a posterior
+shifted by half of its SD 99% of the time and one shifted by 0.3 SD 62% of the
+time, but a posterior 20% too narrow only 45% of the time and one 10% too
+narrow 16% of the time. With 83 data sets the chances are slightly lower, and
+with 600 a posterior 10% too narrow is caught 67% of the time.
+
+By method, the runs showed the following.
+
+- **NUTS** showed no detectable miscalibration in either design. In the
+  annual model, 1 of 24 quantities fell below p = 0.05, about what chance
+  alone produces, and none after the correction.
+- **Slice sampling** passed with one shared scale. This check found that
+  slice chains for Poisson models could stay near their starting coefficients,
+  where 95% intervals held the coefficients in only 77% to 78% of 60 data
+  sets. The table shows the sampler after the start was corrected. Mixing
+  stays slow, since 27 of the 59 fits failed the package's own checks at the
+  default length, so NUTS remains the better sampler.
+- **Joint Laplace** was mildly off with one shared scale, where its sigma
+  posterior was too narrow, and badly off in the annual model. There its
+  intervals held the site-effect SD in 3% of data sets and the NB2 size in
+  42%. It still passed its own numerical checks in 194 of the 198 fits.
+- **Uncorrected marginal Laplace** missed the site-effect SD and the NB2 size
+  as badly as joint Laplace did, and its between-year SD sat slightly low. Its
+  annual scales were close to nominal (0.92 for 2021 and 0.94 for the typical
+  scale).
+- **The importance-corrected marginal method** was the only approximation that
+  passed in the annual model, and 73 of its 83 fits passed their own weight
+  checks. It took longer than NUTS, 117 against 73 seconds per fit on
+  average, so for a model this size it saves no time.
+
+The approximations miss the group SDs for a structural reason. Each site's
+effect is stored as the site SD times a standard-normal value. A larger SD
+lets all 25 of those values shrink toward zero at once, which raises the
+posterior density, so the peak of the joint posterior sits at a larger SD than
+most of the posterior mass. A Gaussian curve centered at that peak inherits
+the shift, and the posterior of the site-effect SD sat above the true value in
+nearly every simulated data set. A larger site SD then absorbs variation that
+the NB2 size would otherwise describe, so the size is overstated too. The
+marginal method integrates the between-year SD on a grid but treats the site
+SD as joint Laplace does, so it fails the same way for the site SD.
+
+For joint Laplace and uncorrected marginal Laplace fits, `summary()` marks
+these group SDs, and the NB2 size of an NB2 model. Each group-SD table, and
+the `dispersion` table of an NB2 model, gains a column `exploratory`, set to
+`TRUE`. The summary gains `group_sd_caution`, a sentence that names the
+terms, and `dispersion_caution` for the NB2 size, and `summary()` repeats
+both in a message. The estimates themselves are unchanged.
+
+These checks share one design: one Gaussian-kernel habitat layer, 100 site-year
+rows, and one set of priors. Other landscapes, kernels, several landscape
+predictors, scale covariates, crossed random effects, splines, and Gaussian
+responses were not checked, and binary responses were checked only with joint
+Laplace and one shared scale.
+
+> **What this means for your study.** Report intervals from NUTS. Treat the
+> approximations as exploratory, as the help page says, and check any number
+> you report from them against a sampled fit. Do not report a group SD from
+> joint Laplace or uncorrected marginal Laplace. These checks cover one design
+> and the data sets its priors imply, so they do not show that intervals are
+> calibrated for your study, and every fit still records
+> `inference_metadata$uncertainty$calibration` as `"not_established"`.
 
 # Check the precision of the numbers you report
 
@@ -539,9 +701,19 @@ fast_fit <- multiScale_bayes(response, inputs, dat, scales = scales,
                              priors = priors, method = "laplace",
                              laplace_draws = 2000, seed = 527001)
 fast_fit$diagnostics                      # numerical checks only
+fast_sum <- summary(fast_fit)             # a message names the exploratory parts
+fast_sum$group_sd_caution                 # group SDs to treat as exploratory
+fast_sum$dispersion_caution               # the NB2 size, too
 diagnose_bayes_laplace(fast_fit, thresholds = list(habitat = c(150, 350)),
                        candidates = 65536, seed = 127)$probabilities
                                           # "unresolved" means not checked
+
+# 6. One replicate of a calibration check (repeat a few hundred times)
+truth <- simulate_bayes_prior(prepared, nsim = 1, seed = 1001,
+                              return_parameters = TRUE)
+sim_dat <- dat
+sim_dat$count <- truth$responses$sim_1    # refit sim_dat with the same method,
+                                          # then rank each truth among the draws
 ```
 
 ## Summary of key functions
@@ -555,6 +727,7 @@ diagnose_bayes_laplace(fast_fit, thresholds = list(habitat = c(150, 350)),
 | `diagnose_bayes_probabilities()` | Report the probability that a scale is at or below a threshold, with its Monte Carlo error |
 | `diagnose_bayes_laplace()` | Check such a probability from an uncorrected approximation against a reweighted reference |
 | `posterior_scales()` | Summarize scales in map units. `estimator = "weighted"` uses importance weights |
+| `simulate_bayes_prior()` | Simulate data sets from the priors. `return_parameters = TRUE` keeps the true values that a calibration check ranks |
 
 ## See also
 
@@ -567,3 +740,20 @@ diagnose_bayes_laplace(fast_fit, thresholds = list(habitat = c(150, 350)),
 - **`vignette("v01-quickstart", package = "multiScaleR")`**, the core workflow.
 - The help page `?"multiScaleR-glossary"` defines the terms used in these
   vignettes.
+
+# References
+
+Modrák, M., Moon, A. H., Kim, S., Bürkner, P., Huurre, N., Faltejsková, K.,
+Gelman, A., & Vehtari, A. (2025). Simulation-based calibration checking for
+Bayesian computation: The choice of test quantities shapes sensitivity.
+*Bayesian Analysis*, 20(2), 461–488. <https://doi.org/10.1214/23-BA1404>
+
+Säilynoja, T., Bürkner, P.-C., & Vehtari, A. (2022). Graphical test for
+discrete uniformity and its applications in goodness-of-fit evaluation and
+multiple sample comparison. *Statistics and Computing*, 32(2), 32.
+<https://doi.org/10.1007/s11222-022-10090-6>
+
+Talts, S., Betancourt, M., Simpson, D., Vehtari, A., & Gelman, A. (2018).
+Validating Bayesian inference algorithms with simulation-based calibration.
+arXiv preprint arXiv:1804.06788, not peer reviewed.
+<https://doi.org/10.48550/arXiv.1804.06788>

@@ -1,6 +1,57 @@
 multiScaleR (development version)
 ---------------------------------
 
+* `summary()` of a `multiScale_bayes()` fit from joint Laplace
+  (`method = "laplace"`) or uncorrected marginal Laplace now marks its group
+  SDs as exploratory, and the NB2 size of an NB2 model. Each `group_sd`
+  table, and the `dispersion` table of an NB2 model, gains a logical column
+  `exploratory`. New last elements, `group_sd_caution` and
+  `dispersion_caution`, name the quantities and point to NUTS, and
+  `summary()` repeats them in a message. No row is dropped and no number
+  changes. In simulation-based calibration of the bundled annual design,
+  central 95% intervals from either approximation held the site-effect SD in
+  3% of simulated data sets, against 93% for NUTS, and the NB2 size in 42%
+  and 44%, against 92%.
+
+* `simulate_bayes_prior()` gains `return_parameters = FALSE`. With `TRUE`,
+  the result adds `parameters`, the complete parameter list behind each
+  simulated data set, laid out like `object$parameters`, which a
+  simulation-based calibration check needs. The responses for a given seed
+  are unchanged.
+
+* `vignette("v15-bayesian-computation")` has a new section, "Check that a
+  computation is calibrated", that explains simulation-based calibration and
+  reports it for every method on the bundled annual design. NUTS and the
+  corrected slice sampler showed no detectable miscalibration. Joint Laplace
+  and uncorrected marginal Laplace failed for group SDs (95% coverage of the
+  site-effect SD 0.03, of the NB2 size 0.42 and 0.44). The
+  importance-corrected marginal method was the only approximation that
+  passed (83 data sets), and it took longer per fit than NUTS. `?multiScale_bayes`
+  summarizes the evidence under "Choose a computation method", and
+  `inference_metadata` still records calibration as `"not_established"`. The
+  harness that produced the evidence is a developer script in
+  `tools/validation/sbc/` of the source repository, not an export. The
+  vignette's stored slice-sampling runs were regenerated with the corrected
+  slice-sampler start; they still fail their checks, as the text says.
+
+* `?multiScale_optim` ("Speed up the search") now advises leaving some
+  processors idle when you refit `glmmTMB` models. On a Windows laptop with
+  20 logical processors, `glmmTMB` refits ran 5 to 300 times slower once
+  every logical processor was busy with other R work, while `glm()` refits
+  ran about twice as slowly. Keep `n_cores`, plus any other R jobs, below the
+  number of logical processors.
+
+* `vignette("v11-spatial-fields")` has a new section, "Know how far to trust
+  the intervals", that replaces the statement that coverage with a spatial
+  field had not been evaluated. In 1,200 simulated data sets (100 points, one
+  layer, true sigma 500 m, an exponential field independent of the
+  covariates, Poisson or binary responses), sigma estimates were close to the
+  truth, but 95% Wald intervals held sigma in 85% to 92% of data sets, the
+  landscape coefficient in 82% to 92%, and the intercept in 70% to 92%. Fits
+  that left out the field did far worse. The fit-object help
+  (`?"multiScaleR-class"`) describes these intervals as approximate and states
+  the limits of the evidence.
+
 * New experimental `kernel_shape_check()` asks whether the data agree with a
   fitted kernel's shape. For one kernel-mean covariate of a `stats::glm()`
   fit from the default refit backend (Poisson, binomial, or Gaussian), it

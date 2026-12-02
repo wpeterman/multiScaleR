@@ -13,6 +13,11 @@
 #'   memory.
 #' @param seed Optional positive integer simulation seed. Your own
 #'   random-number state is restored afterward, even when simulation fails.
+#' @param return_parameters Logical. `FALSE` (default) returns the simulated
+#'   data only. `TRUE` also returns the complete set of parameter values
+#'   behind each simulated data set, which simulation-based calibration needs
+#'   (see "Check a computation with simulated data"). A given `seed` gives the
+#'   same responses either way.
 #'
 #' @return A list with these elements.
 #'   * `responses`: a data frame with one row per prepared observation and
@@ -33,6 +38,15 @@
 #'   * `observation_ids`: the prepared landscape ID of each observation, in
 #'     the row order of `responses` and `means`.
 #'   * `priors`: the complete prior settings used, with defaults filled in.
+#'   * `parameters` (only with `return_parameters = TRUE`): a list with one
+#'     element per simulated data set, named like the columns of `responses`.
+#'     Each element is a named list of seven numeric vectors laid out like
+#'     `object$parameters`, on the internal scales that "Find each parameter"
+#'     in [multiScaleR_bayes-class] describes. Response coefficients are on
+#'     the link scale, scale intercepts are
+#'     `log(distance / specification$unit_conv)`, group deviations are
+#'     standard-normal coordinates, and group SDs and the dispersion are on
+#'     the log scale.
 #'
 #' @details
 #' # Read the simulations
@@ -65,6 +79,19 @@
 #' nonfinite value stops with an error that names the replicate. Values are
 #' never clipped and draws are never replaced.
 #'
+#' # Check a computation with simulated data
+#'
+#' Simulation-based calibration (SBC) uses these simulations to check a
+#' computation method rather than a model. Simulate data sets with
+#' `return_parameters = TRUE`, put each simulated response into a copy of
+#' your data, refit it with the same priors and `method`, and record where
+#' each true parameter value falls among the posterior draws. When the
+#' computation is correct, these positions (ranks) are uniform over the
+#' simulations. The check covers only the data sets your priors imply, and it
+#' costs one fit per simulated data set.
+#' `vignette("v15-bayesian-computation", package = "multiScaleR")` reports
+#' what such checks showed for each method.
+#'
 #' @seealso [multiScale_bayes()], [simulate.multiScaleR_bayes()],
 #'   [posterior_scales()];
 #'   `vignette("v13-bayesian-scales", package = "multiScaleR")`.
@@ -83,11 +110,18 @@
 #' # Prior range of sigma for each year, in meters
 #' exp(apply(prior$log_scales$habitat, 1, stats::quantile, c(.025, .5, .975)))
 #' # These are prior scale intervals, not posterior estimates or evidence of fit.
+#'
+#' # Keep the parameter values behind each simulated data set
+#' truth <- simulate_bayes_prior(prepared, nsim = 2, seed = 64,
+#'   return_parameters = TRUE)
+#' exp(truth$parameters$sim_1$log_scale_sd)  # between-year SD of log sigma
 #' @export
-simulate_bayes_prior <- function(object, nsim = 100L, seed = NULL) {
+simulate_bayes_prior <- function(object, nsim = 100L, seed = NULL,
+                                 return_parameters = FALSE) {
   if (!inherits(object, "multiScaleR_bayes"))
     stop("object must be a multiScaleR_bayes object.", call. = FALSE)
   validate_scalar_numeric(nsim, "nsim", integerish = TRUE, lower = 1)
+  validate_scalar_logical(return_parameters, "return_parameters")
   if (!is.null(seed)) {
     validate_scalar_numeric(seed, "seed", integerish = TRUE, lower = 1,
       upper = .Machine$integer.max)
@@ -106,6 +140,9 @@ simulate_bayes_prior <- function(object, nsim = 100L, seed = NULL) {
   log_scales <- lapply(spec$scales, function(sm)
     matrix(NA_real_, length(sm$representatives), nsim,
       dimnames = list(sm$labels, paste0("sim_", seq_len(nsim)))))
+  # Keeping the parameter lists consumes no random numbers, so the responses
+  # are identical with either setting of return_parameters.
+  parameters <- if (return_parameters) vector("list", nsim) else NULL
   for (j in seq_len(nsim)) {
     # Draw from the actual model priors. Importance-proposal helpers also
     # contain proposal-specific distributions and must not be used here.
@@ -155,8 +192,14 @@ simulate_bayes_prior <- function(object, nsim = 100L, seed = NULL) {
           "; inspect the prior settings. No draw was replaced.", call. = FALSE)
       log_scales[[nm]][, j] <- value + log(spec$unit_conv)
     }
+    if (return_parameters) parameters[[j]] <- p
   }
   colnames(responses) <- colnames(means) <- paste0("sim_", seq_len(nsim))
-  list(responses = as.data.frame(responses), means = as.data.frame(means),
+  out <- list(responses = as.data.frame(responses), means = as.data.frame(means),
     log_scales = log_scales, observation_ids = spec$observation_ids, priors = priors)
+  if (return_parameters) {
+    names(parameters) <- colnames(responses)
+    out$parameters <- parameters
+  }
+  out
 }

@@ -251,13 +251,66 @@ summary.multiScaleR_bayes <- function(object, ...) {
       }))
   if (!is.null(group_sd$response_group_sd))
     group_sd$response_group_sd$term <- names(object$specification$response$random)
-  list(inference = object$inference, family = object$specification$family,
+  ans <- list(inference = object$inference, family = object$specification$family,
        observations = length(object$specification$y), coefficients = b,
        scales = posterior_scales(object), scale_coefficients = scale_coefficients,
        group_sd = group_sd,
        dispersion = if (ncol(object$draws$log_dispersion))
          .msr_bayes_intervals(exp(object$draws$log_dispersion)) else NULL,
        diagnostics = object$diagnostics)
+  .msr_bayes_summary_cautions(ans, object)
+}
+
+# The computation behind a fit. Fits saved before inference_metadata existed
+# are identified by their approximation records instead.
+.msr_bayes_computation <- function(object) {
+  method <- object$inference_metadata$method
+  if (is.character(method) && length(method) == 1L && !is.na(method)) return(method)
+  if (!is.null(object$importance)) return("importance_corrected")
+  if (!is.null(object$marginal)) return("marginal_laplace")
+  if (!is.null(object$laplace)) return("joint_laplace")
+  "unknown"
+}
+
+# Simulation-based calibration of the bundled annual design (vignette v15)
+# found group-SD intervals badly miscalibrated under joint Laplace and
+# uncorrected marginal Laplace. Central 95% intervals for the site-effect SD
+# held the true value in 3% of simulated data sets with either method, and
+# joint Laplace intervals for the between-year SD of log scale in 69%. The
+# same NB2 design put the NB2 size inside its intervals in 42% (joint) and 44%
+# (marginal) of data sets, against 92% for NUTS, because a site SD set too
+# large absorbs variation the size would otherwise describe. Mark those rows
+# with `exploratory = TRUE`, append `group_sd_caution` and, for NB2 models,
+# `dispersion_caution`, worded like the fit-time warning of
+# .msr_bayes_laplace_group_warning(), and repeat both in one message so they
+# reach users who read a single table. The NB2 size is marked only when the
+# model has group SDs, the only NB2 design checked. The flag is additive: no
+# row is dropped, no number changes, and existing elements keep their
+# positions. NUTS, slice, and importance-corrected fits are unchanged.
+.msr_bayes_summary_cautions <- function(ans, object) {
+  label <- switch(.msr_bayes_computation(object),
+    joint_laplace = "Joint Laplace",
+    marginal_laplace = "Uncorrected marginal Laplace", NULL)
+  present <- names(Filter(Negate(is.null), ans$group_sd))
+  if (is.null(label) || !length(present)) return(ans)
+  for (nm in present) ans$group_sd[[nm]]$exploratory <- TRUE
+  terms <- c(
+    log_scale_group_sd = "scale random terms",
+    response_group_sd = "response random terms")[present]
+  terms <- paste0(terms, ": ", vapply(present, function(nm)
+    paste(ans$group_sd[[nm]]$term, collapse = ", "), character(1)))
+  advice <- " as exploratory. Use method = \"sample\" (NUTS) for results you report."
+  ans$group_sd_caution <- paste0(label, " intervals for group SDs were badly ",
+    "miscalibrated in simulations, so treat the group SDs of this fit (",
+    paste(terms, collapse = "; "), ")", advice)
+  if (identical(object$specification$family, "nbinom2") && !is.null(ans$dispersion)) {
+    ans$dispersion$exploratory <- TRUE
+    ans$dispersion_caution <- paste0(label, " intervals for the NB2 size were ",
+      "badly miscalibrated in simulations, so treat the NB2 size of this fit",
+      advice)
+  }
+  message(paste(c(ans$group_sd_caution, ans$dispersion_caution), collapse = "\n"))
+  ans
 }
 
 #' @rdname multiScale_bayes

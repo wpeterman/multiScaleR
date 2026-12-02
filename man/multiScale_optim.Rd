@@ -316,6 +316,19 @@ example with
 use \code{n_cores = 1}. Fit the starting model with namespace-qualified
 functions, such as \code{fitted_mod <- MASS::glm.nb(y ~ x, data = df)}, rather
 than relying on an attached package.
+
+Leave some processors idle when you refit \code{glmmTMB} models, such as the
+spatial-field models of
+\code{vignette("v11-spatial-fields", package = "multiScaleR")}. On a Windows
+laptop with 20 logical processors, \code{glmmTMB} refits, with or without
+random effects, ran 5 to 300 times slower once every logical processor was
+busy with other R work, often receiving only a few percent of a processor.
+\code{glm()} refits ran about twice as slowly under the same load. With 12 busy
+processes on the same machine, \code{glmmTMB} refits slowed no more than other R
+code. Keep \code{n_cores}, plus any other R jobs running at the same time, below
+the number of logical processors (\code{parallel::detectCores()}).
+\code{\link[=estimate_multiscale_ram]{estimate_multiscale_ram()}} reports a CPU-based worker limit in
+\code{max_cores_by_cpu}.
 }
 
 \section{Fit unmarked models with repeated sites}{
