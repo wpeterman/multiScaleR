@@ -43,6 +43,7 @@ test_that("expected public helpers remain exported", {
     "kernel_prep",
     "kernel_prep_by_group",
     "kernel_scale.raster",
+    "kernel_shape_check",
     "kernel_var",
     "make_gdr_refitter",
     "landscape_var",

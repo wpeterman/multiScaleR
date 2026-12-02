@@ -113,6 +113,7 @@ reference:
       - profile_sigma_pair
       - profile_predict
       - scale_inference
+      - kernel_shape_check
       - multiScale_joint
       - footprint_sd
       - "`multiScaleR_joint-methods`"
@@ -184,6 +185,7 @@ reference:
       - plot.multiScaleR
       - plot.sigma_profile
       - plot.sigma_profile_pair
+      - plot.msr_kernel_shape_check
       - plot_kernel
       - plot_marginal_effects
   - title: Simulation

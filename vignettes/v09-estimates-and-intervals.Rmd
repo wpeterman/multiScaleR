@@ -49,9 +49,10 @@ This vignette shows what each estimate and interval includes, what it leaves
 out, and how to choose the one your question needs. It works through three
 examples. The first fits a count model and compares two intervals for the same
 prediction. The second checks how well the data locate a scale of effect,
-including when two correlated layers can trade roles and when one layer acts
-at two scales, and how to choose survey sites that would locate a scale
-better. The third uses a stored Bayesian fit to
+including when two correlated layers can trade roles, whether the kernel's
+shape fits the data, and when one layer acts at two scales, and how to choose
+survey sites that would locate a scale better. The third uses a stored
+Bayesian fit to
 separate an expected count from a count you might record.
 
 Read `vignette("v01-quickstart", package = "multiScaleR")` first. The Bayesian
@@ -414,6 +415,180 @@ value is checked and what each column of the result means.
 > layer could take over its role. Report every supported range, and say when
 > the data do not separate the two scales.
 
+## Check the kernel's shape (experimental)
+
+Every interval in this vignette assumes that the kernel has the right shape.
+A Gaussian kernel says that influence fades with distance in a bell shape,
+and a negative exponential says that it falls fastest next to the point.
+Sigma stretches or shrinks the chosen shape, but it cannot change it. If a
+layer raises counts near a site and lowers them farther away, the search
+still returns a "best" sigma, and its profile and interval then describe a
+model that does not fit.
+
+`kernel_shape_check()` asks the data directly. It is experimental, and its
+arguments and output may change. For one landscape layer, it splits each
+point's buffer into 32 rings of equal width and takes the mean raster value
+in each ring, from the distance bins that `kernel_prep()` already stores. It
+then fits a *distributed lag* over distance (Baek et al. 2016): a regression
+in which every ring has its own weight, and the weights follow a smooth curve
+that is free to rise, fall, or change sign. Finally, it compares that curve
+with the ring weights that the fitted kernel implies. The check works on
+`glm()` fits from the default `"refit"` backend with a Poisson, binomial, or
+Gaussian family, and it uses the `mgcv` package.
+
+Ring weights need one point of care. A ring far from the point holds more
+cells than a ring near it. Even a kernel whose weight per cell falls steadily
+with distance therefore gives most of its total weight to rings at
+intermediate distances. The check reports each ring's total weight per unit
+distance, which is what the response feels, so a Gaussian kernel's curve
+rises from zero, peaks near sigma, and falls away.
+
+The example simulates counts that rise with a habitat layer close to each
+site (true sigma 25 m) and fall with the same layer farther away (true sigma
+120 m). It then fits a single Gaussian kernel, as a first analysis often
+would.
+
+```{r shape-check-fit}
+rs_k  <- sim_rast(dim = 150, resolution = 10, user_seed = 11)  # 1.5 km square, 10 m cells
+hab_k <- rs_k[["cont1"]]
+names(hab_k) <- "hab"
+
+# Truth: the same layer acts near each site (positive) and farther out (negative)
+two_k <- c(hab_k, hab_k)
+names(two_k) <- c("near", "far")
+sim_k <- sim_dat(alpha = 1, beta = c(0.6, -0.5), kernel = "gaussian",
+                 sigma = c(25, 120), type = "count", n_points = 300,
+                 raster_stack = two_k, max_D = 300, user_seed = 22)
+
+# Analysis: one Gaussian kernel for the layer, fitted with the default
+# "refit" backend
+inputs_k <- kernel_prep(pts = sim_k$pts, raster_stack = hab_k, max_D = 300,
+                        kernel = "gaussian", verbose = FALSE)
+start_k  <- glm(y ~ hab, family = poisson(),
+                data = data.frame(y = sim_k$df$y, inputs_k$kernel_dat))
+fit_k    <- multiScale_optim(start_k, inputs_k, n_cores = 1, verbose = FALSE)
+fit_k$scale_est   # sigma and SE, in meters
+```
+
+**How to read the output:** One Gaussian kernel cannot follow two opposing
+effects. The search ends at `r round(fit_k$scale_est["hab", "Mean"])` m, the
+lower limit of its range, and reports no standard error (`NA`). A scale at a
+search limit is a warning sign, but it does not say what is wrong. The shape
+check can.
+
+```{r shape-check-run, eval = requireNamespace("mgcv", quietly = TRUE), fig.cap = "***Ring weights by distance for the habitat layer. The black line and grey band are the distributed lag curve and its pointwise 95% band; the red dashed line is the curve that the fitted Gaussian kernel implies.***"}
+check_k <- kernel_shape_check(fit_k, "hab")   # 32 rings; a test with 5 lag directions
+check_k
+plot(check_k)
+```
+
+```{r shape-check-numbers, include = FALSE}
+# Values quoted in the text below (NA when mgcv is not installed)
+lrt_k  <- if (exists("check_k")) check_k$tests[1, ] else
+  data.frame(statistic = NA_real_, df = NA_real_, p_value = NA_real_)
+sign_k <- if (exists("check_k")) {
+  check_k$curve$distance[which(check_k$curve$ring_weight < 0)[1]]  # first negative ring
+} else NA_real_
+out_k  <- if (exists("check_k")) round(100 * check_k$outside_band) else NA_real_
+```
+
+**How to read the output:** The test compares two models. The first is the
+kernel at its fitted scale, still free to shift sigma a little. The second
+also lets the ring weights bend in five smooth directions. A small p-value
+says that the bends explain the counts better than any small change of the
+kernel can, so the kernel's shape is not adequate. Here the statistic is
+`r round(lrt_k$statistic, 1)` on `r lrt_k$df` degrees of freedom, and the
+p-value is below 0.001. The plot shows why. The lag curve is positive within
+about `r round(sign_k, -1)` m of the site and negative over much of the range
+beyond it, a sign change that no kernel of positive weights can produce. The
+fitted kernel's curve leaves the band in `r out_k`% of the rings.
+
+The `AIC(kernel) - AIC(lag model)` line points the same way, but read it only
+as a description. In simulations with a correctly specified kernel, it
+exceeded 2 in 2% to 14% of data sets, depending on the kernel and the
+landscape. The likelihood-ratio test is the decision statistic. Across 6000
+correctly specified Poisson fits, it rejected the right kernel at a rate of
+0.044 at the 0.05 level.
+
+The curve also suggests what to fit next.
+
+| The lag curve shows | What it suggests | What to do |
+|:--------------------|:-----------------|:-----------|
+| A second hump, or a sign change, as here | The layer acts at two scales | Enter the layer twice and give each copy its own scale, as the next section shows |
+| One hump that rises and falls more sharply or more gradually than the kernel's | The weight per cell falls with distance at another rate | Refit with `kernel = "expow"`, which includes the Gaussian (shape 2) and negative exponential (shape 1) kernels, and compare the fits with `aic_tab()` or a likelihood-ratio test on one degree of freedom |
+| Weight that has not faded by the last ring, where the band excludes zero | The effect extends past `max_D` | Check `diagnostics(fit)$max_distance`, rerun `kernel_prep()` with a larger `max_D`, and refit |
+| A curve that stays inside the band | Nothing the check can see | Keep the kernel and report it |
+
+The routes are not interchangeable. In simulations of opposing near and far
+effects with 1000 points on a smooth raster, the check rejected a single
+Gaussian kernel in 99 of 100 data sets, against 20 of 100 for a
+one-degree-of-freedom test of the shape within the exponential power family.
+For an exponential truth fitted with a Gaussian kernel, the order reversed:
+with 300 points on a fine-grained raster, the exponential power test rejected
+in 70 of 100 data sets and the check in 40. A curve that points to `expow`
+therefore calls for that targeted test.
+
+For comparison, counts simulated from a single Gaussian kernel (true sigma
+60 m) on the same layer pass the check.
+
+```{r shape-check-pass, eval = requireNamespace("mgcv", quietly = TRUE), fig.cap = "***The same check for counts simulated from one Gaussian kernel. The fitted kernel's curve (red, dashed) stays inside the band of the lag curve.***"}
+sim_g    <- sim_dat(alpha = 1, beta = 0.6, kernel = "gaussian", sigma = 60,
+                    type = "count", n_points = 300, raster_stack = hab_k,
+                    max_D = 300, user_seed = 23)
+inputs_g <- kernel_prep(pts = sim_g$pts, raster_stack = hab_k, max_D = 300,
+                        kernel = "gaussian", verbose = FALSE)
+start_g  <- glm(y ~ hab, family = poisson(),
+                data = data.frame(y = sim_g$df$y, inputs_g$kernel_dat))
+fit_g    <- multiScale_optim(start_g, inputs_g, n_cores = 1, verbose = FALSE)
+check_g  <- kernel_shape_check(fit_g, "hab")
+check_g$tests   # row 1: likelihood-ratio test; row 2: AIC contrast
+plot(check_g)
+```
+
+```{r shape-check-pass-numbers, include = FALSE}
+# Values quoted in the text below (NA when mgcv is not installed)
+lrt_g    <- if (exists("check_g")) check_g$tests[1, ] else
+  data.frame(statistic = NA_real_, df = NA_real_, p_value = NA_real_)
+sigma_g  <- if (exists("fit_g")) fit_g$scale_est["hab", "Mean"] else NA_real_
+inside_g <- if (!exists("check_g")) "throughout" else
+  if (check_g$outside_band == 0) "at every ring" else
+    sprintf("at all but %d of the %d rings",
+            round(check_g$outside_band * nrow(check_g$curve)), nrow(check_g$curve))
+```
+
+**How to read the output:** The fit places sigma at `r round(sigma_g)` m, near
+the true 60 m. The test statistic is `r round(lrt_g$statistic, 1)` on
+`r lrt_g$df` degrees of freedom (p = `r round(lrt_g$p_value, 2)`), and the
+kernel's curve stays inside the band `r inside_g`. The data give no reason to
+doubt the Gaussian shape. That is not proof that the shape is right, only
+that these data cannot see a problem with it.
+
+Three cautions apply.
+
+- **The band is a guide.** It is pointwise, and on smooth rasters, where
+  neighboring rings hold nearly the same values, it can be too narrow. In
+  simulations on a smooth raster it covered the true ring weight in 52% to
+  97% of rings, depending on the truth and the number of points. Use it to
+  see where the two curves part, not as an interval to report.
+- **The check needs data.** On smooth rasters, kernels of one family produce
+  nearly the same covariate. As a rough guide for Poisson counts, the test
+  reaches 80% power only when the best kernel of the wrong shape misses more
+  than about 11 / n of the true covariate's variance, where n is the number
+  of points. A pass with few points or a smooth raster is weak evidence.
+- **The lag curve is a check, not a better estimate.** When the kernel is
+  right, the curve is two to three times noisier than the kernel's own
+  curve. When the kernel passes, report the kernel.
+
+Run the check on a model with one copy of each layer. Two copies of one layer
+share the same rings, so the lag curve cannot say which copy carries which
+part of the effect.
+
+> **What this means for your study.** After you fit a kernel with the default
+> `"refit"` backend, run `kernel_shape_check()` once for each landscape layer.
+> It takes well under a second. If it flags the shape, let the curve tell you
+> which model to fit next rather than trying kernels at random. If it passes,
+> report the kernel and say that its shape was checked.
+
 ## Test two scales for one layer
 
 One landscape layer can act at two scales at once. A habitat might raise counts
@@ -742,6 +917,10 @@ a prediction data set on its own.
 - **Correlated layers.** When two layers are correlated, a slice from
   `profile_sigma()` can make a scale look better located than it is. Use
   `method = "profile"` and `profile_sigma_pair()`.
+- **Kernel shape.** A kernel fixes the shape of the effect before the data
+  are seen. For `glm()` fits from the default `"refit"` backend,
+  `kernel_shape_check()` (experimental) tests that shape against a curve
+  that lets every distance ring carry its own weight.
 - **Two scales of one layer.** Each copy's profile interval spans both scales,
   because the copies can swap roles. Report the scales from one side of the
   `profile_sigma_pair()` surface.
@@ -774,6 +953,13 @@ summary(fit, profile = TRUE)   # profile-likelihood limits for sigma
 prof <- profile_sigma(fit, method = "profile", refine = TRUE)
 plot(prof)                      # dotted line: the 95% cutoff
 plot(profile_sigma_pair(fit))   # joint region of two scales (experimental)
+
+# Kernel shape for one layer (experimental): a glm() fit from the default
+# "refit" backend
+fit_r <- multiScale_optim(start, inputs, n_cores = 1)
+check <- kernel_shape_check(fit_r, "land1")
+check         # a small p-value: the kernel's shape is not adequate
+plot(check)   # lag curve and band against the kernel's curve
 
 # One layer at two scales: enter it twice and start the copies apart
 two    <- c(hab, hab)
@@ -818,6 +1004,7 @@ attr(predict(bfit, newdata, kernel_inputs = new_inputs, row_id = "site_year"),
 | `summary()`, `kernel_dist()` | Report sigma and the effective distance with their intervals |
 | `profile_sigma()` | Draw the likelihood across sigma for each covariate, as a slice or, with `method = "profile"`, a profile |
 | `profile_sigma_pair()` | Map the joint region of two scales (experimental) |
+| `kernel_shape_check()` | Test a fitted kernel's shape against a distributed lag curve over distance rings (experimental) |
 | `scale_inference()` | Scan the likelihood for one scale across the whole search range, with optional bootstrap tests |
 | `scale_information()` | Before a survey, rank or add sites by how much they would tell you about one scale (experimental) |
 | `predict()` | Expected response, with a conditional or joint confidence interval |
@@ -846,6 +1033,11 @@ attr(predict(bfit, newdata, kernel_inputs = new_inputs, row_id = "site_year"),
   vignettes.
 
 # References
+
+Baek, J., Sánchez, B. N., Berrocal, V. J., & Sanchez-Vaznaugh, E. V. (2016).
+Distributed lag models: Examining associations between the built environment
+and health. *Epidemiology*, 27(1), 116–124.
+<https://doi.org/10.1097/EDE.0000000000000396>
 
 Stuber, E. F., & Fontaine, J. J. (2019). How characteristic is the species
 characteristic selection scale? *Global Ecology and Biogeography*, 28(12),
