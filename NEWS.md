@@ -1,9 +1,16 @@
 multiScaleR (development version)
 ---------------------------------
 
+* `fit_gdr_response_field()` no longer stops with "provider ... changed" when
+  unmarked keeps its source (as with `R_KEEP_PKG_SOURCE=yes`): the fingerprint
+  of `unmarked::gdistremoval()` now hashes its deparsed code.
+
 * `fit_gdr_response_field()` errors now say what failed: each declared start
   that failed its gates, with the gate, and each provider fingerprint field
   that changed during the fit.
+
+* The four GDR field help examples print why a fit was refused instead of
+  stopping, so a platform where the start checks refuse the fit still runs them.
 
 multiScaleR 1.1.0
 -----------------

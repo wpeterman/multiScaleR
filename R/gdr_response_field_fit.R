@@ -2,6 +2,7 @@
   functions <- c(".msr_gdr_field_source", "fit_gdr_response_field", ".msr_gdr_field_fit", ".msr_gdr_field_guard",
     ".msr_gdr_field_predict", ".msr_gdr_field_prediction_function",
     ".msr_gdr_field_refitter", ".msr_gdr_field_map", ".msr_gdr_field_geometry_hash", ".msr_gdr_field_provider",
+    ".msr_gdr_function_hash",
     ".msr_gdr_response_field_context", ".msr_gdr_gaussian_data",
     ".msr_unmarked_prediction_basis", ".msr_unmarked_fixed_design",
     ".msr_unmarked_curve_basis", ".msr_cv_prediction_terms",
@@ -30,10 +31,17 @@
   value <- .msr_gdr_TMB_provider()
   value$unmarked_R_sha256 <- digest::digest(file = file.path(find.package("unmarked"),
     "R", "unmarked.rdb"), algo = "sha256")
-  value$constructor_sha256 <- .msr_gdr_hash(list(formals(unmarked::gdistremoval),
-    body(unmarked::gdistremoval)))
+  value$constructor_sha256 <- .msr_gdr_function_hash(unmarked::gdistremoval)
   value
 }
+
+# Hash a function from the deparsed text of its formals and body, as the
+# other GDR identities do. Serializing the language objects would include
+# their srcref attributes, whose srcfile environment can change during a
+# session when a package keeps its source (as R-hub installs packages), so
+# the fingerprint would drift within a single fit.
+.msr_gdr_function_hash <- function(fun)
+  .msr_gdr_hash(list(formals = deparse(formals(fun)), body = deparse(body(fun))))
 
 .msr_gdr_field_map <- function(Z, rows) {
   if (!ncol(Z)) return(integer())
@@ -288,16 +296,25 @@
 #'   settings <- list(method = "BFGS", se = TRUE, threads = 1L,
 #'                    control = list(maxit = 2500L, reltol = 1e-10))
 #'
-#'   field_fit <- fit_gdr_response_field(template, coords = block_xy,
-#'     crs = 32617, range = 2000, cold_starts = list(cold = cold),
-#'     audit_dir = tempfile("gdr-field-"), tmb_settings = settings)
+#'   # The fit stops, rather than return a doubtful field, when a declared
+#'   # start fails its convergence or curvature checks. Report the reason.
+#'   field_fit <- tryCatch(
+#'     fit_gdr_response_field(template, coords = block_xy,
+#'       crs = 32617, range = 2000, cold_starts = list(cold = cold),
+#'       audit_dir = tempfile("gdr-field-"), tmb_settings = settings),
+#'     error = function(e) {
+#'       message("No field fit: ", conditionMessage(e))
+#'       NULL
+#'     })
 #'
-#'   # Log density, log distance scale (m) and logit removal probability
-#'   print(unmarked::coef(field_fit))
-#'   # SD of the block deviations, on the log density scale
-#'   print(unmarked::sigma(field_fit))
-#'   # The range adds no parameter, so the AIC penalty matches the template
-#'   print(c(template = template@AIC, field = field_fit@AIC))
+#'   if (!is.null(field_fit)) {
+#'     # Log density, log distance scale (m) and logit removal probability
+#'     print(unmarked::coef(field_fit))
+#'     # SD of the block deviations, on the log density scale
+#'     print(unmarked::sigma(field_fit))
+#'     # The range adds no parameter, so the AIC penalty matches the template
+#'     print(c(template = template@AIC, field = field_fit@AIC))
+#'   }
 #' }
 #' }
 #' @md

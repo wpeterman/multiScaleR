@@ -41,3 +41,18 @@ test_that("a changed GDR provider fingerprint names its fields", {
     c("TMB_DLL_sha256 abcdef012345 -> 0123456789ab", "extra x -> NULL"))
   expect_identical(changes(recorded, recorded), character(0))
 })
+
+test_that("the GDR constructor fingerprint ignores source references", {
+  # A package installed with its source kept (as R-hub installs them) carries
+  # srcref attributes whose srcfile environment can change during a session.
+  f <- eval(parse(text = "function(x, y = 2) {\n  z <- x + y\n  z * 2\n}", keep.source = TRUE))
+  fingerprint <- multiScaleR:::.msr_gdr_function_hash
+  serialized <- function(fun) multiScaleR:::.msr_gdr_hash(list(formals(fun), body(fun)))
+  before <- fingerprint(f)
+  before_serialized <- serialized(f)
+  assign("touched", TRUE, envir = attr(body(f), "srcfile"))
+  # A hash of the serialized objects drifts; the fingerprint does not.
+  expect_false(identical(serialized(f), before_serialized))
+  expect_identical(fingerprint(f), before)
+  expect_identical(fingerprint(compiler::cmpfun(f)), before)
+})
