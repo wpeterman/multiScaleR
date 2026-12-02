@@ -32,3 +32,12 @@ test_that("a failed GDR field start names the gates it failed", {
   expect_identical(describe(list(status = "returned", convergence = 0L,
     covariance = ok_cov)), "eligibility gate")
 })
+
+test_that("a changed GDR provider fingerprint names its fields", {
+  changes <- multiScaleR:::.msr_gdr_provider_changes
+  recorded <- list(TMB_version = "1.9.25", TMB_DLL_sha256 = "abcdef0123456789", extra = "x")
+  current <- list(TMB_version = "1.9.25", TMB_DLL_sha256 = "0123456789abcdef")
+  expect_identical(changes(recorded, current),
+    c("TMB_DLL_sha256 abcdef012345 -> 0123456789ab", "extra x -> NULL"))
+  expect_identical(changes(recorded, recorded), character(0))
+})

@@ -1,9 +1,9 @@
 multiScaleR (development version)
 ---------------------------------
 
-* `fit_gdr_response_field()` now names, when it stops because a declared
-  start failed its gates, each failed start and the gate it failed
-  (convergence, warnings, curvature, alignment, or gradient).
+* `fit_gdr_response_field()` errors now say what failed: each declared start
+  that failed its gates, with the gate, and each provider fingerprint field
+  that changed during the fit.
 
 multiScaleR 1.1.0
 -----------------

@@ -569,10 +569,31 @@ fit_gdr_response_field <- function(model, coords, crs, range, cold_starts,
       model@output, model@unitsOut))),
     prediction = identical(field$prediction_sha256,
       .msr_gdr_hash(list(field$point, field$joint_covariance, field$bases, field$raw, field$forms, field$field_id))))
-  if (!all(checks))
+  if (!all(checks)) {
+    # Name the provider fields that changed, and the loaded TMB libraries, so
+    # a check log from another machine shows what moved.
+    detail <- ""
+    if (!checks[["provider"]]) {
+      changes <- tryCatch(.msr_gdr_provider_changes(field$provider, .msr_gdr_field_provider()),
+        error = function(e) paste("current provider unavailable:", conditionMessage(e)))
+      dlls <- names(getLoadedDLLs())
+      detail <- sprintf(" (%s; loaded DLLs named TMB: %d, unmarked_TMBExports: %d)",
+        paste(changes, collapse = "; "), sum(dlls == "TMB"), sum(dlls == "unmarked_TMBExports"))
+    }
     stop("The retained GDR response-field provider, target or prediction context changed: ",
-      paste(names(checks)[!checks], collapse = ", "), ".", call. = FALSE)
+      paste(names(checks)[!checks], collapse = ", "), detail, ".", call. = FALSE)
+  }
   invisible(field)
+}
+
+# Name the fields that differ between a recorded GDR provider fingerprint and
+# the current one, each with the first 12 characters of both values.
+.msr_gdr_provider_changes <- function(recorded, current) {
+  keys <- union(names(recorded), names(current))
+  changed <- keys[!vapply(keys, function(k) identical(recorded[[k]], current[[k]]), logical(1))]
+  short <- function(x) if (is.null(x)) "NULL" else substr(paste(format(x), collapse = " "), 1L, 12L)
+  vapply(changed, function(k) sprintf("%s %s -> %s", k, short(recorded[[k]]), short(current[[k]])),
+    character(1), USE.NAMES = FALSE)
 }
 
 # Bind every captured numeric projection input and both function definitions.
