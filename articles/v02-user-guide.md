@@ -362,7 +362,7 @@ summary(opt_full)
 #> 
 #> 
 #> Call:
-#> glm(formula = counts ~ site + land1 + land2 + land3, family = poisson(), 
+#> stats::glm(formula = counts ~ site + land1 + land2 + land3, family = poisson(), 
 #>     data = data)
 #> 
 #> Coefficients:

@@ -47,11 +47,16 @@ multiScale_optim(
   [`stats::update()`](https://rdrr.io/r/stats/update.html) or a custom
   `refit_fn`. A predictor cannot be named `"x"`, which is reserved for
   internal coordinate data. Fit the model with `data =` naming a data
-  frame that holds every model variable. A model fitted inside a
-  function or [`lapply()`](https://rdrr.io/r/base/lapply.html) is
-  refitted in the environment where it was fitted, so a formula held in
-  a local variable works; other inputs to the fitting call, such as a
-  `family` or `start` object, must still exist there. For
+  frame that holds every model variable. The refit replays the model's
+  fitting call in the environment where the model was fitted: the
+  workspace for a model fitted at top level, or the frame of the
+  function or [`lapply()`](https://rdrr.io/r/base/lapply.html) that
+  fitted it. Names in the call therefore find the objects they found
+  when the model was fitted, even names shared with base or stats
+  functions, such as `q` or `gamma`. A formula held in a local variable,
+  or passed to a helper function as an argument, works; other inputs to
+  the fitting call, such as a `family` or `start` object, must still
+  exist there. For
   [`survival::clogit()`](https://rdrr.io/pkg/survival/man/clogit.html),
   [`survival::coxph()`](https://rdrr.io/pkg/survival/man/coxph.html),
   and `amt` fits, also set `model = TRUE`, and add transformed terms
@@ -158,10 +163,12 @@ multiScale_optim(
 - refit_fn:
 
   Optional function for refitting `fitted_mod` during the search. When
-  `NULL` (default),
-  [`stats::update()`](https://rdrr.io/r/stats/update.html) (or the
-  `unmarked` equivalent) is used. Supply one only when the default refit
-  is not enough; see "Supply a custom refit function" below.
+  `NULL` (default), the model's fitting call is replayed with the new
+  data, as [`stats::update()`](https://rdrr.io/r/stats/update.html)
+  does, in the environment where the model was fitted (see
+  `fitted_mod`), and `unmarked` fits use the `unmarked` equivalent.
+  Supply one only when the default refit is not enough; see "Supply a
+  custom refit function" below.
 
 - backend:
 
@@ -359,9 +366,11 @@ profile and
 
 ## Supply a custom refit function
 
-By default, `multiScale_optim()` refits the model with
-[`stats::update()`](https://rdrr.io/r/stats/update.html) (standard
-models) or the `unmarked` equivalent. When that is not enough, supply
+By default, `multiScale_optim()` refits standard models by replaying
+their fitting call with the new data, as
+[`stats::update()`](https://rdrr.io/r/stats/update.html) does, in the
+environment where the model was fitted, and refits `unmarked` models
+with the `unmarked` equivalent. When that is not enough, supply
 `refit_fn`. The function must accept the arguments `model`, `data`, and
 `context`, and return a fitted model whose log-likelihood
 [`stats::logLik()`](https://rdrr.io/r/stats/logLik.html) or
@@ -372,12 +381,19 @@ can extract. A minimal refit function:
       stats::update(model, data = data)
     }
 
-For models that need their call rebuilt explicitly:
+Do not use this form for `lme4` fits. Their
+[`update()`](https://rspatial.github.io/terra/reference/update.html)
+method looks for `data` in the formula's environment first, so a
+workspace object named `data` would replace the new data. For those
+fits, and for models that need their call rebuilt explicitly, evaluate
+the call in the formula's environment with the new data bound, so that
+names in the call find the objects they found when the model was fitted:
 
     refit_fn <- function(model, data, context) {
-      call <- model$call
+      call <- stats::getCall(model)
       call$data <- quote(data)
-      eval(call, envir = list(data = data), enclos = parent.frame())
+      eval(call, envir = list(data = data),
+           enclos = environment(stats::formula(model)))
     }
 
 With PSOCK clusters, `refit_fn` must serialize cleanly. Prefer

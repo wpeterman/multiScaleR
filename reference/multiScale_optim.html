@@ -23,7 +23,7 @@ multiScaleR-fitting-methods."><meta property="og:image" content="https://wpeterm
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -132,10 +132,15 @@ include <code>lm</code>, <code>glm</code>, <code>gls</code> (nlme), and <code>un
 other model classes also work through <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">stats::update()</a></code> or a custom
 <code>refit_fn</code>. A predictor cannot be named <code>"x"</code>, which is reserved for
 internal coordinate data. Fit the model with <code>data =</code> naming a data frame
-that holds every model variable. A model fitted inside a function or
-<code><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply()</a></code> is refitted in the environment where it was fitted, so a
-formula held in a local variable works; other inputs to the fitting call,
-such as a <code>family</code> or <code>start</code> object, must still exist there. For
+that holds every model variable. The refit replays the model's fitting
+call in the environment where the model was fitted: the workspace for a
+model fitted at top level, or the frame of the function or <code><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply()</a></code>
+that fitted it. Names in the call therefore find the objects they found
+when the model was fitted, even names shared with base or stats
+functions, such as <code>q</code> or <code>gamma</code>. A formula held in a local variable, or
+passed to a helper function as an argument, works; other inputs to the
+fitting call, such as a <code>family</code> or <code>start</code> object, must still exist
+there. For
 <code><a href="https://rdrr.io/pkg/survival/man/clogit.html" class="external-link">survival::clogit()</a></code>, <code><a href="https://rdrr.io/pkg/survival/man/coxph.html" class="external-link">survival::coxph()</a></code>, and <code>amt</code> fits, also set
 <code>model = TRUE</code>, and add transformed terms such as <code>cos(ta_)</code> to the data
 as columns when the fit comes from <code><a href="https://rdrr.io/pkg/amt/man/fit_clogit.html" class="external-link">amt::fit_issf()</a></code>, which does not keep
@@ -237,9 +242,11 @@ the console. Default: <code>TRUE</code>.</p></dd>
 
 <dt id="arg-refit-fn">refit_fn<a class="anchor" aria-label="anchor" href="#arg-refit-fn"></a></dt>
 <dd><p>Optional function for refitting <code>fitted_mod</code> during the
-search. When <code>NULL</code> (default), <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">stats::update()</a></code> (or the <code>unmarked</code>
-equivalent) is used. Supply one only when the default refit is not enough;
-see "Supply a custom refit function" below.</p></dd>
+search. When <code>NULL</code> (default), the model's fitting call is replayed with
+the new data, as <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">stats::update()</a></code> does, in the environment where the
+model was fitted (see <code>fitted_mod</code>), and <code>unmarked</code> fits use the
+<code>unmarked</code> equivalent. Supply one only when the default refit is not
+enough; see "Supply a custom refit function" below.</p></dd>
 
 
 <dt id="arg-backend">backend<a class="anchor" aria-label="anchor" href="#arg-backend"></a></dt>
@@ -405,20 +412,27 @@ identified, so examine the scale profile and <code><a href="diagnostics.html">di
     </div>
     <div class="section level2">
     <h2 id="supply-a-custom-refit-function">Supply a custom refit function<a class="anchor" aria-label="anchor" href="#supply-a-custom-refit-function"></a></h2>
-    <p>By default, <code>multiScale_optim()</code> refits the model with <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">stats::update()</a></code>
-(standard models) or the <code>unmarked</code> equivalent. When that is not enough,
-supply <code>refit_fn</code>. The function must accept the arguments <code>model</code>, <code>data</code>,
-and <code>context</code>, and return a fitted model whose log-likelihood
-<code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">stats::logLik()</a></code> or <code><a href="https://easystats.github.io/insight/reference/get_loglikelihood.html" class="external-link">insight::get_loglikelihood()</a></code> can extract. A minimal
-refit function:</p>
+    <p>By default, <code>multiScale_optim()</code> refits standard models by replaying their
+fitting call with the new data, as <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">stats::update()</a></code> does, in the
+environment where the model was fitted, and refits <code>unmarked</code> models with
+the <code>unmarked</code> equivalent. When that is not enough, supply <code>refit_fn</code>. The
+function must accept the arguments <code>model</code>, <code>data</code>, and <code>context</code>, and
+return a fitted model whose log-likelihood <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">stats::logLik()</a></code> or
+<code><a href="https://easystats.github.io/insight/reference/get_loglikelihood.html" class="external-link">insight::get_loglikelihood()</a></code> can extract. A minimal refit function:</p>
 <p></p><div class="sourceCode r"><pre><code><span><span class="va">refit_fn</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">model</span>, <span class="va">data</span>, <span class="va">context</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/update.html" class="external-link">update</a></span><span class="op">(</span><span class="va">model</span>, data <span class="op">=</span> <span class="va">data</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre><p></p></div>
-<p>For models that need their call rebuilt explicitly:</p>
+<p>Do not use this form for <code>lme4</code> fits. Their <code><a href="https://rspatial.github.io/terra/reference/update.html" class="external-link">update()</a></code> method looks for
+<code>data</code> in the formula's environment first, so a workspace object named
+<code>data</code> would replace the new data. For those fits, and for models that need
+their call rebuilt explicitly, evaluate the call in the formula's
+environment with the new data bound, so that names in the call find the
+objects they found when the model was fitted:</p>
 <p></p><div class="sourceCode r"><pre><code><span><span class="va">refit_fn</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">model</span>, <span class="va">data</span>, <span class="va">context</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">call</span> <span class="op">&lt;-</span> <span class="va">model</span><span class="op">$</span><span class="va">call</span></span>
+<span>  <span class="va">call</span> <span class="op">&lt;-</span> <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/update.html" class="external-link">getCall</a></span><span class="op">(</span><span class="va">model</span><span class="op">)</span></span>
 <span>  <span class="va">call</span><span class="op">$</span><span class="va">data</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/substitute.html" class="external-link">quote</a></span><span class="op">(</span><span class="va">data</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/eval.html" class="external-link">eval</a></span><span class="op">(</span><span class="va">call</span>, envir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">data</span><span class="op">)</span>, enclos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">parent.frame</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/eval.html" class="external-link">eval</a></span><span class="op">(</span><span class="va">call</span>, envir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">data</span><span class="op">)</span>,</span>
+<span>       enclos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/environment.html" class="external-link">environment</a></span><span class="op">(</span><span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/formula.html" class="external-link">formula</a></span><span class="op">(</span><span class="va">model</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre><p></p></div>
 <p>With PSOCK clusters, <code>refit_fn</code> must serialize cleanly. Prefer
 namespace-qualified calls such as <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">stats::update()</a></code> and avoid closures over

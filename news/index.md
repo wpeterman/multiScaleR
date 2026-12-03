@@ -1,5 +1,37 @@
 # Changelog
 
+## multiScaleR 1.1.1
+
+- [`fit_gdr_response_field()`](https://wpeterman.github.io/multiScaleR/reference/fit_gdr_response_field.md)
+  no longer stops with “provider … changed” when unmarked keeps its
+  source (as with `R_KEEP_PKG_SOURCE=yes`): the fingerprint of
+  [`unmarked::gdistremoval()`](https://ecoverseR.github.io/unmarked/reference/gdistremoval.html)
+  now hashes its deparsed code.
+
+- [`fit_gdr_response_field()`](https://wpeterman.github.io/multiScaleR/reference/fit_gdr_response_field.md)
+  errors now say what failed: each declared start that failed its gates,
+  with the gate, and each provider fingerprint field that changed during
+  the fit.
+
+- The four GDR field help examples print why a fit was refused instead
+  of stopping, so a platform where the start checks refuse the fit still
+  runs them.
+
+- The default refit replays the model’s call where the model was fitted.
+  Refits of top-level `lme4` models could silently use a data frame
+  named `data`, and calls naming `q`, `gamma`, or a helper’s `formula`
+  failed.
+
+- [`multiScale_joint()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_joint.md)
+  builds the offset models of shared coefficients the same way, so
+  models fitted inside functions no longer stop the joint fit.
+
+- Slice sampling in
+  [`multiScale_bayes()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_bayes.md)
+  starts each chain’s coefficients from their Gaussian approximation
+  instead of near zero, which had left Poisson chains stuck. Slice draws
+  for non-Gaussian responses change.
+
 ## multiScaleR 1.1.0
 
 - Fixes from an integration audit that ran every post-fit function on

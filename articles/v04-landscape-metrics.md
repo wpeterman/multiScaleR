@@ -279,8 +279,8 @@ summary(opt)
 #> 
 #> 
 #> Call:
-#> glm(formula = counts ~ site + land1_prop + land2_mean + land1_ed_500 + 
-#>     cover_shdi_500, family = poisson(), data = data)
+#> stats::glm(formula = counts ~ site + land1_prop + land2_mean + 
+#>     land1_ed_500 + cover_shdi_500, family = poisson(), data = data)
 #> 
 #> Coefficients:
 #>                Estimate Std. Error z value Pr(>|z|)    

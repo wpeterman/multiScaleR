@@ -316,8 +316,8 @@ cv$fold_results    # status of each fold
 #> 2 fold2         50           50 diagnostic_failed
 cv$joint_scores    # joint negative log score of each assessment block
 #>    fold assessment_group  n neg_log_score
-#> 1 fold1       whole_fold 50      105.5412
-#> 2 fold2       whole_fold 50       90.7778
+#> 1 fold1       whole_fold 50     105.33370
+#> 2 fold2       whole_fold 50      90.78099
 cv$summary         # pooled score per observation, lower is better
 #>          metric estimate                                unit n_assessment
 #> 1 neg_log_score       NA joint_block_density_per_observation          100

@@ -109,18 +109,27 @@ if (requireNamespace("TMB", quietly = TRUE) &&
             "lsigma_lambda[1]" = log(0.5))
   settings <- list(method = "BFGS", se = TRUE, threads = 1L,
                    control = list(maxit = 2500L, reltol = 1e-10))
-  field_fit <- fit_gdr_response_field(template, block_xy, crs = 32617,
-    range = 2000, cold_starts = list(cold = cold),
-    audit_dir = tempfile("gdr-field-"), tmb_settings = settings)
+  # The fit stops, rather than return a doubtful field, when a declared
+  # start fails its convergence or curvature checks. Report the reason.
+  field_fit <- tryCatch(
+    fit_gdr_response_field(template, block_xy, crs = 32617,
+      range = 2000, cold_starts = list(cold = cold),
+      audit_dir = tempfile("gdr-field-"), tmb_settings = settings),
+    error = function(e) {
+      message("No field fit: ", conditionMessage(e))
+      NULL
+    })
 
-  # Abundance coefficients: covariance and standard errors (log scale)
-  V <- vcov(field_fit, type = "lambda")
-  print(V)
-  print(sqrt(diag(V)))
-  # All components together: abundance, distance, then removal
-  print(round(vcov(field_fit), 4))
-  # Adding the eight block field values gives a 10 x 10 matrix
-  print(dim(vcov(field_fit, type = "lambda", fixedOnly = FALSE)))
+  if (!is.null(field_fit)) {
+    # Abundance coefficients: covariance and standard errors (log scale)
+    V <- vcov(field_fit, type = "lambda")
+    print(V)
+    print(sqrt(diag(V)))
+    # All components together: abundance, distance, then removal
+    print(round(vcov(field_fit), 4))
+    # Adding the eight block field values gives a 10 x 10 matrix
+    print(dim(vcov(field_fit, type = "lambda", fixedOnly = FALSE)))
+  }
 }
 #>             lambda(Int) lambda(hab)
 #> lambda(Int)  0.04813091 -0.00292675

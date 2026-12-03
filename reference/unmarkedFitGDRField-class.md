@@ -148,17 +148,26 @@ if (requireNamespace("TMB", quietly = TRUE) &&
             "lsigma_lambda[1]" = log(0.5))
   settings <- list(method = "BFGS", se = TRUE, threads = 1L,
                    control = list(maxit = 2500L, reltol = 1e-10))
-  field_fit <- fit_gdr_response_field(template, block_xy, crs = 32617,
-    range = 2000, cold_starts = list(cold = cold),
-    audit_dir = tempfile("gdr-field-"), tmb_settings = settings)
+  # The fit stops, rather than return a doubtful field, when a declared
+  # start fails its convergence or curvature checks. Report the reason.
+  field_fit <- tryCatch(
+    fit_gdr_response_field(template, block_xy, crs = 32617,
+      range = 2000, cold_starts = list(cold = cold),
+      audit_dir = tempfile("gdr-field-"), tmb_settings = settings),
+    error = function(e) {
+      message("No field fit: ", conditionMessage(e))
+      NULL
+    })
 
-  # TRUE: the methods of unmarked still apply
-  print(methods::is(field_fit, "unmarkedFitGDR"))
-  # The supplied range, its units, and the number of blocks and surveys
-  str(field_fit@response_field$definition[c("range", "units",
-                                            "state_count", "survey_count")])
-  # Wald limits for the abundance coefficients, on the log scale
-  print(confint(field_fit, type = "lambda"))
+  if (!is.null(field_fit)) {
+    # TRUE: the methods of unmarked still apply
+    print(methods::is(field_fit, "unmarkedFitGDR"))
+    # The supplied range, its units, and the number of blocks and surveys
+    str(field_fit@response_field$definition[c("range", "units",
+                                              "state_count", "survey_count")])
+    # Wald limits for the abundance coefficients, on the log scale
+    print(confint(field_fit, type = "lambda"))
+  }
 }
 #> [1] TRUE
 #> List of 4
