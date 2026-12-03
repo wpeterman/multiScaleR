@@ -233,7 +233,10 @@
 }
 
 
-.refit_from_call <- function(model, data, replay_environment = NULL) {
+# `new_formula`, when given, replaces the call's formula, as
+# update(formula. = ) does; .msr_joint_offset_model() uses it.
+.refit_from_call <- function(model, data, replay_environment = NULL,
+                             new_formula = NULL) {
   refit_call <- try(stats::getCall(model), silent = TRUE)
   if (inherits(refit_call, "try-error") || is.null(refit_call)) {
     refit_call <- model$call
@@ -243,9 +246,10 @@
     stop("The model does not contain a reusable fitting call.", call. = FALSE)
   }
 
-  if (!is.null(refit_call$data)) {
-    refit_call$data <- quote(data)
-  }
+  # Bind the new data as `data` even when the call has no data argument, as
+  # update() does. A call replayed without it would refit the original
+  # variables at every candidate scale.
+  refit_call$data <- quote(data)
 
   fit_fun <- refit_call[[1]]
   if (is.symbol(fit_fun)) {
@@ -265,65 +269,113 @@
     }
   }
 
-  if (is.environment(replay_environment))
-    return(eval(refit_call, envir = list(data = data), enclos = replay_environment))
-  replay_environment <- parent.frame()
-  if (identical(class(model)[1L], "glmmTMB")) {
-    # A reusable native call can contain locally bound family/start/map/control
-    # objects. Resolve them where the retained formula was created, while the
-    # replacement data argument remains bound explicitly for this refit.
-    replay_environment <- environment(stats::formula(model))
-    if (!is.environment(replay_environment))
-      stop("Native glmmTMB refitting requires its retained formula environment.", call. = FALSE)
+  if (!is.environment(replay_environment)) {
+    replay_environment <- parent.frame()
+    if (identical(class(model)[1L], "glmmTMB")) {
+      # A reusable native call can contain locally bound family/start/map/control
+      # objects. Resolve them where the retained formula was created, while the
+      # replacement data argument remains bound explicitly for this refit.
+      replay_environment <- environment(stats::formula(model))
+      if (!is.environment(replay_environment))
+        stop("Native glmmTMB refitting requires its retained formula environment.", call. = FALSE)
+    }
+  }
+  if (is.null(new_formula)) {
+    refit_call <- .msr_fill_call_formula(refit_call, model, replay_environment)
+  } else {
+    refit_call$formula <- new_formula
   }
   eval(refit_call, envir = list(data = data), enclos = replay_environment)
 }
 
 
-# The environment in which a model's call was evaluated, when the model was
-# fitted inside a function (including lapply()). Its formula keeps that
-# function's frame. Returns NULL for models fitted at top level or by package
-# code, whose calls are replayed exactly as before.
-.msr_local_call_environment <- function(model) {
+# A formula given to the fitting function in a variable or an expression is
+# stored in the call as that name or expression. glm(formula, ...) inside a
+# helper whose argument is `formula` stores `formula = formula`. Where the
+# call is replayed, the name can find nothing (the helper's frame is gone), a
+# function (stats::formula()), or a different formula of the same name.
+# Replay such calls with the model's own formula, the value the argument had
+# when the model was fitted. A formula written in the call replays as it is.
+.msr_fill_call_formula <- function(call, model, env) {
+  given <- call$formula
+  if (is.null(given) || inherits(given, "formula") ||
+      (is.call(given) && identical(given[[1L]], as.name("~"))))
+    return(call)
+  form <- tryCatch(stats::formula(model), error = function(e) NULL)
+  if (!inherits(form, "formula")) return(call)
+  if (!is.environment(environment(form))) environment(form) <- env
+  call$formula <- form
+  call
+}
+
+
+# The environment in which a model's call was evaluated: the workspace for a
+# model fitted at top level, or the frame of the function that fitted it
+# (including lapply()). The model's formula keeps that environment. Returns
+# NULL for glmmTMB fits, for calls without a data argument, and for models
+# fitted by package code, which are refitted through update() first.
+.msr_call_environment <- function(model) {
   if (identical(class(model)[1L], "glmmTMB")) return(NULL)
   call <- tryCatch(stats::getCall(model), error = function(e) NULL)
   if (!is.call(call) || is.null(call$data)) return(NULL)
   env <- tryCatch(environment(stats::formula(model)), error = function(e) NULL)
-  if (!is.environment(env) || identical(env, globalenv()) || isNamespace(env) ||
+  if (!is.environment(env) || isNamespace(env) ||
       identical(env, baseenv()) || identical(env, emptyenv()))
     return(NULL)
   env
 }
 
 
-.update_model_data <- function(model, data) {
-  # A model fitted inside a function can name local objects in its call, such
-  # as a formula stored in a variable or reformulate(covs, species). Replaying
-  # that call from here cannot see them, and a same-named object in the
-  # workspace would silently be used instead. Replay such calls in the
-  # model's own formula environment first, with the new data bound explicitly.
-  local_env <- .msr_local_call_environment(model)
-  if (!is.null(local_env)) {
-    local_refit <- try(.refit_from_call(model, data, replay_environment = local_env),
-                       silent = TRUE)
-    if (!inherits(local_refit, "try-error")) return(local_refit)
+# Refit `model` to `data`, optionally with a replacement formula (whose
+# environment should be the model's own; see .msr_joint_offset_model()).
+# Local names here stay clear of `formula`: the fallback replay below looks
+# up the call's names in this frame.
+.update_model_data <- function(model, data, new_formula = NULL) {
+  # Replay the model's call where the model was fitted, with the new data
+  # bound explicitly as `data`. update() evaluates the call in this
+  # function's frame, whose names run through the package namespace, its
+  # imports, and base before they reach the workspace. A workspace object
+  # with the name of a base or imported function then loses to it (`nAGQ = q`
+  # finds base::q()), and a model fitted inside a function cannot see the
+  # local objects its call names.
+  call_env <- .msr_call_environment(model)
+  replay_error <- NULL
+  if (!is.null(call_env)) {
+    replayed <- try(.refit_from_call(model, data, replay_environment = call_env,
+                                     new_formula = new_formula),
+                    silent = TRUE)
+    if (!inherits(replayed, "try-error")) return(replayed)
+    replay_error <- conditionMessage(attr(replayed, "condition"))
   }
 
-  refit <- try(stats::update(model, data = data), silent = TRUE)
-  if (!inherits(refit, "try-error")) {
-    return(refit)
+  # lme4's update() method evaluates the call in the formula environment and
+  # in the outermost frame before this one. `data` there is the user's own
+  # object (or utils::data()), never the new data, so a workspace data frame
+  # named `data` would refit the original covariates at every candidate
+  # scale. The replay below binds the new data instead.
+  update_error <- NULL
+  if (!inherits(model, "merMod")) {
+    refit <- try(if (is.null(new_formula)) stats::update(model, data = data) else
+                   stats::update(model, formula. = new_formula, data = data),
+                 silent = TRUE)
+    if (!inherits(refit, "try-error")) return(refit)
+    update_error <- conditionMessage(attr(refit, "condition"))
   }
 
-  call_refit <- try(.refit_from_call(model, data), silent = TRUE)
+  call_refit <- try(.refit_from_call(model, data, new_formula = new_formula),
+                    silent = TRUE)
   if (!inherits(call_refit, "try-error")) {
     if (identical(class(model)[1L], "glmmTMB"))
       attr(call_refit, "msr_refit_call") <- list(
         evaluation_scope = "retained_native_formula_environment",
-        initial_update_error = conditionMessage(attr(refit, "condition")))
+        initial_update_error = update_error)
     return(call_refit)
   }
 
-  stop(conditionMessage(attr(refit, "condition")), call. = FALSE)
+  # Report the first failure: the replay where the model was fitted, when
+  # there was one, is the refit that should have worked.
+  stop(c(replay_error, update_error,
+         conditionMessage(attr(call_refit, "condition")))[1L], call. = FALSE)
 }
 
 
@@ -378,10 +430,16 @@
 
 
 # TRUE for refit errors that mean the fitting call cannot be evaluated at all,
-# rather than a numerical failure at one candidate scale.
+# rather than a numerical failure at one candidate scale. Besides names that
+# cannot be found, this covers a name that finds only a function of the same
+# name, which R reports as an error about a closure or about a comparison
+# that "is possible only for atomic and list types" (`nAGQ = q` without the
+# user's `q` finds base::q()).
 .msr_lookup_error <- function(message) {
   is.character(message) && length(message) == 1L && !is.na(message) &&
-    grepl("object '.*' not found|could not find function|argument \".*\" is missing",
+    grepl(paste0("object '.*' not found|could not find function|",
+                 "argument \".*\" is missing|type '(closure|builtin|special)'|",
+                 "only for atomic and list types"),
           message)
 }
 
@@ -749,8 +807,9 @@ kernel_scale_fn <- function(par,
         "Original error: ", refit_error,
         if (.msr_lookup_error(refit_error))
           paste0(" The model's fitting call names an object that multiScaleR cannot ",
-                 "find when it refits the model. Keep every model variable in the ",
-                 "`data` argument, and pass other inputs (family, start values, ",
+                 "find when it refits the model, or finds only as a function of the ",
+                 "same name, such as q() or formula(). Keep every model variable in ",
+                 "the `data` argument, and pass other inputs (family, start values, ",
                  "offsets) as values or data columns rather than local objects.")
       ),
       call. = FALSE

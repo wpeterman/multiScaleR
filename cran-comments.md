@@ -1,62 +1,73 @@
-## Resubmission
-
-This is a resubmission of 1.0.1. The incoming checks of the first upload
-reported "Overall checktime 24 min > 10 min" on r-devel-windows-x86_64. The
-tests (332 s) and the vignette rebuild (340 s) took 11 of those minutes. In
-this version:
-
-* The 77 slowest test files call `skip_on_cran()`. Locally, the tests now take
-  75 s in CRAN mode instead of 224 s.
-* Vignettes 2 to 15 open with a chunk that calls `knitr::knit_exit()` when
-  R CMD check rebuilds them without NOT_CRAN=true, so the check neither loads
-  the package nor runs their code. The vignettes in the tarball are built in
-  full, and our GitHub Actions checks still run all of them. The quick-start
-  vignette still runs in full during the check. Locally, the vignette rebuild
-  step now takes 45 s instead of 249 s.
-* The slow examples were already in `\donttest{}`. The remaining examples run
-  in about 15 s.
-
-Most of the remaining check time goes to installation, the package load
-checks, and the R code checks of a large package (about 47,000 lines of R).
-
 ## Submission
 
-This updates multiScaleR from 0.7.2, the current CRAN version, to 1.0.1.
-Versions 0.7.3, 0.7.4, and 1.0.0 were released on GitHub and R-universe but
-not published on CRAN, so this submission includes their changes. NEWS.md
-lists them in full.
+This updates multiScaleR from 1.0.1, the current CRAN version, to 1.1.1. It
+fixes the problem that CRAN asked us to correct before 2027-01-11. In the
+additional `--run-donttest` check (R-devel on Fedora 44 with gcc 16), the
+`\donttest{}` example of `fit_gdr_response_field()` stopped with "Every
+declared GDR field start must pass the unchanged fit and curvature gates".
 
-Main changes since 0.7.2:
+The function refuses, by design, to return a fit when a declared start fails
+its convergence and curvature checks. We could not reproduce that refusal.
+The example passes on Windows (R 4.6.2), on Ubuntu R-devel in GitHub Actions,
+and on R-hub's `gcc16` platform, which uses the same R-devel build and
+compiler as the donttest check. On R-hub the starts passed, but the fit then
+stopped at a later check that compares a fingerprint of the `unmarked` code
+before and after the fit. The fingerprint hashed serialized function objects,
+and it changed during the fit when `unmarked` was installed with its source
+kept (`R_KEEP_PKG_SOURCE=yes`, as on R-hub). In 1.1.1:
 
-* Bayesian estimation of scales of effect (`multiScale_bayes()`). Its slice
-  sampler needs no Stan toolchain.
-* New opt-in fitting backends for `multiScale_optim()`, cross-validation that
-  re-estimates the scales in every fold, and prediction at new points and
-  rasters.
-* Reorganized documentation: fifteen vignettes and expanded help pages.
-* Some results change for existing scripts. NEWS.md lists each case under
-  "Changes that can affect existing scripts".
+* The fingerprint hashes the deparsed code, so it no longer changes.
+* The error names each start that failed and the check it failed, and each
+  fingerprint field that changed.
+* The four help examples that fit a GDR field catch a refused fit and print
+  the reason, so a platform where the start checks fail still runs them.
 
-1.0.1 fixes a failure in the R-universe Windows builds of 1.0.0. Total RAM is
-now read from the operating system in compiled code (src/msr_os_ram.c), and
-the earlier PowerShell, /proc/meminfo, and sysctl queries run only as a
-fallback.
+With these changes, R-hub's `gcc16` and `donttest` platforms pass, including
+the `\donttest{}` examples.
+
+Version 1.1.0 was released on GitHub and R-universe but not on CRAN, so this
+submission includes its changes. NEWS.md lists them in full. The main changes
+since 1.0.1:
+
+* Post-fit methods such as `coef()`, `fitted()`, and `logLik()` now work on
+  `multiScale_optim()` fits, after an audit of every post-fit function on each
+  supported model class.
+* New experimental functions: `multiScale_joint()` (with a new vignette),
+  `predict_gdistremoval()`, and `simulate_gdistremoval()`.
+* Some results change for existing scripts. `kernel_prep()` sets the lower
+  bound of the scale search to one cell width, and a scale at a search bound
+  no longer withholds the standard errors of the other scales.
+
+1.1.1 also fixes two bugs that changed results without an error. Refits of
+models fitted at top level now replay the model's call where it was fitted
+(an `lme4` model fitted to a data frame named `data` was refitted to that
+data frame at every scale), and slice sampling in `multiScale_bayes()` starts
+each chain's coefficients near their posterior instead of near zero.
 
 ## Test environments
 
-* Local: Windows 11 x64, R 4.6.2, `R CMD check --as-cran` on the submitted
-  tarball, with OMP_THREAD_LIMIT=2 and pandoc on the PATH. Examples
-  (including `\donttest{}`), tests, vignette rebuilds, and the PDF and HTML
-  manuals passed.
-* GitHub Actions on the same R and C code: macOS (R release), Windows
-  (R release and R-devel), and Ubuntu (R release and R-devel). These runs set
-  NOT_CRAN=true, so they run every test and vignette.
+* Local: Windows 11 x64, R 4.6.2, `R CMD check --as-cran` on the built
+  tarball, with the CRAN incoming checks, the PDF manual, the `\donttest{}`
+  examples, NOT_CRAN=false, and OMP_THREAD_LIMIT=2.
+* R-hub: `gcc16` (Fedora 44, R-devel r91013, gcc 16) and `donttest`
+  (Ubuntu 26.04, R-devel r91009).
+* GitHub Actions: macOS (R release), Windows (R release and R-devel), and
+  Ubuntu (R release and R-devel). These runs set NOT_CRAN=true, so they run
+  every test and vignette.
 
 ## R CMD check results
 
-0 errors | 0 warnings | 0 notes
+0 errors | 0 warnings | 1 note
 
-The installed size is about 10 MB: R code 2.8 MB, vignettes 2.8 MB, example
+* checking examples ... NOTE
+  Examples with CPU (user + system) or elapsed time > 5s
+
+  The check reports this NOTE when the CRAN incoming checks are on. The six
+  examples it lists take 5.0 to 7.3 s each, and all of them are in
+  `\donttest{}`. They fit spatial-field and joint models. All 77 examples,
+  including `\donttest{}`, run in about 80 s.
+
+The installed size is about 10.5 MB: R code 3.1 MB, vignettes 3.0 MB, example
 data in inst/extdata 1.9 MB, and compiled code 1.4 MB. The example data are
 the rasters and fitted objects that the examples and vignettes use, so they
 run without network access.

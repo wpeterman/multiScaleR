@@ -1,5 +1,5 @@
-multiScaleR (development version)
----------------------------------
+multiScaleR 1.1.1
+-----------------
 
 * `fit_gdr_response_field()` no longer stops with "provider ... changed" when
   unmarked keeps its source (as with `R_KEEP_PKG_SOURCE=yes`): the fingerprint
@@ -11,6 +11,17 @@ multiScaleR (development version)
 
 * The four GDR field help examples print why a fit was refused instead of
   stopping, so a platform where the start checks refuse the fit still runs them.
+
+* The default refit replays the model's call where the model was fitted.
+  Refits of top-level `lme4` models could silently use a data frame named
+  `data`, and calls naming `q`, `gamma`, or a helper's `formula` failed.
+
+* `multiScale_joint()` builds the offset models of shared coefficients the
+  same way, so models fitted inside functions no longer stop the joint fit.
+
+* Slice sampling in `multiScale_bayes()` starts each chain's coefficients from
+  their Gaussian approximation instead of near zero, which had left Poisson
+  chains stuck. Slice draws for non-Gaussian responses change.
 
 multiScaleR 1.1.0
 -----------------
