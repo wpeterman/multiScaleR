@@ -50,10 +50,12 @@ each chain's coefficients near their posterior instead of near zero.
   tarball, with the CRAN incoming checks, the PDF manual, the `\donttest{}`
   examples, NOT_CRAN=false, and OMP_THREAD_LIMIT=2.
 * R-hub: `gcc16` (Fedora 44, R-devel r91013, gcc 16) and `donttest`
-  (Ubuntu 26.04, R-devel r91009).
-* GitHub Actions: macOS (R release), Windows (R release and R-devel), and
-  Ubuntu (R release and R-devel). These runs set NOT_CRAN=true, so they run
-  every test and vignette.
+  (Ubuntu 26.04, R-devel r91009), with `--as-cran` and the `\donttest{}`
+  examples. Both return Status OK.
+* GitHub Actions: macOS (R 4.6.2), Windows (R 4.6.2 and R-devel r90926),
+  and Ubuntu (R 4.6.2 and R-devel r91009), with `--as-cran` and the
+  `\donttest{}` examples. All five return Status OK. These runs set
+  NOT_CRAN=true, so they run every test and vignette.
 
 ## R CMD check results
 
@@ -67,10 +69,11 @@ each chain's coefficients near their posterior instead of near zero.
   `\donttest{}`. They fit spatial-field and joint models. All 77 examples,
   including `\donttest{}`, run in about 80 s.
 
-The installed size is about 10.5 MB: R code 3.1 MB, vignettes 3.0 MB, example
-data in inst/extdata 1.9 MB, and compiled code 1.4 MB. The example data are
-the rasters and fitted objects that the examples and vignettes use, so they
-run without network access.
+The installed size is 10.5 MB on Windows: R code 3.1 MB, vignettes 3.0 MB,
+example data in inst/extdata 1.9 MB, and compiled code 1.4 MB. On Linux the
+compiled code is larger, 7.8 MB on Ubuntu in GitHub Actions. The example data
+are the rasters and fitted objects that the examples and vignettes use, so
+they run without network access.
 
 ## Reverse dependencies
 
