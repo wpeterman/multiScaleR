@@ -8,17 +8,6 @@ multiScaleR (development version)
 * A screened or grid start that stays on a search bound, because the best fit
   lies there, is no longer reported as a stalled search.
 
-* Slice sampling in `multiScale_bayes()` starts each chain's coefficients from
-  their Gaussian approximation instead of near zero, which had left Poisson
-  chains stuck. Slice draws for non-Gaussian responses change.
-
-* The default refit replays the model's call where the model was fitted.
-  Refits of top-level `lme4` models could silently use a data frame named
-  `data`, and calls naming `q`, `gamma`, or a helper's `formula` failed.
-
-* `multiScale_joint()` builds the offset models of shared coefficients the
-  same way, so models fitted inside functions no longer stop the joint fit.
-
 * `summary()` of joint Laplace and uncorrected marginal Laplace fits marks
   group SDs and the NB2 size as exploratory (`group_sd_caution`,
   `dispersion_caution`). Their intervals rarely held the true values.
@@ -88,6 +77,31 @@ multiScaleR (development version)
 * `?cross_validate` notes that held-out scores rank kernel families at about
   chance. `?"multiScaleR-kernels"` explains ring weights and a sigma that
   follows `max_D`. `?multiScale_optim` advises spare processors for `glmmTMB`.
+
+multiScaleR 1.1.1
+-----------------
+
+* `fit_gdr_response_field()` no longer stops with "provider ... changed" when
+  unmarked keeps its source (as with `R_KEEP_PKG_SOURCE=yes`): the fingerprint
+  of `unmarked::gdistremoval()` now hashes its deparsed code.
+
+* `fit_gdr_response_field()` errors now say what failed: each declared start
+  that failed its gates, with the gate, and each provider fingerprint field
+  that changed during the fit.
+
+* The four GDR field help examples print why a fit was refused instead of
+  stopping, so a platform where the start checks refuse the fit still runs them.
+
+* The default refit replays the model's call where the model was fitted.
+  Refits of top-level `lme4` models could silently use a data frame named
+  `data`, and calls naming `q`, `gamma`, or a helper's `formula` failed.
+
+* `multiScale_joint()` builds the offset models of shared coefficients the
+  same way, so models fitted inside functions no longer stop the joint fit.
+
+* Slice sampling in `multiScale_bayes()` starts each chain's coefficients from
+  their Gaussian approximation instead of near zero, which had left Poisson
+  chains stuck. Slice draws for non-Gaussian responses change.
 
 multiScaleR 1.1.0
 -----------------

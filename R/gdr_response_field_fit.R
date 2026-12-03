@@ -2,6 +2,7 @@
   functions <- c(".msr_gdr_field_source", "fit_gdr_response_field", ".msr_gdr_field_fit", ".msr_gdr_field_guard",
     ".msr_gdr_field_predict", ".msr_gdr_field_prediction_function",
     ".msr_gdr_field_refitter", ".msr_gdr_field_map", ".msr_gdr_field_geometry_hash", ".msr_gdr_field_provider",
+    ".msr_gdr_function_hash",
     ".msr_gdr_response_field_context", ".msr_gdr_gaussian_data",
     ".msr_unmarked_prediction_basis", ".msr_unmarked_fixed_design",
     ".msr_unmarked_curve_basis", ".msr_cv_prediction_terms",
@@ -30,10 +31,17 @@
   value <- .msr_gdr_TMB_provider()
   value$unmarked_R_sha256 <- digest::digest(file = file.path(find.package("unmarked"),
     "R", "unmarked.rdb"), algo = "sha256")
-  value$constructor_sha256 <- .msr_gdr_hash(list(formals(unmarked::gdistremoval),
-    body(unmarked::gdistremoval)))
+  value$constructor_sha256 <- .msr_gdr_function_hash(unmarked::gdistremoval)
   value
 }
+
+# Hash a function from the deparsed text of its formals and body, as the
+# other GDR identities do. Serializing the language objects would include
+# their srcref attributes, whose srcfile environment can change during a
+# session when a package keeps its source (as R-hub installs packages), so
+# the fingerprint would drift within a single fit.
+.msr_gdr_function_hash <- function(fun)
+  .msr_gdr_hash(list(formals = deparse(formals(fun)), body = deparse(body(fun))))
 
 .msr_gdr_field_map <- function(Z, rows) {
   if (!ncol(Z)) return(integer())
@@ -288,16 +296,25 @@
 #'   settings <- list(method = "BFGS", se = TRUE, threads = 1L,
 #'                    control = list(maxit = 2500L, reltol = 1e-10))
 #'
-#'   field_fit <- fit_gdr_response_field(template, coords = block_xy,
-#'     crs = 32617, range = 2000, cold_starts = list(cold = cold),
-#'     audit_dir = tempfile("gdr-field-"), tmb_settings = settings)
+#'   # The fit stops, rather than return a doubtful field, when a declared
+#'   # start fails its convergence or curvature checks. Report the reason.
+#'   field_fit <- tryCatch(
+#'     fit_gdr_response_field(template, coords = block_xy,
+#'       crs = 32617, range = 2000, cold_starts = list(cold = cold),
+#'       audit_dir = tempfile("gdr-field-"), tmb_settings = settings),
+#'     error = function(e) {
+#'       message("No field fit: ", conditionMessage(e))
+#'       NULL
+#'     })
 #'
-#'   # Log density, log distance scale (m) and logit removal probability
-#'   print(unmarked::coef(field_fit))
-#'   # SD of the block deviations, on the log density scale
-#'   print(unmarked::sigma(field_fit))
-#'   # The range adds no parameter, so the AIC penalty matches the template
-#'   print(c(template = template@AIC, field = field_fit@AIC))
+#'   if (!is.null(field_fit)) {
+#'     # Log density, log distance scale (m) and logit removal probability
+#'     print(unmarked::coef(field_fit))
+#'     # SD of the block deviations, on the log density scale
+#'     print(unmarked::sigma(field_fit))
+#'     # The range adds no parameter, so the AIC penalty matches the template
+#'     print(c(template = template@AIC, field = field_fit@AIC))
+#'   }
 #' }
 #' }
 #' @md
@@ -506,7 +523,12 @@ fit_gdr_response_field <- function(model, coords, crs, range, cold_starts,
   }
   if (!all(eligible)) {
     record$status <- "failed"
-    stop("Every declared GDR field start must pass the unchanged fit and curvature gates; inspect audit_dir.", call. = FALSE)
+    # Name each failed start and the gates it failed, so a log from another
+    # machine (such as a CRAN check) shows the cause without the audit files.
+    failed <- vapply(which(!eligible), function(i) sprintf("%s (%s)", names(declared)[i],
+      .msr_gdr_start_failure(record$attempts[[i]])), character(1))
+    stop("Every declared GDR field start must pass the unchanged fit and curvature gates; ",
+      "inspect audit_dir. Failed: ", paste(failed, collapse = "; "), ".", call. = FALSE)
   }
   if (diff(range(values)) > 1e-5 || difference > 1e-3) {
     record$status <- "start_disagreement"
@@ -564,10 +586,31 @@ fit_gdr_response_field <- function(model, coords, crs, range, cold_starts,
       model@output, model@unitsOut))),
     prediction = identical(field$prediction_sha256,
       .msr_gdr_hash(list(field$point, field$joint_covariance, field$bases, field$raw, field$forms, field$field_id))))
-  if (!all(checks))
+  if (!all(checks)) {
+    # Name the provider fields that changed, and the loaded TMB libraries, so
+    # a check log from another machine shows what moved.
+    detail <- ""
+    if (!checks[["provider"]]) {
+      changes <- tryCatch(.msr_gdr_provider_changes(field$provider, .msr_gdr_field_provider()),
+        error = function(e) paste("current provider unavailable:", conditionMessage(e)))
+      dlls <- names(getLoadedDLLs())
+      detail <- sprintf(" (%s; loaded DLLs named TMB: %d, unmarked_TMBExports: %d)",
+        paste(changes, collapse = "; "), sum(dlls == "TMB"), sum(dlls == "unmarked_TMBExports"))
+    }
     stop("The retained GDR response-field provider, target or prediction context changed: ",
-      paste(names(checks)[!checks], collapse = ", "), ".", call. = FALSE)
+      paste(names(checks)[!checks], collapse = ", "), detail, ".", call. = FALSE)
+  }
   invisible(field)
+}
+
+# Name the fields that differ between a recorded GDR provider fingerprint and
+# the current one, each with the first 12 characters of both values.
+.msr_gdr_provider_changes <- function(recorded, current) {
+  keys <- union(names(recorded), names(current))
+  changed <- keys[!vapply(keys, function(k) identical(recorded[[k]], current[[k]]), logical(1))]
+  short <- function(x) if (is.null(x)) "NULL" else substr(paste(format(x), collapse = " "), 1L, 12L)
+  vapply(changed, function(k) sprintf("%s %s -> %s", k, short(recorded[[k]]), short(current[[k]])),
+    character(1), USE.NAMES = FALSE)
 }
 
 # Bind every captured numeric projection input and both function definitions.
@@ -594,4 +637,39 @@ fit_gdr_response_field <- function(model, coords, crs, range, cold_starts,
 .msr_gdr_field_configuration_hash <- function(field) {
   .msr_gdr_hash(field[c("settings", "original_Z", "row_ids", "crs", "planned_bytes",
     "format_version", "diagnostics")])
+}
+
+# Describe why a declared GDR field start failed its eligibility gates: the
+# fit error, a nonzero convergence code, warnings raised during the fit, each
+# covariance condition that failed, or a gradient at or above 1e-3. `attempt`
+# is one element of the audit record's `attempts` list.
+.msr_gdr_start_failure <- function(attempt) {
+  if (!identical(attempt$status, "returned")) {
+    err <- if (is.null(attempt$error)) "unknown error" else attempt$error
+    return(paste("fit failed:", substr(err, 1L, 200L)))
+  }
+  why <- character()
+  if (!identical(as.integer(attempt$convergence), 0L))
+    why <- c(why, paste("convergence code", paste(attempt$convergence, collapse = " ")))
+  if (length(attempt$warnings))
+    why <- c(why, sprintf("%d warning(s), first: %s", length(attempt$warnings),
+      substr(attempt$warnings[[1L]], 1L, 160L)))
+  cv <- attempt$covariance
+  if (!identical(cv$status, "available")) {
+    flags <- c("pdHess", "fixed_covariance_positive_definite",
+      "joint_precision_positive_definite", "covariance_at_optimizer",
+      "covariance_at_current_latent_mode", "current_fixed_coordinates_at_optimizer",
+      "conditional_latent_precision_positive_definite", "conditional_latent_stationary")
+    bad <- flags[!vapply(flags, function(f) isTRUE(cv[[f]]), logical(1))]
+    gap <- cv$returned_value_gap
+    if (!(length(gap) == 1L && is.finite(gap) && gap < 1e-7))
+      bad <- c(bad, sprintf("returned_value_gap %s", format(signif(gap, 3))))
+    if (!length(bad)) bad <- "status unusable"
+    why <- c(why, paste("covariance:", paste(bad, collapse = ", ")))
+  }
+  gradient <- cv$maximum_absolute_gradient
+  if (!(length(gradient) == 1L && is.finite(gradient) && gradient < 1e-3))
+    why <- c(why, sprintf("max |gradient| %s", format(signif(gradient, 3))))
+  if (!length(why)) why <- "eligibility gate"
+  paste(why, collapse = "; ")
 }

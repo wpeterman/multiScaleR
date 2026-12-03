@@ -226,29 +226,38 @@
 #'             "lsigma_lambda[1]" = log(0.5))
 #'   settings <- list(method = "BFGS", se = TRUE, threads = 1L,
 #'                    control = list(maxit = 2500L, reltol = 1e-10))
-#'   field_fit <- fit_gdr_response_field(template, block_xy, crs = 32617,
-#'     range = 2000, cold_starts = list(cold = cold),
-#'     audit_dir = tempfile("gdr-field-"), tmb_settings = settings)
+#'   # The fit stops, rather than return a doubtful field, when a declared
+#'   # start fails its convergence or curvature checks. Report the reason.
+#'   field_fit <- tryCatch(
+#'     fit_gdr_response_field(template, block_xy, crs = 32617,
+#'       range = 2000, cold_starts = list(cold = cold),
+#'       audit_dir = tempfile("gdr-field-"), tmb_settings = settings),
+#'     error = function(e) {
+#'       message("No field fit: ", conditionMessage(e))
+#'       NULL
+#'     })
 #'
-#'   # Density (birds per square km) at average habitat: in block b3, at a
-#'   # point halfway between blocks b3 and b4, and with the field set to zero
-#'   in_block <- predict(field_fit, type = "lambda",
-#'     newdata = data.frame(hab = 0, block = factor("b3", levels(block))))
-#'   between <- predict(field_fit, type = "lambda",
-#'     newdata = data.frame(hab = 0), coords = cbind(502500, 4400000),
-#'     crs = 32617)
-#'   no_field <- predict(field_fit, type = "lambda",
-#'     newdata = data.frame(hab = 0), re.form = NA)
-#'   dens <- rbind(in_block, between, no_field)
-#'   rownames(dens) <- c("block b3", "between b3 and b4", "no field")
-#'   print(dens)
-#'   # The SE between blocks adds field variance left after conditioning on
-#'   # the fitted blocks (both variances on the log scale)
-#'   u <- attr(between, "response_field_uncertainty")
-#'   print(c(fitted = unname(u$fitted_joint_predictor_variance),
-#'           between_blocks = unname(u$new_field_residual_predictor_variance)))
-#'   # Removal probability per minute, one row per survey and interval
-#'   print(head(predict(field_fit, type = "rem"), 3))
+#'   if (!is.null(field_fit)) {
+#'     # Density (birds per square km) at average habitat: in block b3, at a
+#'     # point halfway between blocks b3 and b4, and with the field set to zero
+#'     in_block <- predict(field_fit, type = "lambda",
+#'       newdata = data.frame(hab = 0, block = factor("b3", levels(block))))
+#'     between <- predict(field_fit, type = "lambda",
+#'       newdata = data.frame(hab = 0), coords = cbind(502500, 4400000),
+#'       crs = 32617)
+#'     no_field <- predict(field_fit, type = "lambda",
+#'       newdata = data.frame(hab = 0), re.form = NA)
+#'     dens <- rbind(in_block, between, no_field)
+#'     rownames(dens) <- c("block b3", "between b3 and b4", "no field")
+#'     print(dens)
+#'     # The SE between blocks adds field variance left after conditioning on
+#'     # the fitted blocks (both variances on the log scale)
+#'     u <- attr(between, "response_field_uncertainty")
+#'     print(c(fitted = unname(u$fitted_joint_predictor_variance),
+#'             between_blocks = unname(u$new_field_residual_predictor_variance)))
+#'     # Removal probability per minute, one row per survey and interval
+#'     print(head(predict(field_fit, type = "rem"), 3))
+#'   }
 #' }
 #' }
 #' @importMethodsFrom unmarked predict

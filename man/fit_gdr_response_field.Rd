@@ -267,16 +267,25 @@ if (requireNamespace("TMB", quietly = TRUE) &&
   settings <- list(method = "BFGS", se = TRUE, threads = 1L,
                    control = list(maxit = 2500L, reltol = 1e-10))
 
-  field_fit <- fit_gdr_response_field(template, coords = block_xy,
-    crs = 32617, range = 2000, cold_starts = list(cold = cold),
-    audit_dir = tempfile("gdr-field-"), tmb_settings = settings)
+  # The fit stops, rather than return a doubtful field, when a declared
+  # start fails its convergence or curvature checks. Report the reason.
+  field_fit <- tryCatch(
+    fit_gdr_response_field(template, coords = block_xy,
+      crs = 32617, range = 2000, cold_starts = list(cold = cold),
+      audit_dir = tempfile("gdr-field-"), tmb_settings = settings),
+    error = function(e) {
+      message("No field fit: ", conditionMessage(e))
+      NULL
+    })
 
-  # Log density, log distance scale (m) and logit removal probability
-  print(unmarked::coef(field_fit))
-  # SD of the block deviations, on the log density scale
-  print(unmarked::sigma(field_fit))
-  # The range adds no parameter, so the AIC penalty matches the template
-  print(c(template = template@AIC, field = field_fit@AIC))
+  if (!is.null(field_fit)) {
+    # Log density, log distance scale (m) and logit removal probability
+    print(unmarked::coef(field_fit))
+    # SD of the block deviations, on the log density scale
+    print(unmarked::sigma(field_fit))
+    # The range adds no parameter, so the AIC penalty matches the template
+    print(c(template = template@AIC, field = field_fit@AIC))
+  }
 }
 }
 }
