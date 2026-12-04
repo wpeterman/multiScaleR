@@ -63,6 +63,13 @@ multiScaleR (development version)
   raster: 1,000 points took 6 s instead of 79 s and 1.3 GB instead of 5.9 GB
   in one test, with identical bins.
 
+* `kernel_prep()` and `kernel_prep_by_group()` also read the raster grid
+  directly when they keep the cell data: 1,000 points took 1.9 s instead of
+  9.8 s in one test, and the returned objects are identical.
+
+* multiScaleR no longer depends on dplyr, which only unreachable code in
+  `kernel_prep()` used.
+
 * `kernel_scale.raster()` maps Gaussian kernel means with `terra::focal()`,
   8 to 22 times faster, and its FFT is faster for other kernels and metrics.
   Values agree to rounding error.

@@ -44,21 +44,29 @@ test_that("kernel_prep creates default shape values for expow kernels", {
 test_that("kernel_prep covers sf input plus progress and verbose branches", {
   sim_fix <- make_simulation_fixture()
   pts_sf <- sim_fix$sim$pts
-
-  expect_output(
-    out <- kernel_prep(
+  prep <- function() {
+    kernel_prep(
       pts = pts_sf,
       raster_stack = sim_fix$rs_two,
       max_D = 250,
       kernel = "expow",
       progress = TRUE,
       verbose = TRUE
-    ),
-    "Calculating weights"
-  )
+    )
+  }
+
+  # The grid reader computes kernel means as it reads the cells, so it shows
+  # one progress bar and no separate weighting step.
+  expect_output(out <- prep(), "Extracting values from raster layers")
 
   expect_s3_class(out, "multiScaleR_data")
   expect_equal(length(out$d_list), nrow(pts_sf))
+
+  # The exactextractr path weights the cells after extracting them.
+  old <- options(multiScaleR.fast_bins = FALSE)
+  on.exit(options(old), add = TRUE)
+  expect_output(extracted <- prep(), "Calculating weights")
+  expect_identical(out, extracted)
 })
 
 test_that("kernel_prep validates key inputs", {

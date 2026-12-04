@@ -13,8 +13,8 @@ msr_fast_bins_cells_cpp <- function(px, py, grid, max_D) {
     .Call(`_multiScaleR_msr_fast_bins_cells_cpp`, px, py, grid, max_D)
 }
 
-msr_fast_bins_tile_cpp <- function(values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel) {
-    .Call(`_multiScaleR_msr_fast_bins_tile_cpp`, values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel)
+msr_fast_bins_tile_cpp <- function(values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel, keep_cells, layer_names) {
+    .Call(`_multiScaleR_msr_fast_bins_tile_cpp`, values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel, keep_cells, layer_names)
 }
 
 msr_fast_bins_pool_cpp <- function(x) {

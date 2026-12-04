@@ -113,9 +113,18 @@
 #' Each point's buffer is the circle of radius `max_D`, and every cell it
 #' intersects is extracted, including partly covered boundary cells, which
 #' keep their full kernel weight. Missing cells drop out of each weighted
-#' mean, and the remaining weights renormalize. Extraction runs in batches of
-#' 25 points to limit the peak memory of temporary tables. Point order,
-#' returned values, and distances are not affected.
+#' mean, and the remaining weights renormalize.
+#'
+#' `kernel_prep()` finds each buffer's cells directly on the raster grid and
+#' reads the raster in windows of about 64 MB (larger only when a single
+#' buffer needs more). Each buffer is the 120-sided polygon that
+#' `sf::st_buffer()` builds, and every cell that shares area with it is
+#' included, so the cells, distances, and bins are those of an extraction
+#' with `exactextractr`, and the full preparation returns the same object.
+#' This applies to point geometries in a projected CRS shared with the
+#' raster. In other cases, or after `options(multiScaleR.fast_bins = FALSE)`,
+#' `kernel_prep()` extracts the buffers with `exactextractr` in batches of 25
+#' points, which takes several times longer.
 #'
 #' # Manage memory
 #'
@@ -124,22 +133,14 @@
 #' [estimate_multiscale_ram()]. When every covariate is a kernel mean,
 #' `store_cell_data = FALSE` keeps only the bins.
 #'
-#' Lean mode also reads the cells differently. The full preparation extracts
-#' every buffer with `exactextractr` and holds all points' cells until the
-#' bins are built, so its memory grows with the number of points times the
-#' cells per buffer. In lean mode, `kernel_prep()` instead finds each buffer's
-#' cells directly on the raster grid, reads the raster in windows of about
-#' 64 MB (larger only when a single buffer needs more), and adds each point's
-#' cells to its bins as it reads them. Memory then depends on the number of
-#' points and bins rather than on the number of cells, and preparation is
-#' many times faster. The cells, distances, and bins
-#' are the same as those of the extraction: each buffer is the 120-sided
-#' polygon that `sf::st_buffer()` builds, and every cell that shares area with
-#' it is included. The starting covariates in `kernel_dat` agree to rounding
-#' error. This applies to point geometries in a projected CRS shared with the
-#' raster. In other cases, or after `options(multiScaleR.fast_bins = FALSE)`,
-#' lean mode extracts the cells as the full preparation does and drops them
-#' after binning.
+#' The full preparation stores every point's cells, so its memory grows with
+#' the number of points times the cells per buffer. Lean mode instead adds
+#' each point's cells to its bins as it reads them and never stores them.
+#' Memory then depends on the number of points and bins rather than on the
+#' number of cells, and preparation is faster still. The starting covariates
+#' in `kernel_dat` agree with those of the full preparation to rounding error.
+#' When lean mode cannot read the grid directly (see above), it extracts the
+#' cells as the full preparation does and drops them after binning.
 #'
 #' # Bin edges for cross-validation
 #'
@@ -196,10 +197,9 @@
 #' @rdname kernel_prep
 #' @export
 #' @importFrom exactextractr exact_extract
-#' @importFrom terra nlyr vect
-#' @importFrom sf st_as_sf st_buffer st_coordinates st_crs st_crs<-
-#' @importFrom dplyr bind_rows
-#' @importFrom fields rdist rdist.earth
+#' @importFrom terra nlyr
+#' @importFrom sf st_as_sf st_buffer st_coordinates
+#' @importFrom fields rdist
 #' @importFrom utils setTxtProgressBar txtProgressBar
 #' @importFrom Matrix as.matrix
 #' @importFrom methods as
@@ -294,59 +294,9 @@ kernel_prep <- function(pts,
     NULL
   }
 
+  # Only projected coordinates are supported.
   if(isFALSE(projected)){
     stop("Currently, spatial points must be projected")
-    r_pts <- st_as_sf(pts, coords = c(1,2))
-    st_crs(r_pts) <- 4326
-
-    buff_poly <- st_buffer(r_pts,
-                           dist = max_D)
-    spat_poly <- vect(buff_poly)
-
-    if(verbose){
-      cat(paste0("\nExtracting values from raster layers...\n"))
-    }
-    r_ext <- exact_extract(raster_stack,
-                           buff_poly,
-                           include_cell = T,
-                           include_xy = T)
-
-
-    # Convert to per-point value matrices (dense or sparse, whichever is smaller)
-    cell_list <- lapply(r_ext, df_to_values)
-
-    names(r_ext) <- 1:length(r_ext)
-
-    r_ext_ <- bind_rows(r_ext, .id = "id")
-
-    ## Progress bar
-    if(isTRUE(progress)){
-      cat(paste0("\nCalculating distances...\n"))
-      pb = txtProgressBar(min = 0,
-                          max = dim(r_pts)[1],
-                          initial = 0,
-                          char = "*",
-                          style = 3)
-    }
-
-    D <- vector('list', dim(r_pts)[1])
-    for (i in 1:dim(r_pts)[1]) {
-      if(isTRUE(progress)){
-        setTxtProgressBar(pb,i)
-      }
-
-      D[[i]] <- rdist.earth(st_coordinates(r_pts[i,]),
-                            # r_ext[r_ext$ID == 1,c("x","y")],
-                            r_ext[[i]][,c("x","y")],
-                            miles = F)[1,] * 1000
-    }
-
-    if(isTRUE(progress)){
-      close(pb)
-    }
-    min_D <- floor(rdist.earth(st_coordinates(r_ext[[1]][1:2,c("x","y")]),
-                               miles = F)[1,2] * 1000)
-
   } else { ## Projected points
     if (!any(grep(paste(c("SpatVector",
                           "sf"), collapse = "|"), class(pts))))
@@ -378,21 +328,31 @@ kernel_prep <- function(pts,
       point_ids <- as.character(seq_len(n_pts))
     }
 
-    # Lean preparation of kernel means bins each point's cells as they are
-    # read and never stores them. It gives the same bins as the extraction
-    # below in a fraction of the time and memory (R/kernel_bins_fast.R).
+    # The fast engine finds each buffer's cells on the raster grid and gives
+    # the same cells, distances, bins, and starting kernel means as the
+    # extraction below in a fraction of the time (R/kernel_bins_fast.R).
+    # Lean preparation of kernel means bins the cells as they are read and
+    # never stores them; otherwise the engine also returns the cell data.
     fast <- NULL
-    if (.msr_fast_bins_ok(pts, list(raster_stack), scale_vars, bin,
-                          store_cell_data)) {
+    lean <- .msr_fast_bins_ok(pts, list(raster_stack), scale_vars, bin,
+                              store_cell_data)
+    if (lean || .msr_fast_cells_ok(pts, list(raster_stack))) {
+      .msr_fast_crs_warning(pts, raster_stack)
+      kern <- scale_vars$type == "kernel"
+      k_par <- match(scale_vars$covariate[kern], opt_scale_vars$covariate)
       fast <- .msr_fast_kernel_bins(
         xy = st_coordinates(pts), rasters = list(main = raster_stack),
-        group = rep("main", n_pts), max_D = max_D, scale_vars = scale_vars,
-        sigma = sigma / unit_conv, shape = shape, kernel = kernel,
-        nbins = nbins, point_ids = point_ids, progress = progress,
-        envelope = envelope
+        group = rep("main", n_pts), max_D = max_D,
+        scale_vars = scale_vars[kern, , drop = FALSE],
+        sigma = sigma[k_par] / unit_conv,
+        shape = if (is.null(shape)) NULL else shape[k_par], kernel = kernel,
+        nbins = if (isTRUE(bin)) nbins else 2L, point_ids = point_ids,
+        progress = progress, envelope = envelope,
+        keep_cells = !lean, need_cells = .msr_needs_cells(scale_vars)
       )
     }
-    D <- cell_list <- NULL
+    D <- fast$d_list
+    cell_list <- fast$values
 
     if (is.null(fast)) {
       buff_poly <- st_buffer(pts,
@@ -457,12 +417,28 @@ kernel_prep <- function(pts,
   rownames(cov.w) <- point_ids
   sigma <- sigma / unit_conv
 
-  if (!is.null(fast)) {
-    # The fast engine already returned the starting kernel means.
-    cov.w[] <- fast$cov
-  } else {
+  if (!is.null(D)) {
     names(D) <- point_ids
     names(cell_list) <- point_ids
+  }
+
+  # Covariates still evaluated cell by cell: all of them after extraction,
+  # and those other than kernel means after the fast engine, which already
+  # returned the starting kernel means.
+  eval_covs <- scale_vars$covariate
+  if (!is.null(fast)) {
+    cov.w[, colnames(fast$cov)] <- fast$cov
+    eval_covs <- setdiff(eval_covs, colnames(fast$cov))
+  }
+  if (length(eval_covs)) {
+    # `sigma` and `shape` hold one value per optimized covariate; keep those
+    # of the optimized covariates evaluated here.
+    eval_par <- match(eval_covs[eval_covs %in% opt_scale_vars$covariate],
+                      opt_scale_vars$covariate)
+    eval_sigma <- sigma[eval_par]
+    eval_shape <- if (is.null(shape)) NULL else shape[eval_par]
+    resolution <- terra::res(raster_stack)[[1]]
+    n_cols <- terra::ncol(raster_stack)
 
     if(isTRUE(progress)){
       cat(paste0("\nCalculating weights...\n"))
@@ -479,16 +455,17 @@ kernel_prep <- function(pts,
         setTxtProgressBar(pb,i)
       }
 
-      cov.w[i,] <- .msr_eval_scale_vars(
+      cov.w[i, eval_covs] <- .msr_eval_scale_vars(
         d = D[[i]],
         cov_df = cell_list[[i]],
         scale_vars = scale_vars,
-        sigma = sigma,
-        shape = shape,
+        sigma = eval_sigma,
+        shape = eval_shape,
         kernel = kernel,
         unit_conv = unit_conv,
-        resolution = terra::res(raster_stack)[[1]],
-        n_cols = terra::ncol(raster_stack)
+        resolution = resolution,
+        n_cols = n_cols,
+        covariates = eval_covs
       )
 
     }
@@ -509,7 +486,8 @@ kernel_prep <- function(pts,
   binned <- NULL
   kernel_specs <- scale_vars[scale_vars$type == "kernel", , drop = FALSE]
   if (!is.null(fast)) {
-    binned <- fast$binned
+    # The engine always bins; without `bin` the bins are not kept.
+    if (isTRUE(bin)) binned <- fast$binned
   } else if (isTRUE(bin) && nrow(kernel_specs) > 0) {
     binned <- .msr_build_kernel_bins(
       d_list = D,
@@ -587,13 +565,26 @@ df_to_values <- function(df) {
   value_cols <- setdiff(names(df), c("x", "y", "cell", "coverage_fraction"))
   dense <- as.matrix(df[, value_cols, drop = FALSE])
   storage.mode(dense) <- "double"
+  .msr_compact_values(dense, cells)
+}
 
+# Store one point's dense value matrix as df_to_values() does: sparse when
+# that is smaller, with the raster cell numbers (`cells`) as an attribute.
+# `nonzero` is the number of values that sparse storage would keep (nonzero or
+# missing). Sparse storage needs at least 12 bytes per kept value (an 8-byte
+# value and a 4-byte row index) against 8 bytes per dense value, plus more
+# overhead, so the conversion is tried only when fewer than two thirds of the
+# values are kept; otherwise it could not win the size comparison.
+.msr_compact_values <- function(dense, cells = NULL, nonzero = NULL) {
   out <- dense
-  sparse <- tryCatch(as(dense, "sparseMatrix"), error = function(e) NULL)
-  if (!is.null(sparse) &&
-      as.numeric(utils::object.size(sparse)) <
-        as.numeric(utils::object.size(dense))) {
-    out <- sparse
+  if (is.null(nonzero)) nonzero <- sum(dense != 0 | is.na(dense))
+  if (3 * nonzero < 2 * length(dense)) {
+    sparse <- tryCatch(as(dense, "sparseMatrix"), error = function(e) NULL)
+    if (!is.null(sparse) &&
+        as.numeric(utils::object.size(sparse)) <
+          as.numeric(utils::object.size(dense))) {
+      out <- sparse
+    }
   }
   if (!is.null(cells)) {
     attr(out, "cell") <- cells

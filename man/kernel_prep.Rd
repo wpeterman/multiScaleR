@@ -150,9 +150,18 @@ joined back to the points.
 Each point's buffer is the circle of radius \code{max_D}, and every cell it
 intersects is extracted, including partly covered boundary cells, which
 keep their full kernel weight. Missing cells drop out of each weighted
-mean, and the remaining weights renormalize. Extraction runs in batches of
-25 points to limit the peak memory of temporary tables. Point order,
-returned values, and distances are not affected.
+mean, and the remaining weights renormalize.
+
+\code{kernel_prep()} finds each buffer's cells directly on the raster grid and
+reads the raster in windows of about 64 MB (larger only when a single
+buffer needs more). Each buffer is the 120-sided polygon that
+\code{sf::st_buffer()} builds, and every cell that shares area with it is
+included, so the cells, distances, and bins are those of an extraction
+with \code{exactextractr}, and the full preparation returns the same object.
+This applies to point geometries in a projected CRS shared with the
+raster. In other cases, or after \code{options(multiScaleR.fast_bins = FALSE)},
+\code{kernel_prep()} extracts the buffers with \code{exactextractr} in batches of 25
+points, which takes several times longer.
 }
 
 \section{Manage memory}{
@@ -161,22 +170,14 @@ object and the memory needed for parallel optimization with
 \code{\link[=estimate_multiscale_ram]{estimate_multiscale_ram()}}. When every covariate is a kernel mean,
 \code{store_cell_data = FALSE} keeps only the bins.
 
-Lean mode also reads the cells differently. The full preparation extracts
-every buffer with \code{exactextractr} and holds all points' cells until the
-bins are built, so its memory grows with the number of points times the
-cells per buffer. In lean mode, \code{kernel_prep()} instead finds each buffer's
-cells directly on the raster grid, reads the raster in windows of about
-64 MB (larger only when a single buffer needs more), and adds each point's
-cells to its bins as it reads them. Memory then depends on the number of
-points and bins rather than on the number of cells, and preparation is
-many times faster. The cells, distances, and bins
-are the same as those of the extraction: each buffer is the 120-sided
-polygon that \code{sf::st_buffer()} builds, and every cell that shares area with
-it is included. The starting covariates in \code{kernel_dat} agree to rounding
-error. This applies to point geometries in a projected CRS shared with the
-raster. In other cases, or after \code{options(multiScaleR.fast_bins = FALSE)},
-lean mode extracts the cells as the full preparation does and drops them
-after binning.
+The full preparation stores every point's cells, so its memory grows with
+the number of points times the cells per buffer. Lean mode instead adds
+each point's cells to its bins as it reads them and never stores them.
+Memory then depends on the number of points and bins rather than on the
+number of cells, and preparation is faster still. The starting covariates
+in \code{kernel_dat} agree with those of the full preparation to rounding error.
+When lean mode cannot read the grid directly (see above), it extracts the
+cells as the full preparation does and drops them after binning.
 }
 
 \section{Bin edges for cross-validation}{

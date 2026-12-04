@@ -199,21 +199,35 @@ kernel_prep_by_group <- function(pts, raster_stacks, group, max_D,
   } else {
     NULL
   }
-  # Lean preparation of kernel means bins each point's cells as they are read
-  # and never stores them. It gives the same bins as the extraction below in a
-  # fraction of the time and memory (R/kernel_bins_fast.R).
+  # The fast engine finds each buffer's cells on the raster grid and gives the
+  # same cells, distances, bins, and starting kernel means as the extraction
+  # below in a fraction of the time (R/kernel_bins_fast.R). Lean preparation
+  # of kernel means bins the cells as they are read and never stores them;
+  # otherwise the engine also returns the cell data.
   fast <- NULL
-  if (.msr_fast_bins_ok(pts, raster_stacks, scale_vars, bin, store_cell_data)) {
+  lean <- .msr_fast_bins_ok(pts, raster_stacks, scale_vars, bin, store_cell_data)
+  if (lean || .msr_fast_cells_ok(pts, raster_stacks)) {
+    kern <- scale_vars$type == "kernel"
+    k_par <- match(scale_vars$covariate[kern],
+                   .msr_optimized_scale_vars(scale_vars)$covariate)
     fast <- .msr_fast_kernel_bins(
       xy = sf::st_coordinates(pts), rasters = raster_stacks, group = group,
-      max_D = max_D, scale_vars = scale_vars, sigma = sigma / max_D,
-      shape = shape, kernel = kernel, nbins = nbins, point_ids = point_ids,
-      progress = progress, group_message = verbose, envelope = envelope
+      max_D = max_D, scale_vars = scale_vars[kern, , drop = FALSE],
+      sigma = sigma[k_par] / max_D,
+      shape = if (is.null(shape)) NULL else shape[k_par], kernel = kernel,
+      nbins = if (isTRUE(bin)) nbins else 2L, point_ids = point_ids,
+      progress = progress, group_message = verbose, envelope = envelope,
+      keep_cells = !lean, need_cells = .msr_needs_cells(scale_vars)
     )
   }
-  distances <- values <- NULL
+  distances <- fast$d_list
+  values <- fast$values
+  # Covariates still evaluated cell by cell: all of them after extraction,
+  # and those other than kernel means after the fast engine.
+  eval_covs <- scale_vars$covariate
   if (!is.null(fast)) {
-    cov_raw[] <- fast$cov
+    cov_raw[, colnames(fast$cov)] <- fast$cov
+    eval_covs <- setdiff(eval_covs, colnames(fast$cov))
   } else {
     distances <- values <- vector("list", nrow(pts))
     names(distances) <- names(values) <- point_ids
@@ -239,12 +253,23 @@ kernel_prep_by_group <- function(pts, raster_stacks, group, max_D,
         )[1, ] / max_D
       }
     }
+  }
+  if (length(eval_covs)) {
+    # `sigma` and `shape` hold one value per optimized covariate; keep those
+    # of the optimized covariates evaluated here.
+    eval_par <- match(
+      eval_covs[eval_covs %in% .msr_optimized_scale_vars(scale_vars)$covariate],
+      .msr_optimized_scale_vars(scale_vars)$covariate)
+    eval_sigma <- (sigma / max_D)[eval_par]
+    eval_shape <- if (is.null(shape)) NULL else shape[eval_par]
+    resolution <- terra::res(ref)[1]
+    n_cols <- terra::ncol(ref)
     for (i in seq_len(nrow(pts))) {
-      cov_raw[i, ] <- .msr_eval_scale_vars(
+      cov_raw[i, eval_covs] <- .msr_eval_scale_vars(
         d = distances[[i]], cov_df = values[[i]],
-        scale_vars = scale_vars, sigma = sigma / max_D, shape = shape,
+        scale_vars = scale_vars, sigma = eval_sigma, shape = eval_shape,
         kernel = kernel, unit_conv = max_D,
-        resolution = terra::res(ref)[1], n_cols = terra::ncol(ref)
+        resolution = resolution, n_cols = n_cols, covariates = eval_covs
       )
     }
   }
@@ -254,7 +279,8 @@ kernel_prep_by_group <- function(pts, raster_stacks, group, max_D,
   scaled <- scale(cov_raw)
   kernel_specs <- scale_vars[scale_vars$type == "kernel", , drop = FALSE]
   binned <- if (!is.null(fast)) {
-    fast$binned
+    # The engine always bins; without `bin` the bins are not kept.
+    if (isTRUE(bin)) fast$binned
   } else if (isTRUE(bin) && nrow(kernel_specs)) {
     .msr_build_kernel_bins(distances, values, kernel_specs$covariate,
                            kernel_specs$source, nbins, point_ids,

@@ -54,8 +54,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // msr_fast_bins_tile_cpp
-List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window, NumericVector grid, double max_D, NumericVector px, NumericVector py, NumericVector breaks, IntegerVector src_cols, IntegerVector cov_cols, IntegerVector cov_group, NumericVector group_sigma, NumericVector group_shape, int kernel);
-RcppExport SEXP _multiScaleR_msr_fast_bins_tile_cpp(SEXP valuesSEXP, SEXP windowSEXP, SEXP gridSEXP, SEXP max_DSEXP, SEXP pxSEXP, SEXP pySEXP, SEXP breaksSEXP, SEXP src_colsSEXP, SEXP cov_colsSEXP, SEXP cov_groupSEXP, SEXP group_sigmaSEXP, SEXP group_shapeSEXP, SEXP kernelSEXP) {
+List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window, NumericVector grid, double max_D, NumericVector px, NumericVector py, NumericVector breaks, IntegerVector src_cols, IntegerVector cov_cols, IntegerVector cov_group, NumericVector group_sigma, NumericVector group_shape, int kernel, int keep_cells, CharacterVector layer_names);
+RcppExport SEXP _multiScaleR_msr_fast_bins_tile_cpp(SEXP valuesSEXP, SEXP windowSEXP, SEXP gridSEXP, SEXP max_DSEXP, SEXP pxSEXP, SEXP pySEXP, SEXP breaksSEXP, SEXP src_colsSEXP, SEXP cov_colsSEXP, SEXP cov_groupSEXP, SEXP group_sigmaSEXP, SEXP group_shapeSEXP, SEXP kernelSEXP, SEXP keep_cellsSEXP, SEXP layer_namesSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -72,7 +72,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< NumericVector >::type group_sigma(group_sigmaSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type group_shape(group_shapeSEXP);
     Rcpp::traits::input_parameter< int >::type kernel(kernelSEXP);
-    rcpp_result_gen = Rcpp::wrap(msr_fast_bins_tile_cpp(values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel));
+    Rcpp::traits::input_parameter< int >::type keep_cells(keep_cellsSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type layer_names(layer_namesSEXP);
+    rcpp_result_gen = Rcpp::wrap(msr_fast_bins_tile_cpp(values, window, grid, max_D, px, py, breaks, src_cols, cov_cols, cov_group, group_sigma, group_shape, kernel, keep_cells, layer_names));
     return rcpp_result_gen;
 END_RCPP
 }

@@ -1,4 +1,4 @@
-# Memory-bounded distance binning for lean preparation ----------------------
+# Grid-based cell reading and distance binning --------------------------------
 #
 # In lean mode (`bin = TRUE`, `store_cell_data = FALSE`, kernel means only),
 # kernel_prep() and kernel_prep_by_group() return only each point's distance
@@ -13,6 +13,12 @@
 # the same cells (those sharing area with the sf::st_buffer() polygon), the
 # same distances and breaks, the same bin sums and counts in the same order
 # of accumulation, and starting means computed as scale_type() computes them.
+#
+# The full preparation (`store_cell_data = TRUE`, or covariates other than
+# kernel means) uses the same engine with `keep_cells = TRUE`. It then also
+# returns each point's distances and cell values, stored as df_to_values()
+# stores the extracted cells, so the object is the one the exactextractr path
+# builds, at a fraction of the time.
 
 
 # Can lean preparation use the fast engine? It reproduces exact_extract() on
@@ -20,12 +26,22 @@
 # exact_extract() would not transform the buffers to another CRS. Setting
 # options(multiScaleR.fast_bins = FALSE) forces the general path.
 .msr_fast_bins_ok <- function(pts, rasters, scale_vars, bin, store_cell_data) {
-  if (!isTRUE(getOption("multiScaleR.fast_bins", TRUE))) return(FALSE)
   if (!isTRUE(bin) || !isFALSE(store_cell_data)) return(FALSE)
   if (is.null(scale_vars) || !nrow(scale_vars) ||
       !all(scale_vars$type == "kernel") || !all(scale_vars$optimize %in% TRUE)) {
     return(FALSE)
   }
+  .msr_fast_cells_ok(pts, rasters)
+}
+
+
+# Can the full preparation, which stores every point's cells, read them with
+# the fast engine instead of exact_extract()? The geometry conditions are
+# those of lean preparation. Layer names must also be unique, so that each
+# stored column is the layer of that name.
+.msr_fast_cells_ok <- function(pts, rasters) {
+  if (!isTRUE(getOption("multiScaleR.fast_bins", TRUE))) return(FALSE)
+  if (anyDuplicated(names(rasters[[1]]))) return(FALSE)
   if (!inherits(pts, "sf") || !nrow(pts)) return(FALSE)
   geom <- sf::st_geometry(pts)
   if (!all(sf::st_geometry_type(geom) == "POINT") || any(sf::st_is_empty(geom))) {
@@ -51,14 +67,35 @@
 }
 
 
-# Starting kernel means and distance bins for lean preparation.
+# exact_extract() warns when only one of the buffers and the raster has a CRS,
+# and then assumes that they share it. The fast engine makes the same
+# assumption, so kernel_prep() warns once when it uses the engine.
+.msr_fast_crs_warning <- function(pts, raster) {
+  pts_missing <- is.na(sf::st_crs(pts))
+  raster_missing <- !nzchar(terra::crs(raster))
+  if (pts_missing && !raster_missing) {
+    warning("`pts` has no CRS, so it is assumed to share the CRS of ",
+            "`raster_stack`.", call. = FALSE)
+  } else if (raster_missing && !pts_missing) {
+    warning("`raster_stack` has no CRS, so it is assumed to share the CRS of ",
+            "`pts`.", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+
+# Starting kernel means and distance bins for lean preparation, and with
+# `keep_cells = TRUE` also the cell data of the full preparation.
 #
 # xy          : two-column matrix of projected point coordinates.
 # rasters     : list of SpatRasters on one grid (one element for kernel_prep()).
 # group       : index or name in `rasters` for each point.
 # max_D       : buffer radius in map units.
-# scale_vars  : validated `scale_vars`, all kernel means.
-# sigma, shape: starting scales divided by max_D, and expow shapes.
+# scale_vars  : validated `scale_vars` rows of the kernel means to bin and
+#               start: every row in lean preparation, possibly none with
+#               `keep_cells`.
+# sigma, shape: starting scales divided by max_D, and expow shapes, for those
+#               rows.
 # kernel      : kernel name.
 # nbins       : number of distance bins.
 # point_ids   : point identifiers, in the order of `xy`.
@@ -69,15 +106,23 @@
 #               reading it).
 # envelope    : NULL for breaks over the largest observed distance, or
 #               `.msr_bin_envelope()` output for `bin_domain = "envelope"`.
+# keep_cells  : also return every point's cells as the full preparation
+#               stores them.
+# need_cells  : with `keep_cells`, attach the raster cell numbers that some
+#               landscape and surface metrics read (`.msr_needs_cells()`).
 #
 # Returns list(cov, binned, n_cells): the unscaled starting covariates (points
-# x covariates), the structure .msr_build_kernel_bins() returns, and the cells
-# per point. Returns NULL when some point has fewer than two cells or the
-# distances are degenerate, so the general path runs and reports the problem.
+# x covariates), the structure .msr_build_kernel_bins() returns (NULL without
+# kernel means), and the cells per point. With `keep_cells`, the list also
+# holds `d_list` and `values`, the per-point distances and value matrices that
+# the extraction path stores. Returns NULL when some point has fewer than two
+# cells or the distances are degenerate, so the general path runs and reports
+# the problem.
 .msr_fast_kernel_bins <- function(xy, rasters, group, max_D, scale_vars, sigma,
                                   shape, kernel, nbins, point_ids,
                                   progress = FALSE, group_message = FALSE,
-                                  window_cells = NULL, envelope = NULL) {
+                                  window_cells = NULL, envelope = NULL,
+                                  keep_cells = FALSE, need_cells = FALSE) {
   ref <- rasters[[1]]
   e <- as.vector(terra::ext(ref))
   cell_size <- terra::res(ref)
@@ -139,6 +184,15 @@
   pt_row <- pmin(pmax(floor((grid[[2]] - xy[, 2]) / grid[[4]]), 0), grid[[5]] - 1)
   pt_col <- pmin(pmax(floor((xy[, 1] - grid[[1]]) / grid[[3]]), 0), grid[[6]] - 1)
 
+  # The full preparation also keeps every point's cells: 1 returns distances
+  # and values, 2 adds the raster cell numbers.
+  keep_code <- if (!isTRUE(keep_cells)) 0L else if (isTRUE(need_cells)) 2L else 1L
+  if (keep_code > 0L) {
+    d_list <- cell_values <- vector("list", n)
+    cell_ids <- vector("list", if (keep_code > 1L) n else 0L)
+    nonzero <- numeric(n)
+  }
+
   if (isTRUE(progress)) {
     pb <- utils::txtProgressBar(min = 0, max = n, initial = 0, char = "*",
                                 style = 3)
@@ -163,7 +217,7 @@
                                     as.integer(c(r0, c0, r1 - r0 + 1, c1 - c0 + 1)),
                                     grid, max_D, xy[ii, 1], xy[ii, 2], breaks,
                                     src_cols, cov_cols, cov_group, group_sigma,
-                                    group_shape, kernel_code)
+                                    group_shape, kernel_code, keep_code, layers)
       rm(values)
       for (s in seq_along(src)) {
         cols <- (s - 1L) * nbins + seq_len(nbins)
@@ -176,6 +230,13 @@
       num[ii, ] <- res$num
       den[ii, ] <- res$den
       n_cells[ii] <- res$n_cells
+      if (keep_code > 0L) {
+        d_list[ii] <- res$d
+        cell_values[ii] <- res$v
+        nonzero[ii] <- res$nnz
+        if (keep_code > 1L) cell_ids[ii] <- res$cell
+      }
+      rm(res)
       done <- done + length(ii)
       if (isTRUE(progress)) utils::setTxtProgressBar(pb, done)
     }
@@ -193,23 +254,57 @@
     vsum[[covariates[[k]]]] <- V[[s]]
     csum[[covariates[[k]]]] <- C[[s]]
   }
-  binned <- list(
-    bin_rep = bin_rep,
-    vsum = vsum,
-    csum = csum,
-    covariates = covariates,
-    sources = stats::setNames(sources, covariates),
-    nbins = nbins,
-    n_points = n,
-    point_ids = point_ids
-  )
+  binned <- if (length(covariates)) {
+    list(
+      bin_rep = bin_rep,
+      vsum = vsum,
+      csum = csum,
+      covariates = covariates,
+      sources = stats::setNames(sources, covariates),
+      nbins = nbins,
+      n_points = n,
+      point_ids = point_ids
+    )
+  }
 
   cov <- num / den
   cov[!(is.finite(den) & den > 0)] <- NA_real_
   dimnames(cov) <- list(point_ids, covariates)
-  if (!is.null(envelope)) {
+
+  if (keep_code > 0L) {
+    # Store each point's values as df_to_values() stores extracted cells.
+    sparse <- logical(n)
+    for (i in seq_len(n)) {
+      cell_values[[i]] <- .msr_compact_values(
+        cell_values[[i]], cells = if (keep_code > 1L) cell_ids[[i]],
+        nonzero = nonzero[[i]])
+      sparse[[i]] <- inherits(cell_values[[i]], "sparseMatrix")
+    }
+    # scale_type() weights sparse-stored values in compiled code whose sums
+    # can differ from the dense calculation above in the last bits.
+    # Recompute those starting means as the extraction path does, so the
+    # objects match exactly.
+    if (length(covariates)) {
+      for (i in which(sparse)) {
+        for (k in seq_along(covariates)) {
+          cov[i, k] <- scale_type(
+            d = d_list[[i]], kernel = kernel, sigma = sigma[[k]],
+            shape = if (is.null(shape)) NULL else shape[[k]],
+            r_stack.df = cell_values[[i]][, sources[[k]], drop = FALSE]
+          )[[1]]
+        }
+      }
+    }
+    names(d_list) <- names(cell_values) <- point_ids
+  }
+  if (!is.null(envelope) && !is.null(binned)) {
     binned <- .msr_envelope_bin_fields(binned, envelope, breaks, dist_sum,
                                        dist_cnt, cov)
   }
-  list(cov = cov, binned = binned, n_cells = n_cells)
+  out <- list(cov = cov, binned = binned, n_cells = n_cells)
+  if (keep_code > 0L) {
+    out$d_list <- d_list
+    out$values <- cell_values
+  }
+  out
 }

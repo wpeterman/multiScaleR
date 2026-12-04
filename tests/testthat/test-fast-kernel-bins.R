@@ -46,6 +46,15 @@ fkb_grid <- function(r) {
   c(e[["xmin"]], e[["ymax"]], terra::res(r), terra::nrow(r), terra::ncol(r))
 }
 
+# The extraction path (exactextractr on sf::st_buffer() polygons), which both
+# preparation modes must reproduce. Since the full preparation also reads its
+# cells with the fast engine, references are built with the engine turned off.
+fkb_extracted <- function(expr) {
+  old <- options(multiScaleR.fast_bins = FALSE)
+  on.exit(options(old))
+  expr
+}
+
 # Lean and cell-level objects agree: identical counts and structure, sums and
 # representative distances to rounding error, the same starting covariates.
 expect_same_bins <- function(lean, full) {
@@ -92,7 +101,8 @@ test_that("lean kernel_prep() reproduces the cell-level bins and covariates", {
   rs <- fkb_maps()$y2
   pts <- fkb_points()
   for (nbins in c(256L, 7L)) {
-    full <- kernel_prep(pts, rs, max_D = 100, nbins = nbins, verbose = FALSE)
+    full <- fkb_extracted(kernel_prep(pts, rs, max_D = 100, nbins = nbins,
+                                      verbose = FALSE))
     lean <- kernel_prep(pts, rs, max_D = 100, nbins = nbins,
                         store_cell_data = FALSE, verbose = FALSE)
     expect_same_bins(lean, full)
@@ -113,7 +123,7 @@ test_that("lean preparation accepts rasters and points without a CRS", {
     pts, list(rs), multiScaleR:::.msr_validate_scale_vars(NULL, rs, "gaussian"),
     TRUE, FALSE
   ))
-  full <- kernel_prep(pts, rs, max_D = 100, verbose = FALSE)
+  full <- fkb_extracted(kernel_prep(pts, rs, max_D = 100, verbose = FALSE))
   lean <- expect_silent(kernel_prep(pts, rs, max_D = 100,
                                     store_cell_data = FALSE, verbose = FALSE))
   expect_same_bins(lean, full)
@@ -128,8 +138,9 @@ test_that("lean preparation reproduces every kernel and per-covariate scales", {
     list(kernel = "fixed", sigma = NULL, shape = NULL)
   )
   for (cs in cases) {
-    full <- kernel_prep(pts, rs, max_D = 100, kernel = cs$kernel,
-                        sigma = cs$sigma, shape = cs$shape, verbose = FALSE)
+    full <- fkb_extracted(kernel_prep(pts, rs, max_D = 100, kernel = cs$kernel,
+                                      sigma = cs$sigma, shape = cs$shape,
+                                      verbose = FALSE))
     lean <- kernel_prep(pts, rs, max_D = 100, kernel = cs$kernel,
                         sigma = cs$sigma, shape = cs$shape,
                         store_cell_data = FALSE, verbose = FALSE)
@@ -141,8 +152,8 @@ test_that("lean kernel_prep_by_group() reproduces the cell-level bins", {
   maps <- fkb_maps()
   pts <- fkb_points()
   group <- rep(names(maps), length.out = nrow(pts))  # interleaved groups
-  full <- kernel_prep_by_group(pts, maps, group = group, max_D = 100,
-                               verbose = FALSE)
+  full <- fkb_extracted(kernel_prep_by_group(pts, maps, group = group,
+                                             max_D = 100, verbose = FALSE))
   lean <- kernel_prep_by_group(pts, maps, group = group, max_D = 100,
                                store_cell_data = FALSE, verbose = FALSE)
   expect_same_bins(lean, full)
@@ -164,7 +175,7 @@ test_that("lean preparation reads file-backed rasters and their missing-value co
   rf <- terra::rast(f)
   names(rf) <- "cat"
   pts <- fkb_points()
-  full <- kernel_prep(pts, rf, max_D = 100, verbose = FALSE)
+  full <- fkb_extracted(kernel_prep(pts, rf, max_D = 100, verbose = FALSE))
   lean <- kernel_prep(pts, rf, max_D = 100, store_cell_data = FALSE,
                       verbose = FALSE)
   expect_same_bins(lean, full)
@@ -184,6 +195,21 @@ test_that("raster windows of any size give the same bins", {
   one <- run(NULL)
   expect_identical(run(200), one)   # about one buffer per window
   expect_identical(run(1500), one)
+  # The cell data of the full preparation, with cell numbers, are assembled
+  # in point order whatever the windows.
+  run_cells <- function(window_cells) {
+    multiScaleR:::.msr_fast_kernel_bins(
+      sf::st_coordinates(pts), list(main = rs), rep("main", nrow(pts)), 100,
+      sv, rep(0.5, 3), NULL, "gaussian", 32L, rownames(pts),
+      window_cells = window_cells, keep_cells = TRUE, need_cells = TRUE
+    )
+  }
+  cells <- run_cells(NULL)
+  expect_identical(cells[c("binned", "n_cells")], one[c("binned", "n_cells")])
+  # Sparse-stored points take their starting means from the sparse weighting.
+  expect_equal(cells$cov, one$cov, tolerance = 1e-12)
+  expect_identical(run_cells(200), cells)
+  expect_identical(run_cells(1500), cells)
 })
 
 test_that("lean preparation uses the cell-level path when it must", {
@@ -251,4 +277,182 @@ test_that("multiScale_optim() estimates the same scale from lean inputs", {
   expect_equal(summary(fit_lean)$opt_scale, summary(fit_full)$opt_scale,
                tolerance = 1e-6)
   expect_equal(coef(fit_lean$opt_mod), coef(fit_full$opt_mod), tolerance = 1e-6)
+})
+
+# The full preparation (cell data kept) reads its cells with the same engine.
+# Its objects must be identical to those of the extraction path: the same
+# distances, values, dense or sparse storage, cell numbers, bins, and starting
+# covariates, bit for bit.
+
+test_that("full kernel_prep() gives the extraction path's object exactly", {
+  maps <- fkb_maps()
+  pts <- fkb_points()
+  for (k in names(maps)) {
+    for (max_D in c(100, 47, 260)) {
+      grid <- kernel_prep(pts, maps[[k]], max_D = max_D, verbose = FALSE)
+      expect_identical(
+        grid,
+        fkb_extracted(kernel_prep(pts, maps[[k]], max_D = max_D, verbose = FALSE)),
+        info = sprintf("map %s, max_D %g", k, max_D)
+      )
+    }
+  }
+  # The zero-heavy layer alone is stored sparse at most points once buffers
+  # hold enough cells, and those points' starting means come from the
+  # sparse weighting.
+  rare <- kernel_prep(pts, maps$y2[["rare"]], max_D = 260, verbose = FALSE)
+  expect_true(any(vapply(rare$raw_cov, inherits, logical(1), "sparseMatrix")))
+  expect_identical(rare, fkb_extracted(kernel_prep(pts, maps$y2[["rare"]],
+                                                   max_D = 260, verbose = FALSE)))
+})
+
+test_that("full preparation matches extraction for every kernel and bin rule", {
+  rs <- fkb_maps()$y3
+  pts <- fkb_points()
+  cases <- list(
+    list(kernel = "exp", sigma = c(30, 60, 90), shape = NULL),
+    list(kernel = "expow", sigma = c(40, 40, 80), shape = c(1.5, 1.5, 3)),
+    list(kernel = "fixed", sigma = NULL, shape = NULL)
+  )
+  for (cs in cases) {
+    args <- list(pts = pts, raster_stack = rs, max_D = 100, kernel = cs$kernel,
+                 sigma = cs$sigma, shape = cs$shape, verbose = FALSE)
+    expect_identical(do.call(kernel_prep, args),
+                     fkb_extracted(do.call(kernel_prep, args)),
+                     info = cs$kernel)
+  }
+  for (extra in list(list(bin = FALSE), list(nbins = 7L),
+                     list(bin_domain = "envelope"))) {
+    args <- c(list(pts = pts, raster_stack = rs, max_D = 100, verbose = FALSE),
+              extra)
+    expect_identical(do.call(kernel_prep, args),
+                     fkb_extracted(do.call(kernel_prep, args)),
+                     info = names(extra))
+  }
+  sv <- msr_vars(near = kernel_var("cont"), far = kernel_var("cont"),
+                 rare = kernel_var("rare"))
+  args <- list(pts = pts, raster_stack = rs, max_D = 100, scale_vars = sv,
+               sigma = c(20, 80, 50), verbose = FALSE)
+  expect_identical(do.call(kernel_prep, args), fkb_extracted(do.call(kernel_prep, args)))
+})
+
+test_that("full preparation keeps the cells that landscape and surface metrics read", {
+  set.seed(5)
+  r <- terra::rast(nrows = 48, ncols = 50, xmin = 1000, xmax = 2500,
+                   ymin = 5000, ymax = 6440, crs = "EPSG:32617")  # 30 m cells
+  rs <- c(terra::setValues(r, stats::rnorm(terra::ncell(r))),
+          terra::setValues(r, sample(1:4, terra::ncell(r), replace = TRUE)))
+  names(rs) <- c("cont", "cat")
+  rs[sample(terra::ncell(rs), 40)] <- NA
+  pts <- fkb_points()
+  sv <- msr_vars(cont = kernel_var("cont"),
+                 ed = landscape_var("cat", "ed"),
+                 shdi = landscape_var("cat", "shdi", radius = 60),
+                 sq = surface_var("cont", "sq", weighted = TRUE),
+                 sa = surface_var("cont", "sa", weighted = TRUE),
+                 sdq = surface_var("cont", "sdq"))
+  grid <- kernel_prep(pts, rs, max_D = 100, scale_vars = sv, verbose = FALSE)
+  expect_false(is.null(attr(grid$raw_cov[[1]], "cell")))
+  expect_identical(grid, fkb_extracted(kernel_prep(pts, rs, max_D = 100,
+                                                   scale_vars = sv,
+                                                   verbose = FALSE)))
+  # Metrics without a kernel mean; lean mode keeps the cells it needs.
+  sv2 <- msr_vars(pland = landscape_var("cat", "pland", class = 3),
+                  sq = surface_var("cont", "sq", weighted = TRUE))
+  args <- list(pts = pts, raster_stack = rs, max_D = 100, scale_vars = sv2,
+               store_cell_data = FALSE, verbose = FALSE)
+  expect_identical(do.call(kernel_prep, args), fkb_extracted(do.call(kernel_prep, args)))
+})
+
+test_that("full kernel_prep_by_group() gives the extraction path's object exactly", {
+  maps <- fkb_maps()
+  pts <- fkb_points()
+  group <- rep(names(maps), length.out = nrow(pts))
+  expect_identical(
+    kernel_prep_by_group(pts, maps, group = group, max_D = 100, verbose = FALSE),
+    fkb_extracted(kernel_prep_by_group(pts, maps, group = group, max_D = 100,
+                                       verbose = FALSE))
+  )
+  rare <- lapply(maps, function(m) m[["rare"]])
+  expect_identical(
+    kernel_prep_by_group(pts, rare, group = group, max_D = 100, verbose = FALSE),
+    fkb_extracted(kernel_prep_by_group(pts, rare, group = group, max_D = 100,
+                                       verbose = FALSE))
+  )
+})
+
+test_that("full preparation reads file-backed rasters as extraction does", {
+  rs <- fkb_maps()$y2[["cat"]]
+  rs[is.na(rs)] <- 255
+  f <- tempfile(fileext = ".tif")
+  on.exit(unlink(f), add = TRUE)
+  terra::writeRaster(rs, f, datatype = "INT1U", NAflag = 255)
+  rf <- terra::rast(f)
+  pts <- fkb_points()
+  expect_identical(kernel_prep(pts, rf, max_D = 100, verbose = FALSE),
+                   fkb_extracted(kernel_prep(pts, rf, max_D = 100, verbose = FALSE)))
+})
+
+test_that("the full preparation uses the fast engine only when it can", {
+  rs <- fkb_maps()$y1
+  pts <- fkb_points()
+  ok <- function(...) multiScaleR:::.msr_fast_cells_ok(...)
+  expect_true(ok(pts, list(rs)))
+  expect_false(ok(sf::st_transform(pts, "EPSG:32616"), list(rs)))
+  expect_false(ok(sf::st_transform(pts, "EPSG:4326"), list(rs)))
+  multi <- sf::st_cast(sf::st_combine(pts[1:2, ]), "MULTIPOINT")
+  expect_false(ok(sf::st_sf(geometry = multi), list(rs)))
+  dup <- rs
+  names(dup) <- c("a", "a", "b")
+  expect_false(ok(pts, list(dup)))
+  old <- options(multiScaleR.fast_bins = FALSE); on.exit(options(old), add = TRUE)
+  expect_false(ok(pts, list(rs)))
+})
+
+test_that("cell values are stored sparse exactly when that is smaller", {
+  # The rule tries sparse storage only below two thirds nonzero values; it must
+  # choose what always converting and comparing sizes would choose.
+  always <- function(dense) {
+    sparse <- methods::as(dense, "sparseMatrix")
+    if (as.numeric(utils::object.size(sparse)) <
+        as.numeric(utils::object.size(dense))) sparse else dense
+  }
+  set.seed(9)
+  for (n in c(1, 2, 3, 5, 9, 17, 40, 333)) {
+    for (p in 1:3) {
+      for (share in c(0, 0.1, 0.5, 0.6, 0.65, 0.66, 0.67, 0.7, 1)) {
+        m <- matrix(stats::rbinom(n * p, 1, share) * stats::runif(n * p),
+                    n, p, dimnames = list(NULL, letters[seq_len(p)]))
+        if (n > 4) m[sample(n * p, 2)] <- c(NA, -0)
+        expect_identical(multiScaleR:::.msr_compact_values(m), always(m),
+                         info = sprintf("n %d, p %d, share %g", n, p, share))
+      }
+    }
+  }
+})
+
+test_that("a CRS on only one side gives one warning, as extraction did", {
+  rs <- fkb_maps()$y1
+  pts <- fkb_points()
+  bare_pts <- sf::st_set_crs(pts, NA)
+  bare_rs <- rs
+  terra::crs(bare_rs) <- ""
+  for (lean in c(FALSE, TRUE)) {
+    expect_warning(
+      kernel_prep(bare_pts, rs, max_D = 100, store_cell_data = !lean,
+                  verbose = FALSE),
+      "`pts` has no CRS"
+    )
+    expect_warning(
+      kernel_prep(pts, bare_rs, max_D = 100, store_cell_data = !lean,
+                  verbose = FALSE),
+      "`raster_stack` has no CRS"
+    )
+  }
+  # The values are those of the extraction path, which assumes the same.
+  expect_identical(
+    suppressWarnings(kernel_prep(bare_pts, rs, max_D = 100, verbose = FALSE)),
+    suppressWarnings(fkb_extracted(kernel_prep(bare_pts, rs, max_D = 100,
+                                               verbose = FALSE)))
+  )
 })

@@ -299,6 +299,14 @@ IntegerVector msr_fast_bins_cells_cpp(double px, double py, NumericVector grid,
 //              once per cell.
 // group_sigma, group_shape: scaled sigma and shape of each group.
 // kernel     : 0 gaussian, 1 exp, 2 fixed, 3 expow.
+// keep_cells : 0 returns the bins and means only (lean preparation). 1 also
+//              returns each point's cells as the full preparation stores
+//              them: distances (`d`) and a cells x layers value matrix with
+//              every layer of `values` (`v`, column names `layer_names`),
+//              plus the count of nonzero values, NA included (`nnz`). 2 also
+//              returns the terra cell numbers (`cell`, double, as
+//              exact_extract(include_cell = TRUE) gives them).
+// layer_names: names of the columns of `values`.
 //
 // Returns, for the points in order, the finite-value sums and counts by bin
 // (`vsum`, `csum`: points x (nbins * sources), source s in columns
@@ -315,7 +323,8 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
                             NumericVector breaks, IntegerVector src_cols,
                             IntegerVector cov_cols, IntegerVector cov_group,
                             NumericVector group_sigma,
-                            NumericVector group_shape, int kernel) {
+                            NumericVector group_shape, int kernel,
+                            int keep_cells, CharacterVector layer_names) {
   Grid g = make_grid(grid);
   Buffer b = make_buffer(max_D, g);
   if (window.size() != 4) stop("`window` must have four elements.");
@@ -342,6 +351,11 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
       stop("Invalid `cov_cols` or `cov_group`.");
     }
   }
+  if (keep_cells < 0 || keep_cells > 2) stop("`keep_cells` must be 0, 1, or 2.");
+  const int n_lyr = values.ncol();
+  if (keep_cells > 0 && layer_names.size() != n_lyr) {
+    stop("`layer_names` must name every column of `values`.");
+  }
 
   const double* br = REAL(breaks);
   const double inv_width = 1.0 / br[1];
@@ -351,6 +365,10 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
   NumericMatrix num(n, n_cov), den(n, n_cov);
   IntegerMatrix dcnt(n, nb);
   NumericVector n_cells(n);
+  // Cell data, only when the full preparation stores them.
+  List d_out(keep_cells > 0 ? n : 0), v_out(keep_cells > 0 ? n : 0);
+  List cell_out(keep_cells > 1 ? n : 0);
+  NumericVector nnz_out(keep_cells > 0 ? n : 0);
 
   std::vector<double> lv(static_cast<size_t>(nb) * n_src);
   std::vector<double> lc(static_cast<size_t>(nb) * n_src);
@@ -359,6 +377,8 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
   std::vector<long double> snum(n_cov), sden(n_cov);
   std::vector<double> run_d, run_w;
   std::vector<int> run_b;
+  // The kept run of each buffer row: row, first column, last column.
+  std::vector<int> runs;
 
   for (int i = 0; i < n; ++i) {
     if ((i & 63) == 0) checkUserInterrupt();
@@ -371,70 +391,120 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
     std::fill(sden.begin(), sden.end(), 0.0L);
     double count = 0.0;
 
+    // Find the buffer's runs first, so the cell outputs can be allocated at
+    // their final size. Runs are then visited in the same order (rows from
+    // the top, columns from the left), so every sum accumulates as before.
+    runs.clear();
+    R_xlen_t n_kept = 0;
     int r0, r1;
     if (std::isfinite(x) && std::isfinite(y) && row_range(g, b, y, r0, r1)) {
       for (int r = r0; r <= r1; ++r) {
-        const double cy = row_y(g, r);
         int c0, c1;
-        if (!kept_run(g, b, x, cy - y, c0, c1)) continue;
+        if (!kept_run(g, b, x, row_y(g, r) - y, c0, c1)) continue;
         if (r < w_r0 || r >= w_r0 + w_nr || c0 < w_c0 || c1 >= w_c0 + w_nc) {
           stop("Internal error: a buffer extends beyond its raster window.");
         }
-        const int len = c1 - c0 + 1;
-        count += len;
-        run_d.resize(len);
-        run_b.resize(len);
-        // Distances and bins of the run; distance sums and counts include
-        // cells with missing values, as in .msr_build_kernel_bins().
-        for (int j = 0; j < len; ++j) {
-          const double d = scaled_distance(x, y, col_x(g, c0 + j), cy, max_D);
-          const int bb = bin_of(d, br, nb, inv_width);
-          run_d[j] = d;
-          run_b[j] = bb;
-          if (bb >= 0) {
-            ld[bb] += d;
-            lk[bb] += 1;
+        runs.push_back(r);
+        runs.push_back(c0);
+        runs.push_back(c1);
+        n_kept += c1 - c0 + 1;
+      }
+    }
+    NumericVector d_i, cell_i;
+    NumericMatrix v_i;
+    double* d_ptr = nullptr;
+    double* v_ptr = nullptr;
+    double* cell_ptr = nullptr;
+    if (keep_cells > 0) {
+      d_i = NumericVector(no_init(n_kept));
+      v_i = NumericMatrix(no_init(n_kept, n_lyr));
+      v_i.attr("dimnames") = List::create(R_NilValue, layer_names);
+      d_ptr = REAL(d_i);
+      v_ptr = REAL(v_i);
+      if (keep_cells > 1) {
+        cell_i = NumericVector(no_init(n_kept));
+        cell_ptr = REAL(cell_i);
+      }
+    }
+    R_xlen_t pos = 0;
+    double nonzero = 0.0;
+
+    const int n_runs = static_cast<int>(runs.size() / 3);
+    for (int q = 0; q < n_runs; ++q) {
+      const int r = runs[3 * q], c0 = runs[3 * q + 1], c1 = runs[3 * q + 2];
+      const double cy = row_y(g, r);
+      const int len = c1 - c0 + 1;
+      count += len;
+      run_d.resize(len);
+      run_b.resize(len);
+      // Distances and bins of the run; distance sums and counts include
+      // cells with missing values, as in .msr_build_kernel_bins().
+      for (int j = 0; j < len; ++j) {
+        const double d = scaled_distance(x, y, col_x(g, c0 + j), cy, max_D);
+        const int bb = bin_of(d, br, nb, inv_width);
+        run_d[j] = d;
+        run_b[j] = bb;
+        if (bb >= 0) {
+          ld[bb] += d;
+          lk[bb] += 1;
+        }
+      }
+      const R_xlen_t first = static_cast<R_xlen_t>(r - w_r0) * w_nc + (c0 - w_c0);
+      // The run's cells as exact_extract() returns them: distances, every
+      // layer's values, and 1-based cell numbers.
+      if (keep_cells > 0) {
+        std::copy(run_d.begin(), run_d.end(), d_ptr + pos);
+        for (int l = 0; l < n_lyr; ++l) {
+          const double* src = val + first + static_cast<R_xlen_t>(l) * w_cells;
+          double* dst = v_ptr + pos + static_cast<R_xlen_t>(l) * n_kept;
+          for (int j = 0; j < len; ++j) {
+            dst[j] = src[j];
+            if (!(src[j] == 0.0)) nonzero += 1.0;
           }
         }
-        const R_xlen_t first = static_cast<R_xlen_t>(r - w_r0) * w_nc + (c0 - w_c0);
-        // Finite-value sums and counts by bin for each source layer.
-        for (int s = 0; s < n_src; ++s) {
-          const double* v = val + first + static_cast<R_xlen_t>(src_cols[s]) * w_cells;
-          double* lvs = lv.data() + static_cast<size_t>(s) * nb;
-          double* lcs = lc.data() + static_cast<size_t>(s) * nb;
+        if (keep_cells > 1) {
+          const double row_start = static_cast<double>(r) * g.ncol + 1.0;
+          for (int j = 0; j < len; ++j) cell_ptr[pos + j] = row_start + (c0 + j);
+        }
+        pos += len;
+      }
+      // Finite-value sums and counts by bin for each source layer.
+      for (int s = 0; s < n_src; ++s) {
+        const double* v = val + first + static_cast<R_xlen_t>(src_cols[s]) * w_cells;
+        double* lvs = lv.data() + static_cast<size_t>(s) * nb;
+        double* lcs = lc.data() + static_cast<size_t>(s) * nb;
+        for (int j = 0; j < len; ++j) {
+          const double vj = v[j];
+          const int bb = run_b[j];
+          if (bb >= 0 && std::isfinite(vj)) {
+            lvs[bb] += vj;
+            lcs[bb] += 1.0;
+          }
+        }
+      }
+      // Starting kernel means: weights once per group, then the sums of
+      // each mean over its finite cells.
+      run_w.resize(len);
+      for (int gi = 0; gi < n_grp; ++gi) {
+        const double sig = group_sigma[gi], shp = group_shape[gi];
+        for (int j = 0; j < len; ++j) {
+          run_w[j] = kernel_weight(run_d[j], sig, shp, kernel);
+        }
+        for (int k = 0; k < n_cov; ++k) {
+          if (cov_group[k] != gi) continue;
+          const double* v = val + first + static_cast<R_xlen_t>(cov_cols[k]) * w_cells;
+          long double sn = snum[k], sd = sden[k];
           for (int j = 0; j < len; ++j) {
             const double vj = v[j];
-            const int bb = run_b[j];
-            if (bb >= 0 && std::isfinite(vj)) {
-              lvs[bb] += vj;
-              lcs[bb] += 1.0;
+            if (std::isfinite(vj)) {
+              const double wj = run_w[j];
+              const double prod = wj * vj;
+              sn += prod;
+              sd += wj;
             }
           }
-        }
-        // Starting kernel means: weights once per group, then the sums of
-        // each mean over its finite cells.
-        run_w.resize(len);
-        for (int gi = 0; gi < n_grp; ++gi) {
-          const double sig = group_sigma[gi], shp = group_shape[gi];
-          for (int j = 0; j < len; ++j) {
-            run_w[j] = kernel_weight(run_d[j], sig, shp, kernel);
-          }
-          for (int k = 0; k < n_cov; ++k) {
-            if (cov_group[k] != gi) continue;
-            const double* v = val + first + static_cast<R_xlen_t>(cov_cols[k]) * w_cells;
-            long double sn = snum[k], sd = sden[k];
-            for (int j = 0; j < len; ++j) {
-              const double vj = v[j];
-              if (std::isfinite(vj)) {
-                const double wj = run_w[j];
-                const double prod = wj * vj;
-                sn += prod;
-                sd += wj;
-              }
-            }
-            snum[k] = sn;
-            sden[k] = sd;
-          }
+          snum[k] = sn;
+          sden[k] = sd;
         }
       }
     }
@@ -455,11 +525,24 @@ List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window,
       den(i, k) = static_cast<double>(sden[k]);
     }
     n_cells[i] = count;
+    if (keep_cells > 0) {
+      d_out[i] = d_i;
+      v_out[i] = v_i;
+      nnz_out[i] = nonzero;
+      if (keep_cells > 1) cell_out[i] = cell_i;
+    }
   }
 
-  return List::create(_["vsum"] = vsum, _["csum"] = csum, _["dsum"] = dsum,
-                      _["dcnt"] = dcnt, _["num"] = num, _["den"] = den,
-                      _["n_cells"] = n_cells);
+  List out = List::create(_["vsum"] = vsum, _["csum"] = csum, _["dsum"] = dsum,
+                          _["dcnt"] = dcnt, _["num"] = num, _["den"] = den,
+                          _["n_cells"] = n_cells);
+  if (keep_cells > 0) {
+    out["d"] = d_out;
+    out["v"] = v_out;
+    out["nnz"] = nnz_out;
+    if (keep_cells > 1) out["cell"] = cell_out;
+  }
+  return out;
 }
 
 // Column sums accumulated row by row in double, the order in which

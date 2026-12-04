@@ -21,7 +21,6 @@ Imports:
     Rcpp,
     Matrix,
     cowplot,
-    dplyr,
     fields,
     ggplot2,
     insight,
