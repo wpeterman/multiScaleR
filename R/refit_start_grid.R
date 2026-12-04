@@ -155,6 +155,8 @@
 #' @param n_log Number of leading parameters searched on the log scale.
 #' @param maxit Iteration limit.
 #' @param penalty The objective's failure value.
+#' A stop with code 51 or 52 gets one restart from its solution; see the
+#' comment in the body.
 #' @return An `optim()`-style list in internal units, with `hessian` from
 #'   `.msr_refit_hessian()` at the estimate.
 #' @noRd
@@ -179,6 +181,23 @@
     }
   }
   res <- search(u0, fn_u, lu, uu, control)
+  # L-BFGS-B can stop with a line-search error (code 51 or 52) at the optimum,
+  # for example when the grid start lies almost on it or the refit objective
+  # carries numerical noise there; whether it does differs between platforms.
+  # Restart once from the solution, as multiScale_joint() does. A restart
+  # that cannot lower the value confirms the point as converged.
+  if (isTRUE(res$convergence %in% c(51L, 52L))) {
+    again <- tryCatch(search(res$par, fn_u, lu, uu, control),
+                      error = function(e) NULL)
+    if (!is.null(again) && is.finite(again$value) &&
+        again$value <= res$value + 1e-6) {
+      again$message <- paste0("restarted after line-search stop: ", res$message)
+      if (again$convergence %in% c(51L, 52L) &&
+          abs(again$value - res$value) < 1e-6)
+        again$convergence <- 0L
+      res <- again
+    }
+  }
   # A search that never moved returns its start exactly, which the
   # start-stall diagnostic compares with identical().
   res$par <- if (identical(as.numeric(res$par), as.numeric(u0))) par else to_par(res$par)

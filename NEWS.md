@@ -5,6 +5,10 @@ multiScaleR 1.2.0
   point of a coarse grid of sigma values (`start_strategy = "grid"`). In
   simulations, missed optima fell from 5.4% to 0.9% of fits.
 
+* The grid-start refit search restarts once from its solution when L-BFGS-B
+  stops with a line-search error (code 51 or 52), as `multiScale_joint()`
+  does, and reports convergence when the restart cannot lower the objective.
+
 * A screened or grid start that stays on a search bound, because the best fit
   lies there, is no longer reported as a stalled search.
 

@@ -70,6 +70,56 @@ test_that("a search that never moves returns its start exactly", {
   expect_equal(unname(flat$counts[1L]), 1L)
 })
 
+# A search that reports L-BFGS-B's line-search error on chosen calls, as
+# R-hub's gcc16 platform did at the optimum of a cross-validation fold.
+line_search_stop <- function(stop_calls, worse = FALSE) {
+  calls <- 0L
+  search <- function(u0, fn, lower, upper, control) {
+    calls <<- calls + 1L
+    res <- serial_search(u0, fn, lower, upper, control)
+    if (calls %in% stop_calls) {
+      res$convergence <- 52L
+      res$message <- "ERROR: ABNORMAL_TERMINATION_IN_LNSRCH"
+    }
+    if (worse && calls == 2L) res$value <- res$value + 1
+    res
+  }
+  list(search = search, calls = function() calls)
+}
+
+test_that("a line-search stop gets one restart from its solution", {
+  # The restart converges: its result replaces the stop.
+  once <- line_search_stop(1L)
+  res <- .msr_log_search(0.275, NULL, toy_values, once$search,
+                         lower = 0.02, upper = 1, n_log = 1L)
+  expect_identical(once$calls(), 2L)
+  expect_identical(res$convergence, 0L)
+  expect_match(res$message, "^restarted after line-search stop: ERROR")
+  expect_equal(res$par, 0.14, tolerance = 1e-4)
+
+  # The restart stops the same way without lowering the value: converged.
+  twice <- line_search_stop(1:2)
+  res2 <- .msr_log_search(0.275, NULL, toy_values, twice$search,
+                          lower = 0.02, upper = 1, n_log = 1L)
+  expect_identical(twice$calls(), 2L)
+  expect_identical(res2$convergence, 0L)
+  expect_equal(res2$par, res$par)
+
+  # A restart that ends higher is discarded, so the stop is still reported.
+  worse <- line_search_stop(1L, worse = TRUE)
+  res3 <- .msr_log_search(0.275, NULL, toy_values, worse$search,
+                          lower = 0.02, upper = 1, n_log = 1L)
+  expect_identical(worse$calls(), 2L)
+  expect_identical(res3$convergence, 52L)
+  expect_identical(res3$message, "ERROR: ABNORMAL_TERMINATION_IN_LNSRCH")
+
+  # A converged search is not restarted.
+  clean <- line_search_stop(integer())
+  .msr_log_search(0.275, NULL, toy_values, clean$search,
+                  lower = 0.02, upper = 1, n_log = 1L)
+  expect_identical(clean$calls(), 1L)
+})
+
 test_that("failed grid points never win, and an all-failed grid keeps the default start", {
   candidates <- .msr_start_grid(0.02, 1, 1L, 0.275)
   values <- function(points) {
