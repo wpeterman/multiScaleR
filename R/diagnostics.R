@@ -14,11 +14,11 @@
 #' @return A named list with the following elements:
 #' \describe{
 #'   \item{\code{max_distance}}{A list describing whether the estimated scale of
-#'     effect approaches or exceeds \code{max_D}. Fields include:
+#'     effect is more than half of \code{max_D}. Fields include:
 #'     \code{triggered} (logical), \code{variables} (names of affected
 #'     covariates), \code{effective_distance} (estimated 90\% one-dimensional
-#'     kernel distance per covariate; see \code{\link{kernel_dist}}),
-#'     \code{max_D} (the limit used), \code{ratio}
+#'     kernel distance per covariate, named by covariate; see
+#'     \code{\link{kernel_dist}}), \code{max_D} (the limit used), \code{ratio}
 #'     (\code{max_D / effective_distance}), and \code{suggested_max_D} (a
 #'     recommended minimum \code{max_D} value). Triggered when
 #'     \code{max_D / effective_distance < 2}.}

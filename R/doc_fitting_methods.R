@@ -340,7 +340,7 @@
 #' start. Narrow raw prediction data keep fixed-transform inputs for effect
 #' curves once the temporary refit data are gone. `diagnostics(fit)$joint_mixed`
 #' reports eligibility and scale-boundary flags. As with the analytic GLM
-#' backends, an estimate whose distance approaches `max_D` records the
+#' backends, an estimate whose distance is more than half of `max_D` records the
 #' `max_distance` diagnostic and warning code, and `fit$next_run` suggests a
 #' follow-up `max_D` and starts.
 #'

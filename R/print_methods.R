@@ -1,31 +1,56 @@
 #' @keywords internal
 #' @noRd
 format_max_distance_warning <- function(diagnostics) {
+  # Objects without a stored diagnostic (older fits) or with an untriggered
+  # one get a generic headline.
+  fallback <- "The estimated scale of effect is more than half of max_D."
   if (is.null(diagnostics) || is.null(diagnostics$max_distance)) {
-    return(list(
-      headline = "The estimated scale of effect extends beyond the maximum distance specified.",
-      suggested_max_D = NA_real_
-    ))
+    return(list(headline = fallback, suggested_max_D = NA_real_))
   }
 
   diag <- diagnostics$max_distance
 
   if (!isTRUE(diag$triggered)) {
-    return(list(
-      headline = "The estimated scale of effect extends beyond the maximum distance specified.",
-      suggested_max_D = diag$suggested_max_D
-    ))
+    return(list(headline = fallback, suggested_max_D = diag$suggested_max_D))
   }
 
-  vars <- paste(diag$variables, collapse = ", ")
+  # Pair each flagged covariate with the distance that was compared with
+  # max_D, when the diagnostic stores distances named by covariate.
+  vars <- as.character(diag$variables)
+  labels <- vars
+  dist <- diag$effective_distance
+  if (length(vars) && !is.null(names(dist))) {
+    d <- unname(dist[vars])
+    labels <- ifelse(is.finite(d), paste0(vars, " (", round(d, 2), ")"), vars)
+  }
+  limit <- if (is.numeric(diag$max_D) && length(diag$max_D) == 1L) {
+    paste0(" (", diag$max_D, ")")
+  } else {
+    ""
+  }
   list(
     headline = paste0(
-      "The estimated scale of effect approaches or exceeds the current search extent",
-      if (nzchar(vars)) paste0(" for: ", vars) else "",
+      "The estimated scale of effect is more than half of max_D", limit,
+      if (length(labels)) paste0(" for: ", paste(labels, collapse = ", ")) else "",
       "."
     ),
     suggested_max_D = diag$suggested_max_D
   )
+}
+
+# Print the max_D warning. print(), summary(), and verbose multiScale_optim()
+# share it so they report the same covariates and advice.
+.msr_cat_max_distance_warning <- function(diagnostics) {
+  msg <- format_max_distance_warning(diagnostics)
+  s <- msg$suggested_max_D
+  suggest_txt <- if (length(s) == 1L && is.finite(s)) paste0(" >= ", round(s, 2)) else ""
+  cat(red("\n WARNING!!!\n",
+          msg$headline, "\n",
+          "Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = \"1d\")`.\n",
+          "Cells beyond max_D are not used, so the estimate may depend on max_D.\n",
+          "Refit with " %+% blue$bold("max_D") %+% suggest_txt %+%
+            " in `kernel_prep()` and check that the estimate is stable.\n\n"))
+  invisible(msg)
 }
 
 .msr_print_next_run <- function(next_run) {
@@ -220,16 +245,7 @@ print.summary_multiScaleR <- function(x, dimension = NULL, ...){
 
 
   if(1 %in% x$warn_message){
-    msg <- format_max_distance_warning(x$diagnostics)
-    suggest_txt <- if (is.finite(msg$suggested_max_D)) {
-      paste0(" to >= ", round(msg$suggested_max_D, 2))
-    } else {
-      ""
-    }
-    cat(red("\n WARNING!!!\n",
-            msg$headline, "\n",
-            "Consider increasing " %+% blue$bold("max_D") %+% " in `kernel_prep`" %+%
-              suggest_txt %+% " to ensure accurate estimation of scale.\n\n"))
+    .msr_cat_max_distance_warning(x$diagnostics)
   }
 
   if(2 %in% x$warn_message){
@@ -595,16 +611,7 @@ print.multiScaleR <- function(x, dimension = c("2d", "1d"), prob = 0.9, ...){
   # Warning Messages --------------------------------------------------------
 
   if(1 %in% x$warn_message){
-    msg <- format_max_distance_warning(x$diagnostics)
-    suggest_txt <- if (is.finite(msg$suggested_max_D)) {
-      paste0(" to >= ", round(msg$suggested_max_D, 2))
-    } else {
-      ""
-    }
-    cat(red("\n WARNING!!!\n",
-            msg$headline, "\n",
-            "Consider increasing " %+% blue$bold("max_D") %+% " in `kernel_prep`" %+%
-              suggest_txt %+% " to ensure accurate estimation of scale.\n\n"))
+    .msr_cat_max_distance_warning(x$diagnostics)
   }
 
   if(2 %in% x$warn_message){

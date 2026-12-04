@@ -353,7 +353,7 @@ records the log scales, bounds, starts, every outcome, and the selected
 start. Narrow raw prediction data keep fixed-transform inputs for effect
 curves once the temporary refit data are gone. \code{diagnostics(fit)$joint_mixed}
 reports eligibility and scale-boundary flags. As with the analytic GLM
-backends, an estimate whose distance approaches \code{max_D} records the
+backends, an estimate whose distance is more than half of \code{max_D} records the
 \code{max_distance} diagnostic and warning code, and \code{fit$next_run} suggests a
 follow-up \code{max_D} and starts.
 

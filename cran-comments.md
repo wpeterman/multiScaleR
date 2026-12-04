@@ -1,6 +1,6 @@
 ## Submission
 
-This updates multiScaleR from 1.0.1, the current CRAN version, to 1.1.1. It
+This updates multiScaleR from 1.0.1, the current CRAN version, to 1.1.2. It
 fixes the problem that CRAN asked us to correct before 2027-01-11. In the
 additional `--run-donttest` check (R-devel on Fedora 44 with gcc 16), the
 `\donttest{}` example of `fit_gdr_response_field()` stopped with "Every
@@ -14,7 +14,8 @@ compiler as the donttest check. On R-hub the starts passed, but the fit then
 stopped at a later check that compares a fingerprint of the `unmarked` code
 before and after the fit. The fingerprint hashed serialized function objects,
 and it changed during the fit when `unmarked` was installed with its source
-kept (`R_KEEP_PKG_SOURCE=yes`, as on R-hub). In 1.1.1:
+kept (`R_KEEP_PKG_SOURCE=yes`, as on R-hub). This version changes three
+things:
 
 * The fingerprint hashes the deparsed code, so it no longer changes.
 * The error names each start that failed and the check it failed, and each
@@ -25,9 +26,9 @@ kept (`R_KEEP_PKG_SOURCE=yes`, as on R-hub). In 1.1.1:
 With these changes, R-hub's `gcc16` and `donttest` platforms pass, including
 the `\donttest{}` examples.
 
-Version 1.1.0 was released on GitHub and R-universe but not on CRAN, so this
-submission includes its changes. NEWS.md lists them in full. The main changes
-since 1.0.1:
+Versions 1.1.0 and 1.1.1 were released on GitHub and R-universe but not on
+CRAN, so this submission includes their changes. NEWS.md lists them in full.
+The main changes since 1.0.1:
 
 * Post-fit methods such as `coef()`, `fitted()`, and `logLik()` now work on
   `multiScale_optim()` fits, after an audit of every post-fit function on each
@@ -38,11 +39,15 @@ since 1.0.1:
   bound of the scale search to one cell width, and a scale at a search bound
   no longer withholds the standard errors of the other scales.
 
-1.1.1 also fixes two bugs that changed results without an error. Refits of
-models fitted at top level now replay the model's call where it was fitted
-(an `lme4` model fitted to a data frame named `data` was refitted to that
-data frame at every scale), and slice sampling in `multiScale_bayes()` starts
-each chain's coefficients near their posterior instead of near zero.
+This version also fixes two bugs that changed results without an error.
+Refits of models fitted at top level now replay the model's call where it was
+fitted (an `lme4` model fitted to a data frame named `data` was refitted to
+that data frame at every scale), and slice sampling in `multiScale_bayes()`
+starts each chain's coefficients near their posterior instead of near zero.
+The warning that an estimated scale is large relative to the search extent
+(`max_D`) now names the covariate that triggered it, and `multiScale_optim()`
+warns when a supplied start lies outside the search range instead of moving
+it to the nearest bound without a message.
 
 ## Test environments
 
@@ -64,10 +69,11 @@ each chain's coefficients near their posterior instead of near zero.
 * checking examples ... NOTE
   Examples with CPU (user + system) or elapsed time > 5s
 
-  The check reports this NOTE when the CRAN incoming checks are on. The six
-  examples it lists take 5.0 to 7.3 s each, and all of them are in
-  `\donttest{}`. They fit spatial-field and joint models. All 77 examples,
-  including `\donttest{}`, run in about 80 s.
+  The check reports this NOTE when the CRAN incoming checks are on. It lists
+  only examples in `\donttest{}`, which fit spatial-field and joint models.
+  The latest local check lists one, `multiScale_joint` (6.2 s). Earlier runs
+  listed up to six, at 5.0 to 7.3 s each. All 77 examples, including
+  `\donttest{}`, run in about 100 s.
 
 The installed size is 10.5 MB on Windows: R code 3.1 MB, vignettes 3.0 MB,
 example data in inst/extdata 1.9 MB, and compiled code 1.4 MB. On Linux the

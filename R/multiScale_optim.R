@@ -8,7 +8,10 @@
 
 
 .max_distance_diagnostic <- function(scale_D, max_D) {
-  est_D <- scale_D[, 1]
+  # `kernel_dist()` returns a data frame whose row names are the covariates.
+  # Extracting a data frame column drops the row names, which left
+  # `variables` empty, so the warning could not name the covariate.
+  est_D <- stats::setNames(scale_D[, 1], rownames(scale_D))
   ratio <- max_D / est_D
   triggered <- ratio < 2
 
@@ -22,6 +25,41 @@
     ratio = ratio,
     suggested_max_D = max(est_D * 2, na.rm = TRUE)
   )
+}
+
+
+# Warn when a user-supplied refit start lies outside the search box.
+# L-BFGS-B moves such a start to the nearest bound without a message, so a
+# sigma given in map units instead of sigma / max_D silently starts the search
+# at max_D. The analytic backends already stop on out-of-range starts.
+#
+# `par`, `lower`, `upper`, `labels`, and `is_shape` are parallel vectors over
+# the checked positions; `unit_conv` is `kernel_inputs$unit_conv` (max_D).
+.msr_par_range_warning <- function(par, lower, upper, labels, is_shape,
+                                   unit_conv) {
+  outside <- which(is.finite(par) & (par < lower | par > upper))
+  if (!length(outside)) return(invisible(NULL))
+  fmt <- function(x) format(signif(x, 4), trim = TRUE)
+
+  rules <- character()
+  if (any(!is_shape[outside])) {
+    s <- which(!is_shape)[1]
+    rules <- c(rules, sprintf(paste(
+      "Each sigma in `par` is sigma / max_D and must lie in [%s, %s],",
+      "from min_D to max_D. Divide a sigma in map units by max_D (%s)."),
+      fmt(lower[s]), fmt(upper[s]), fmt(unit_conv)))
+  }
+  if (any(is_shape[outside])) {
+    s <- which(is_shape)[1]
+    rules <- c(rules, sprintf(
+      "Each exponential-power shape in `par` must lie in [%s, %s].",
+      fmt(lower[s]), fmt(upper[s])))
+  }
+  warning(paste0(
+    "`par` is outside the search range for: ",
+    paste0(labels[outside], " (", fmt(par[outside]), ")", collapse = ", "),
+    ". ", paste(rules, collapse = " "),
+    " The search starts from the nearest bound instead."), call. = FALSE)
 }
 
 
@@ -454,7 +492,10 @@
 #'   covariates, or twice that for `kernel = "expow"`, where the shape values
 #'   follow the sigma values. The `"expow"` layout keeps one shape position per
 #'   optimized covariate, including hard radii, which ignore it; give a finite
-#'   positive placeholder there.
+#'   positive placeholder there. Each scaled sigma must lie between
+#'   `min_D / max_D` and 1, and each shape between 0.75 and 50. The refit
+#'   backend warns about a value outside that range and starts the search
+#'   from the nearest bound. The analytic backends stop with an error.
 #' @param start_strategy Character. How to choose starting values when
 #'   `par = NULL`. `"single"` uses one shared default start. `"screen"` runs a
 #'   cheap prescreen of sigma values and a few short searches before the one
@@ -573,10 +614,12 @@
 #'
 #' `multiScale_optim()` prints a warning, and records a code in
 #' `warn_message`, in three situations:
-#' * **The scale approaches `max_D`.** The estimate is near or beyond the
-#'   search extent, so the true scale may be larger. Rebuild the inputs with
-#'   [kernel_prep()] using at least the suggested `max_D`, which is also stored
-#'   in `fit$next_run$max_D`, and refit.
+#' * **The scale is more than half of `max_D`.** For a named covariate, the
+#'   distance holding 90% of the kernel weight along a line (or the hard
+#'   radius) exceeds `max_D / 2`. Cells beyond `max_D` are not used, so the
+#'   estimate may depend on `max_D`. Rebuild the inputs with [kernel_prep()]
+#'   using at least the suggested `max_D`, which is also stored in
+#'   `fit$next_run$max_D`, refit, and check that the estimate is stable.
 #' * **A sigma standard error is at least half its estimate.** The scale is
 #'   poorly determined. Assess whether the covariate is meaningful in your
 #'   analysis and interpret it with caution.
@@ -1095,6 +1138,19 @@ multiScale_optim <- function(fitted_mod,
     lwr <- c(lwr, rep(0.75, n_covs))
     uppr <- c(uppr, rep(50, n_covs))
   }
+
+  # Warn about a supplied start outside the search box. Hard radii ignore
+  # their exponential-power shape placeholder, so it is not checked.
+  if (user_supplied_par) {
+    par_vars <- rep(r_vars, length.out = length(par))
+    is_shape <- seq_along(par) > n_covs
+    ignored <- is_shape & par_vars %in% .msr_hard_radius_covariates(
+      kernel_inputs$scale_vars, kernel_inputs$kernel, r_vars)
+    .msr_par_range_warning(
+      par = par[!ignored], lower = lwr[!ignored], upper = uppr[!ignored],
+      labels = ifelse(is_shape, paste0("shape of ", par_vars), par_vars)[!ignored],
+      is_shape = is_shape[!ignored], unit_conv = kernel_inputs$unit_conv)
+  }
   # if(kernel_inputs$kernel == 'expow'){
   #   lwr <- sqrt(c(lwr, rep(0.75, n_covs)))
   #   uppr <- sqrt(c(uppr, rep(50, n_covs)))
@@ -1409,9 +1465,8 @@ multiScale_optim <- function(fitted_mod,
 
     if (isTRUE(max_dist_diag$triggered)) {
       out$warn_message <- c(out$warn_message, 1)
-      if (isTRUE(verbose)) cat(red("\n WARNING!!!\n",
-              "The estimated scale of effect approaches or exceeds the current search extent.\n",
-              "Consider increasing " %+% blue$bold("max_D") %+% " in `kernel_prep` to >="  %+% green$bold(max_dist_diag$suggested_max_D) %+% " to ensure accurate estimation of scale.\n\n"))
+      # Same text as print() and summary(), which names the covariates.
+      if (isTRUE(verbose)) .msr_cat_max_distance_warning(out$diagnostics)
     }
 
     smooth_scale <- scale_est[!rownames(scale_est) %in% hard_radius, , drop = FALSE]
