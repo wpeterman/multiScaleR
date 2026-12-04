@@ -120,7 +120,9 @@
 #' buffer needs more). Each buffer is the 120-sided polygon that
 #' `sf::st_buffer()` builds, and every cell that shares area with it is
 #' included, so the cells, distances, and bins are those of an extraction
-#' with `exactextractr`, and the full preparation returns the same object.
+#' with `exactextractr`. The full preparation returns the same object,
+#' although the starting covariates can differ in the last digits on some
+#' platforms.
 #' This applies to point geometries in a projected CRS shared with the
 #' raster. In other cases, or after `options(multiScaleR.fast_bins = FALSE)`,
 #' `kernel_prep()` extracts the buffers with `exactextractr` in batches of 25
@@ -329,8 +331,9 @@ kernel_prep <- function(pts,
     }
 
     # The fast engine finds each buffer's cells on the raster grid and gives
-    # the same cells, distances, bins, and starting kernel means as the
-    # extraction below in a fraction of the time (R/kernel_bins_fast.R).
+    # the same cells, distances, and bins as the extraction below, and
+    # starting kernel means equal to rounding error, in a fraction of the
+    # time (R/kernel_bins_fast.R).
     # Lean preparation of kernel means bins the cells as they are read and
     # never stores them; otherwise the engine also returns the cell data.
     fast <- NULL

@@ -65,7 +65,8 @@ multiScaleR 1.2.0
 
 * `kernel_prep()` and `kernel_prep_by_group()` also read the raster grid
   directly when they keep the cell data: 1,000 points took 1.9 s instead of
-  9.8 s in one test, and the returned objects are identical.
+  9.8 s in one test. The returned objects match, apart from last-digit
+  rounding in the starting covariates on some platforms.
 
 * multiScaleR no longer depends on dplyr, which only unreachable code in
   `kernel_prep()` used.
