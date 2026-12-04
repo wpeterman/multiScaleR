@@ -1,5 +1,5 @@
-multiScaleR (development version)
----------------------------------
+multiScaleR 1.2.0
+-----------------
 
 * `multiScale_optim()` now starts smooth-kernel refit searches from the best
   point of a coarse grid of sigma values (`start_strategy = "grid"`). In
