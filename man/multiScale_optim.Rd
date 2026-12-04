@@ -66,7 +66,10 @@ follow the sigma values. The \code{"expow"} layout keeps one shape position per
 optimized covariate, including hard radii, which ignore it; give a finite
 positive placeholder there. On the refit backend, a supplied \code{par}
 replaces the automatic start, and the search then runs as with
-\code{start_strategy = "single"}.}
+\code{start_strategy = "single"}. Each scaled sigma must lie between
+\code{min_D / max_D} and 1, and each shape between 0.75 and 50. The refit
+backend warns about a value outside that range and starts the search
+from the nearest bound. The analytic backends stop with an error.}
 
 \item{start_strategy}{Character. How to choose starting values when
 \code{par = NULL}. \code{"grid"} evaluates the log-likelihood at a coarse grid of
@@ -221,10 +224,12 @@ backend.
 \code{multiScale_optim()} prints a warning, and records a code in
 \code{warn_message}, in three situations:
 \itemize{
-\item \strong{The scale approaches \code{max_D}.} The estimate is near or beyond the
-search extent, so the true scale may be larger. Rebuild the inputs with
-\code{\link[=kernel_prep]{kernel_prep()}} using at least the suggested \code{max_D}, which is also stored
-in \code{fit$next_run$max_D}, and refit.
+\item \strong{The scale is more than half of \code{max_D}.} For a named covariate, the
+distance holding 90\% of the kernel weight along a line (or the hard
+radius) exceeds \code{max_D / 2}. Cells beyond \code{max_D} are not used, so the
+estimate may depend on \code{max_D}. Rebuild the inputs with \code{\link[=kernel_prep]{kernel_prep()}}
+using at least the suggested \code{max_D}, which is also stored in
+\code{fit$next_run$max_D}, refit, and check that the estimate is stable.
 \item \strong{A sigma standard error is at least half its estimate.} The scale is
 poorly determined. Assess whether the covariate is meaningful in your
 analysis and interpret it with caution.

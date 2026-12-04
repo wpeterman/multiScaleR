@@ -154,7 +154,7 @@ test_that("joint_mixed fits report sdreport scale SEs and log-Wald limits", {
   expect_true(1L %in% bounded$warn_message)
   expect_gt(bounded$next_run$max_D, 100)
   expect_true(all(c("joint_mixed", "max_distance") %in% bounded$next_run$flags))
-  expect_output(print(bounded), "Consider increasing")
+  expect_output(print(bounded), "Refit with")
   expect_identical(unname(jm$scale_se_reasons), "parameter at an optimization bound")
   expect_equal(bounded$scale_est$Mean, 100)
   expect_true(is.na(bounded$scale_est$SE))

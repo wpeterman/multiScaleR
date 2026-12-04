@@ -8,6 +8,15 @@ multiScaleR (development version)
 * A screened or grid start that stays on a search bound, because the best fit
   lies there, is no longer reported as a stalled search.
 
+* The `max_D` warning names each covariate that triggered it and the
+  distance compared with `max_D`, in `print()`, `summary()`, and verbose
+  `multiScale_optim()` output, and explains the check. The covariate names
+  had been dropped, so `diagnostics(fit)$max_distance$variables` was empty.
+
+* `multiScale_optim()` warns when a supplied `par` lies outside the refit
+  search range. Such a start, for example a sigma in map units instead of
+  sigma / `max_D`, was silently moved to the nearest bound.
+
 * `summary()` of joint Laplace and uncorrected marginal Laplace fits marks
   group SDs and the NB2 size as exploratory (`group_sd_caution`,
   `dispersion_caution`). Their intervals rarely held the true values.
