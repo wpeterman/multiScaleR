@@ -185,8 +185,12 @@
   # for example when the grid start lies almost on it or the refit objective
   # carries numerical noise there; whether it does differs between platforms.
   # Restart once from the solution, as multiScale_joint() does. A restart
-  # that cannot lower the value confirms the point as converged.
-  if (isTRUE(res$convergence %in% c(51L, 52L))) {
+  # that cannot lower the value confirms the point as converged. A search
+  # that never left its start is not restarted: a restart from the same
+  # point repeats the stop exactly, and the start-stall diagnostic must see
+  # the original code (refits that fail next to the start cause this).
+  if (isTRUE(res$convergence %in% c(51L, 52L)) &&
+      !identical(as.numeric(res$par), as.numeric(u0))) {
     again <- tryCatch(search(res$par, fn_u, lu, uu, control),
                       error = function(e) NULL)
     if (!is.null(again) && is.finite(again$value) &&

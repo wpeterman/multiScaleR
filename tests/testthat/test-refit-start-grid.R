@@ -118,6 +118,20 @@ test_that("a line-search stop gets one restart from its solution", {
   .msr_log_search(0.275, NULL, toy_values, clean$search,
                   lower = 0.02, upper = 1, n_log = 1L)
   expect_identical(clean$calls(), 1L)
+
+  # A stop at the start itself is not restarted: the restart would repeat it,
+  # and the start-stall diagnostic needs the original code.
+  calls <- 0L
+  frozen <- function(u0, fn, lower, upper, control) {
+    calls <<- calls + 1L
+    list(par = u0, value = fn(u0), counts = c(`function` = 21L, gradient = 21L),
+         convergence = 52L, message = "ERROR: ABNORMAL_TERMINATION_IN_LNSRCH")
+  }
+  res4 <- .msr_log_search(0.275, NULL, toy_values, frozen,
+                          lower = 0.02, upper = 1, n_log = 1L)
+  expect_identical(calls, 1L)
+  expect_identical(res4$convergence, 52L)
+  expect_identical(res4$par, 0.275)
 })
 
 test_that("failed grid points never win, and an all-failed grid keeps the default start", {

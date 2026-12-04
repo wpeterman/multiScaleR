@@ -56,9 +56,11 @@ A named list with the following elements:
     the optimizer returned its starting values, so the reported scales are
     those starts. A search from the default start of
     \code{start_strategy = "single"} is flagged whenever it returns that
-    start. A user-supplied, screened, or grid start is flagged only when the
-    search stopped after one evaluation, because such a start may already
-    be an optimum. Fields include \code{reason}, \code{screened}
+    start. A user-supplied, screened, or grid start may already be an
+    optimum, so it is flagged only when the search stopped after one
+    evaluation, when a refit next to the start failed, or when the search
+    ended with a nonzero \code{optim()} code and no usable curvature at the
+    start. Fields include \code{reason}, \code{screened}
     (whether the start came from \code{start_strategy = "screen"} or
     \code{"grid"}),
     \code{start} (starting sigma values in map units),
@@ -69,7 +71,10 @@ A named list with the following elements:
     \code{"refit_failed"} when no refitted model gave a finite
     log-likelihood at the start. A glmmTMB model with a
     non-positive-definite Hessian reports none. \code{reason} is
-    \code{"no_progress"} otherwise. A warning gives the same message when
+    \code{"refit_failed_near_start"} when the start refit but a refit next
+    to it failed, so the search could not take a step. This usually means a
+    variance component or a dispersion parameter sits at its boundary.
+    \code{reason} is \code{"no_progress"} otherwise. A warning gives the same message when
     the fit is made, and \code{print()} and \code{summary()} repeat it.}
   \item{\code{start_grid}}{For the default refit backend, present when the
     search started from \code{start_strategy = "grid"} (the default when

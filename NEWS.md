@@ -9,6 +9,10 @@ multiScaleR 1.2.0
   stops with a line-search error (code 51 or 52), as `multiScale_joint()`
   does, and reports convergence when the restart cannot lower the objective.
 
+* `multiScale_optim()` now flags a search that returns its start because
+  refits next to it failed (`start_stall` reason `"refit_failed_near_start"`),
+  for supplied `par` too; such fits no longer say "The estimates stand".
+
 * A screened or grid start that stays on a search bound, because the best fit
   lies there, is no longer reported as a stalled search.
 

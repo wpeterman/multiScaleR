@@ -76,24 +76,43 @@
 # as estimates, so the user must be told.
 # A start on a bound is excluded, because a zero projected gradient there is
 # a legitimate stop. A user-supplied, screened, or grid start that survives a
-# line search may already be an optimum, so only a zero-step stop flags it.
-# The fixed default start is never a plausible optimum. Returns NULL when the
-# search moved. `grid = TRUE` marks a start chosen by start_strategy = "grid",
-# which is also reported as screened.
+# line search may already be an optimum, so a returned start alone does not
+# flag it. The fixed default start is never a plausible optimum.
+#
+# Refits that fail next to the start also freeze the search, for any start.
+# A failed refit returns the penalty, so one failed finite-difference neighbor
+# gives a gradient component of order 1e62. No step can then meet the line
+# search's sufficient-decrease test, and L-BFGS-B returns the start after about
+# 20 trials with code 52. The Hessian at the returned point then contains a
+# failed refit (`curvature_status`, the status from .msr_refit_hessian_se()
+# before any bound rewrite). A search that failed (nonzero code) and has no
+# usable curvature at its returned start is flagged too. A supplied start that
+# is already the optimum returns with usable curvature and stays unflagged.
+# Returns NULL when the search moved. `grid = TRUE` marks a start chosen by
+# start_strategy = "grid", which is also reported as screened.
 .msr_start_stall_diagnostic <- function(opt_results, start, lower, upper,
                                         unit_conv, covariates, hard_only,
                                         screened, default_start = FALSE,
-                                        penalty = 1e6^10, grid = FALSE) {
+                                        penalty = 1e6^10, grid = FALSE,
+                                        curvature_status = NULL) {
   evals <- opt_results$counts[[1L]]
-  stalled <- identical(as.numeric(opt_results$par), as.numeric(start)) &&
-    all(start > lower & start < upper) &&
-    (isTRUE(evals <= 1L) || isTRUE(default_start))
+  returned_start <- identical(as.numeric(opt_results$par), as.numeric(start)) &&
+    all(start > lower & start < upper)
+  if (!returned_start) return(NULL)
+  failed_near <- identical(curvature_status, "hessian_includes_failed_refit")
+  search_failed <- !is.null(opt_results$convergence) &&
+    isTRUE(opt_results$convergence != 0L)
+  stalled <- isTRUE(evals <= 1L) || isTRUE(default_start) || failed_near ||
+    (search_failed && !is.null(curvature_status) &&
+       !identical(curvature_status, "available"))
   if (!stalled) return(NULL)
 
   n_covs <- length(covariates)
   start_sigma <- stats::setNames(start[seq_len(n_covs)] * unit_conv, covariates)
   reason <- if (isTRUE(opt_results$value >= penalty)) {
     "refit_failed"
+  } else if (failed_near) {
+    "refit_failed_near_start"
   } else if (isTRUE(hard_only)) {
     "hard_radius"
   } else {
@@ -106,6 +125,17 @@
       "starting model converged. A glmmTMB model with a non-positive-definite ",
       "Hessian has no log-likelihood, so refit it with explicit `start` values ",
       "and run multiScale_optim() again.")
+  } else if (reason == "refit_failed_near_start") {
+    paste0(
+      "The optimizer returned its starting values. Model refits next to them ",
+      "gave no finite log-likelihood, so the search could not take a step. The ",
+      "reported scales are the starting values, not estimates, and their ",
+      "standard errors are withheld. This usually means a variance component ",
+      "or a dispersion parameter sits at its boundary (a glmmTMB model with a ",
+      "non-positive-definite Hessian has no log-likelihood). Simplify the ",
+      "model, for example by dropping a random effect whose variance is near ",
+      "zero or by fitting a Poisson model when the negative binomial ",
+      "dispersion is very large, and run multiScale_optim() again.")
   } else if (isTRUE(grid)) {
     paste0(
       "The final search did not move from the grid start, so the estimates ",
@@ -197,8 +227,16 @@
                   logical(1))
   flags <- names(flags)[flags]
 
+  # After a stall the "optimized" values are the starting values, and reusing
+  # them as `par` repeats the stall. The values stay in the list so callers
+  # that read them keep working.
   action <- if (length(flags) == 0) {
     "Use the optimized parameters as efficient starting values if refitting."
+  } else if ("start_stall" %in% flags) {
+    paste0("The search returned its starting values, so do not reuse them as ",
+           "`par`. Address the start_stall diagnostic first (see ",
+           "diagnostics(fit)$start_stall), then refit with par = NULL or ",
+           "different starting values.")
   } else {
     "Refit from the optimized parameters and address the flagged diagnostics."
   }
@@ -1495,7 +1533,25 @@ multiScale_optim <- function(fitted_mod,
         if (kernel_inputs$kernel == "expow") rep(1, n_covs)))
     if (!is.null(radius_grid) && any(active))
       uncertainty$diagnostic$uncertainty <- "outer_refit_wald_conditional_on_selected_hard_radii"
-    if (identical(uncertainty$diagnostic$status, "hessian_includes_failed_refit"))
+    # A search that never left its start reports the starts as estimates.
+    # Check before the Hessian warning, whose "estimates stand" would be wrong
+    # after a stall. The status here is the curvature result, before any
+    # bound rewrite.
+    start_stall <- .msr_start_stall_diagnostic(
+      opt_results = opt_results,
+      start = par,
+      lower = lwr,
+      upper = uppr,
+      unit_conv = kernel_inputs$unit_conv,
+      covariates = r_vars,
+      hard_only = all(r_vars %in% hard_radius),
+      screened = !user_supplied_par && identical(start_strategy, "screen"),
+      default_start = !user_supplied_par && identical(start_strategy, "single"),
+      grid = use_grid,
+      curvature_status = uncertainty$diagnostic$status
+    )
+    if (is.null(start_stall) &&
+        identical(uncertainty$diagnostic$status, "hessian_includes_failed_refit"))
       warning("A model refit near the estimated scales failed while the Hessian was ",
               "computed, so Wald standard errors for the scales are withheld. The ",
               "estimates stand, but the likelihood near them is fragile. See ",
@@ -1606,19 +1662,7 @@ multiScale_optim <- function(fitted_mod,
       ), call. = FALSE)
     }
 
-    # A search that never left its start reports the starts as estimates.
-    start_stall <- .msr_start_stall_diagnostic(
-      opt_results = opt_results,
-      start = par,
-      lower = lwr,
-      upper = uppr,
-      unit_conv = kernel_inputs$unit_conv,
-      covariates = r_vars,
-      hard_only = all(r_vars %in% hard_radius),
-      screened = !user_supplied_par && identical(start_strategy, "screen"),
-      default_start = !user_supplied_par && identical(start_strategy, "single"),
-      grid = use_grid
-    )
+    # The stall check ran with the Hessian above; warn in the original order.
     if (!is.null(start_stall)) {
       out$diagnostics$start_stall <- start_stall
       warning(start_stall$message, call. = FALSE)
