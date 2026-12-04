@@ -4,6 +4,25 @@
 # CV from such lean inputs to CV from the cells (R/kernel_bins.R and
 # .msr_cv_bins() in R/cross_validate.R).
 
+# Lean and cell-level inputs come from different engines. On Windows they
+# agree bit for bit, but on some platforms (Ubuntu in GitHub Actions) sums and
+# distances differ in the last bits. Prepared data are compared to near machine
+# precision. Fitted results carry those differences through each optimizer, so
+# they are compared at 1e-6, without the SHA-256 fields that hash the numbers.
+lcv_unhashed <- function(x) {
+  if (!is.list(x)) return(x)
+  nm <- names(x)
+  if (!is.null(nm) && any(grepl("sha256$", nm))) x <- x[!grepl("sha256$", nm)]
+  for (i in seq_along(x)) if (is.list(x[[i]])) x[[i]] <- lcv_unhashed(x[[i]])
+  x
+}
+lcv_same_data <- function(object, expected, ...) {
+  expect_equal(object, expected, tolerance = 1e-12, ...)
+}
+lcv_same_fit <- function(object, expected, ...) {
+  expect_equal(lcv_unhashed(object), lcv_unhashed(expected), tolerance = 1e-6, ...)
+}
+
 # Two aligned maps, the second with missing cells. "cont" is continuous and
 # "rare" a zero-heavy binary layer, which the cell-level path stores as a
 # sparse matrix. Cells are 30 x 36 m, so the envelope adds half of a
@@ -93,7 +112,7 @@ test_that("envelope bins use the CV edges in both engines, lean or full", {
   expect_equal(b$start, unscaled, tolerance = 1e-12, ignore_attr = TRUE)
 
   # Lean objects carry the same bins. The fast engine agrees to rounding.
-  expect_identical(lean_x$binned, b)
+  lcv_same_data(lean_x$binned, b)
   exact <- c("covariates", "sources", "nbins", "n_points", "point_ids", "domain",
              "breaks", "csum", "dcnt")
   expect_identical(lean$binned[exact], b[exact])
@@ -117,7 +136,7 @@ test_that("kernel_prep_by_group() records the same envelope bins", {
   lean <- lcv_group_prep(bin_domain = "envelope", store_cell_data = FALSE)
   lean_x <- lcv_extract(lcv_group_prep(bin_domain = "envelope", store_cell_data = FALSE))
   b <- full$binned
-  expect_identical(lean_x$binned, b)
+  lcv_same_data(lean_x$binned, b)
   exact <- c("covariates", "sources", "nbins", "n_points", "point_ids", "domain",
              "breaks", "csum", "dcnt")
   expect_identical(lean$binned[exact], b[exact])
@@ -168,13 +187,13 @@ test_that("lean folds rebuild the cell-level bins and starting values", {
   for (rows in list(analysis, rev(analysis))) {
     a <- .msr_cv_inputs(full, rows, covs)
     la <- .msr_cv_inputs(lean_x, rows, covs)
-    expect_identical(la$binned, a$binned)
-    expect_identical(.msr_cv_initial_values(la), .msr_cv_initial_values(a))
+    lcv_same_data(la$binned, a$binned)
+    lcv_same_data(.msr_cv_initial_values(la), .msr_cv_initial_values(a))
     expect_identical(la$raster_group, a$raster_group)
     b <- .msr_cv_inputs(full, assessment, covs, a$binned$cv_reference)
     lb <- .msr_cv_inputs(lean_x, assessment, covs, la$binned$cv_reference)
-    expect_identical(lb$binned, b$binned)
-    expect_identical(.msr_cv_initial_values(lb), .msr_cv_initial_values(b))
+    lcv_same_data(lb$binned, b$binned)
+    lcv_same_data(.msr_cv_initial_values(lb), .msr_cv_initial_values(b))
   }
   # The fast engine agrees to rounding.
   a <- .msr_cv_inputs(full, analysis, covs)
@@ -330,7 +349,7 @@ test_that("cross_validate() on lean envelope inputs equals CV from the cells", {
   for (name in names(cases)) {
     full <- run(cases[[name]], z$full)
     lean_x <- run(cases[[name]], z$lean_x)
-    expect_identical(lcv_cv_record(lean_x), lcv_cv_record(full), info = name)
+    lcv_same_fit(lcv_cv_record(lean_x), lcv_cv_record(full), info = name)
     scored <- scored + sum(full$fold_results$status == "scored")
   }
   # Most folds must be scored, so the comparison covers fitted results.
@@ -353,8 +372,8 @@ test_that("cross_validate_bayes() on lean envelope inputs equals CV from the cel
   full <- run(z$full)
   lean_x <- run(z$lean_x)
   keep <- c("predictions", "joint_scores", "fold_results", "summary", "errors")
-  expect_identical(lean_x[keep], full[keep])
-  expect_identical(lapply(lean_x$training, `[[`, "bin_reference"),
+  lcv_same_fit(lean_x[keep], full[keep])
+  lcv_same_data(lapply(lean_x$training, `[[`, "bin_reference"),
                    lapply(full$training, `[[`, "bin_reference"))
   expect_identical(lean_x$settings$bin_reference, "training")
 })
@@ -400,7 +419,7 @@ test_that("cross_validate_mixed() on lean envelope inputs equals CV from the cel
   lean_x <- run(z$lean_x)
   # Both folds must be scored, so the comparison covers fitted results.
   expect_true(full$complete, info = paste(unlist(full$errors), collapse = " "))
-  expect_identical(lcv_model_record(lean_x), lcv_model_record(full))
+  lcv_same_fit(lcv_model_record(lean_x), lcv_model_record(full))
   expect_false(is.null(lean_x$training[[1]]$bin_reference))
 })
 
@@ -446,7 +465,7 @@ test_that("cross_validate_field() on lean envelope inputs equals CV from the cel
     x$integrity_sha256 <- NULL
     x
   }
-  expect_identical(record(lean_cv), record(full_cv))
+  lcv_same_fit(record(lean_cv), record(full_cv))
   for (x in list(full_cv, lean_cv))
     expect_identical(x$integrity_sha256, .msr_gdr_hash(.msr_field_cv_payload(x)))
   expect_gt(lean_cv$training[[1]]$refits, 0L)
@@ -485,6 +504,6 @@ test_that("cross_validate_clogit() on lean envelope inputs equals CV from the ce
     full <- run(z$full)
     lean_x <- run(z$lean_x)
     expect_true(full$complete, info = paste(backend, unlist(full$errors)))
-    expect_identical(lcv_model_record(lean_x), lcv_model_record(full), info = backend)
+    lcv_same_fit(lcv_model_record(lean_x), lcv_model_record(full), info = backend)
   }
 })

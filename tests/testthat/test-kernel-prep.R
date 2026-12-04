@@ -66,7 +66,9 @@ test_that("kernel_prep covers sf input plus progress and verbose branches", {
   old <- options(multiScaleR.fast_bins = FALSE)
   on.exit(options(old), add = TRUE)
   expect_output(extracted <- prep(), "Calculating weights")
-  expect_identical(out, extracted)
+  # The two engines agree to the last bits on some platforms only (see
+  # test-fast-kernel-bins.R).
+  expect_equal(out, extracted, tolerance = 1e-12)
 })
 
 test_that("kernel_prep validates key inputs", {
