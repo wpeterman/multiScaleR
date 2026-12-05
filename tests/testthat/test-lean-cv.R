@@ -9,10 +9,15 @@
 # distances differ in the last bits. Prepared data are compared to near machine
 # precision. Fitted results carry those differences through each optimizer, so
 # they are compared at 1e-6, without the SHA-256 fields that hash the numbers.
+# Per-start optimizer records (`start_results`, field-fit `attempts`) are left
+# out as well: their gradient norms at convergence (about 1e-8) are rounding
+# noise, and on Ubuntu a secondary start can end with code 52 on one engine
+# and 0 on the other while the selected fit and the CV scores agree.
 lcv_unhashed <- function(x) {
   if (!is.list(x)) return(x)
   nm <- names(x)
-  if (!is.null(nm) && any(grepl("sha256$", nm))) x <- x[!grepl("sha256$", nm)]
+  drop <- !is.null(nm) & (grepl("sha256$", nm) | nm %in% c("start_results", "attempts"))
+  if (any(drop)) x <- x[!drop]
   for (i in seq_along(x)) if (is.list(x[[i]])) x[[i]] <- lcv_unhashed(x[[i]])
   x
 }
