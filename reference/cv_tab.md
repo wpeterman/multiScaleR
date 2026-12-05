@@ -86,7 +86,7 @@ removed silently. Results of different kinds cannot be mixed.
 |----|----|
 | Results | Comparisons allowed |
 | Gaussian, Poisson, and binomial from [`cross_validate()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate.md) and [`cross_validate_glm()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_glm.md) | RMSE and MAE across families on identical observations. The log score, deviance, and Brier score need the same family and link. |
-| NB2 or Gamma, alone or with Gaussian or Poisson | RMSE and MAE across these families on identical observations. Log scores between Poisson and NB2 on the same counts. A Gamma log score compares only with another Gamma. |
+| NB2 or Gamma, alone or with Gaussian or Poisson | RMSE and MAE across these families on identical observations. Log scores between Poisson and NB2 on the same counts. A Gamma log score compares only with another Gamma, and a Gaussian log score only with another Gaussian result. |
 | [`cross_validate_clogit()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_clogit.md) | Other conditional-choice results with the same complete sets and partial-likelihood `method`, using `neg_log_score` only. |
 | [`cross_validate_field()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_field.md) | Other field results with the same responses, folds, and projected coordinates. Poisson and NB2 share a count target. |
 | [`cross_validate_mixed()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_mixed.md) | Other mixed-model results with the same groups, prediction target, and folds. |

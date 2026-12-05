@@ -13,7 +13,7 @@ models are refitted."><meta property="og:image" content="https://wpeterman.githu
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -179,8 +179,9 @@ records. A result that kept neither must be run again with
     <p>The candidates must pass the same checks as in <code><a href="cv_tab.html">cv_tab()</a></code>, with identical
 folds and observations and comparable likelihoods. NB2 and Poisson
 candidates can share a count target. Gamma and Gaussian candidates can
-share a continuous target, scored with RMSE or MAE. An information
-criterion cannot compare a count likelihood with a continuous density.
+share a continuous target, scored with RMSE or MAE, and a Gaussian log
+score is left out of such a selection. An information criterion cannot
+compare a count likelihood with a continuous density.
 Conditional-choice candidates must also share their partial-likelihood
 <code>method</code>.</p>
 <p>For results from <code><a href="cross_validate.html">cross_validate()</a></code>, <code><a href="cross_validate_glm.html">cross_validate_glm()</a></code>, and

@@ -12,9 +12,10 @@ is safe to report.
 
 You will check a model before fitting, run a short pilot, read its
 diagnostics, compare five computations of one model, check a probability
-from a fast approximation, and work through what to do when a fit
-struggles. Every result shown is stored in the package, so nothing here
-needs sampling software. Read
+from a fast approximation, see what simulation-based calibration showed
+about each method, and work through what to do when a fit struggles.
+Every result shown is stored in the package, so nothing here needs
+sampling software. Read
 [`vignette("v13-bayesian-scales", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v13-bayesian-scales.md)
 first for priors and model fitting.
 
@@ -108,16 +109,16 @@ diagnose_bayes_scales(pilot)$parameters # checks on the quantities you report
 ```
 
     #> [1] FALSE
-    #>            quantity     group     rhat  ess_bulk ess_tail
-    #> 1      log_distance year=2021 1.002041 135.71006 232.5721
-    #> 2      log_distance year=2022 1.004091 146.46579 259.6545
-    #> 3      log_distance year=2023 1.009791 180.33941 298.7237
-    #> 4      log_distance year=2024 1.007655 138.36776 322.3073
-    #> 5      log_distance year=2025 1.007691 190.31119 282.6925
-    #> 6    scale_group_sd      year 1.002993 289.95932 472.7959
-    #> 7 response_group_sd      site 1.020492  48.62673 152.6421
+    #>            quantity     group     rhat  ess_bulk  ess_tail
+    #> 1      log_distance year=2021 1.044707  41.36380 116.03573
+    #> 2      log_distance year=2022 1.041417  41.74697 111.67525
+    #> 3      log_distance year=2023 1.031762  52.00357  80.38692
+    #> 4      log_distance year=2024 1.045466  38.33007 129.85556
+    #> 5      log_distance year=2025 1.025721  63.53673  97.09512
+    #> 6    scale_group_sd      year 1.004952 287.90964 339.56701
+    #> 7 response_group_sd      site 1.074415  25.55522  67.01218
 
-**How to read the diagnostics:** The pilot took 18 seconds and failed
+**How to read the diagnostics:** The pilot took 12 seconds and failed
 its checks, which is expected for 500 retained iterations per chain.
 Three numbers matter.
 
@@ -136,7 +137,7 @@ Three numbers matter.
 adds the quantities you will report. Those are the log of each year’s
 scale, the spread of scales among years (`scale_group_sd`), and the
 spread of baselines among sites (`response_group_sd`). Here the site
-spread is the weakest, with a bulk effective sample size of 49.
+spread is the weakest, with a bulk effective sample size of 26.
 
 ## Extend the run or change the sampler
 
@@ -168,13 +169,13 @@ nuts_fit <- multiScale_bayes(response, inputs, dat, scales = scales,
 
 | Run         | Retained draws | Seconds | Largest Rhat | Smallest bulk ESS | Passed |
 |:------------|---------------:|--------:|-------------:|------------------:|:-------|
-| Slice pilot |           1000 |      18 |        1.147 |                13 | FALSE  |
-| Slice, long |          16000 |      82 |        1.021 |               185 | FALSE  |
+| Slice pilot |           1000 |      12 |        1.577 |                 4 | FALSE  |
+| Slice, long |          16000 |      60 |        1.017 |               252 | FALSE  |
 | NUTS        |          12000 |     145 |        1.001 |              3759 | TRUE   |
 
 **How to read the table:** Sixteen times as many draws brought the slice
-sampler close, yet its largest Rhat is still 1.021 and its smallest
-effective sample size is 185, short of the 400 required. Site effects
+sampler close, yet its largest Rhat is still 1.017 and its smallest
+effective sample size is 252, short of the 400 required. Site effects
 are the parameters that lag. NUTS passed with fewer draws, because each
 of its draws is worth far more. Its smallest effective sample size is
 3,759 from 12,000 draws. The slice run used four workers and the NUTS
@@ -201,8 +202,8 @@ sampler tunes itself. `cores` sets how many R processes work at once.
 | `"marginal"` with importance correction | Optimizer starts, and evaluation of candidate draws |
 
 Parallel work is not free. Each worker starts its own R process and
-holds its own copy of the model. The two-chain pilot took 18 seconds on
-one worker and 23 seconds on two, and it returned identical draws both
+holds its own copy of the model. The two-chain pilot took 12 seconds on
+one worker and 12 seconds on two, and it returned identical draws both
 times because slice sampling uses the same chain seeds at any core
 count. Save `cores` for runs that take minutes.
 
@@ -238,6 +239,9 @@ corrected_fit <- multiScale_bayes(response, inputs, dat, scales = scales,
 fast_fit$diagnostics        # each fit stores its own numerical checks
 ```
 
+The `"laplace"` call warns, because the scale formula has a random
+intercept, `(1 | year)`, and joint Laplace overstates the spread of
+scales among groups. The comparison below shows by how much.
 `laplace_draws` sets how many draws are taken from the approximation for
 summaries. More draws smooth the summaries and cannot repair a poor
 approximation. `method = "marginal"` works only when the model has
@@ -273,7 +277,7 @@ side by side.
 | Computation         | Own checks | Seconds | Spread among years | Lower | Upper |
 |:--------------------|:-----------|--------:|-------------------:|------:|------:|
 | NUTS                | Passed     |   145.0 |               0.24 |  0.01 |  0.85 |
-| Slice, long         | Failed     |    82.0 |               0.24 |  0.01 |  0.87 |
+| Slice, long         | Failed     |    60.4 |               0.23 |  0.01 |  0.85 |
 | Laplace             | Passed     |     0.3 |               0.62 |  0.22 |  1.80 |
 | Marginal            | Failed     |    14.2 |               0.08 |  0.00 |  0.42 |
 | Marginal, corrected | Passed     |   207.3 |               0.23 |  0.01 |  0.85 |
@@ -319,7 +323,10 @@ Gaussian, Poisson, binomial, or negative binomial responses. Across
 Matching NUTS is not the same as a calibrated interval. In one
 repeated-site Poisson design, 90% intervals for the first year’s scale
 held the true value in 39 of 48 data sets for the corrected fits and 38
-of 48 for NUTS. The evidence covers those designs only.
+of 48 for NUTS. The evidence covers those designs only. A Bayesian
+interval is not expected to reach its stated level at one fixed set of
+true values, so these counts neither establish nor refute calibration.
+“Check that a computation is calibrated” below tests it directly.
 
 ### Check one probability from an uncorrected approximation
 
@@ -361,6 +368,47 @@ unresolved, including every one in models with repeated site effects.
 Expect `"unresolved"` often, and read it as “not checked”, not as “close
 enough”.
 
+## Check that a computation is calibrated
+
+A posterior is *calibrated* when its intervals contain the true values
+at their stated rate across the data sets the model can produce.
+Simulation-based calibration (SBC) checks this for a computation method
+(Talts et al. 2018; Modrák et al. 2025). It draws every parameter from
+the priors, simulates a response, fits the simulated data with the same
+priors and computation, and asks whether the true values fall among the
+posterior draws as often as they should.
+`simulate_bayes_prior(return_parameters = TRUE)` keeps the true values
+for that comparison. The scripts that ran the checks below, and their
+full results, are in the `tools/validation/sbc` folder of the package’s
+source repository. SBC checks the computation, not the model, and only
+over the data sets that the priors imply.
+
+The checks used this vignette’s annual design (100 site-year rows and
+one habitat layer) with `scale_median = 250` and `beta_sd = 1`.
+
+- **NUTS** (`method = "sample"`) showed no detectable miscalibration.
+  Across the 24 quantities of the annual model, its 95% intervals held
+  the truth in 91% to 97% of 198 simulated data sets.
+- **Slice sampling** passed with one shared scale once its starting
+  values were corrected, but 27 of 59 fits failed the package’s mixing
+  checks at the default length, so NUTS remains the better sampler.
+- **Joint Laplace and uncorrected marginal Laplace** missed the group
+  SDs of the annual model. Their intervals held the site-effect SD in 3%
+  of data sets and the NB2 size in 42% to 44%, although joint Laplace
+  passed its own numerical checks in 194 of 198 fits. For these fits,
+  [`summary()`](https://rspatial.github.io/terra/reference/summary.html)
+  marks the group SDs and the NB2 size as exploratory and names them in
+  `group_sd_caution` and `dispersion_caution`.
+- **The importance-corrected marginal method** was the only
+  approximation that passed, but it took longer than NUTS (117 against
+  73 seconds per fit).
+
+> **What this means for your study.** Report intervals from NUTS. Treat
+> the approximations as exploratory, and do not report a group SD from
+> joint Laplace or uncorrected marginal Laplace. These checks cover one
+> design and the data sets its priors imply, so every fit still records
+> `inference_metadata$uncertainty$calibration` as `"not_established"`.
+
 ## Check the precision of the numbers you report
 
 A credible interval describes what the data leave uncertain. *Monte
@@ -376,15 +424,15 @@ precision$quantiles     # median and interval limits, each with its mcse
 ```
 
     #>       quantity     group probability estimate       mcse
-    #> 1 log_distance year=2021       0.025 3.635022 0.03353090
-    #> 2 log_distance year=2021       0.500 5.128946 0.01705650
-    #> 3 log_distance year=2021       0.975 6.036441 0.02734664
+    #> 1 log_distance year=2021       0.025 3.755714 0.03809087
+    #> 2 log_distance year=2021       0.500 5.180441 0.02086348
+    #> 3 log_distance year=2021       0.975 6.121073 0.05080161
 
 **How to read the output:** Estimates for a scale are natural logs of
-meters. For 2021 the lower limit is 3.64, or 38 m, with an `mcse` of
-0.034. An error of that size on the log scale is about 3% of the
+meters. For 2021 the lower limit is 3.76, or 43 m, with an `mcse` of
+0.038. An error of that size on the log scale is about 4% of the
 distance, so repeating the run would move this limit by a meter or two.
-Compare that with the credible interval itself, which spans 38 to 418 m.
+Compare that with the credible interval itself, which spans 43 to 455 m.
 The computation is far more precise than the data are informative.
 
 For a specific threshold,
@@ -399,11 +447,11 @@ diagnose_bayes_probabilities(slice_long,
 ```
 
     #>       group threshold  estimate        mcse precision_target_met
-    #> 1 year=2021       100 0.1940000 0.006921826                FALSE
-    #> 2 year=2021       250 0.7554375 0.012581750                FALSE
+    #> 1 year=2021       100 0.1732500 0.006629451                FALSE
+    #> 2 year=2021       250 0.7226875 0.013901010                FALSE
 
 **In a report.** “The posterior probability that the 2021 scale of
-effect was 250 m or less was 0.76 (Monte Carlo standard error 0.013).”
+effect was 250 m or less was 0.72 (Monte Carlo standard error 0.014).”
 The run missed the requested precision of 0.005, so report two decimal
 places and no more.
 
@@ -413,9 +461,9 @@ reason.
 
 ## Plan for run time and memory
 
-- **Time a pilot and scale up from it.** The pilot here ran about 113
+- **Time a pilot and scale up from it.** The pilot here ran about 162
   iterations per second. At that rate, four chains of 8,000 iterations
-  need about 5 minutes on one worker.
+  need about 3 minutes on one worker.
 - **A fitted object keeps its chains.** The long slice fit held 4000
   iterations of 40 parameters in each of 4 chains and occupied 10 MB.
 - **Prediction can need more than fitting.**
@@ -483,6 +531,9 @@ fast_fit <- multiScale_bayes(response, inputs, dat, scales = scales,
                              priors = priors, method = "laplace",
                              laplace_draws = 2000, seed = 527001)
 fast_fit$diagnostics                      # numerical checks only
+fast_sum <- summary(fast_fit)             # a message names the exploratory parts
+fast_sum$group_sd_caution                 # group SDs to treat as exploratory
+fast_sum$dispersion_caution               # the NB2 size, too
 diagnose_bayes_laplace(fast_fit, thresholds = list(habitat = c(150, 350)),
                        candidates = 65536, seed = 127)$probabilities
                                           # "unresolved" means not checked
@@ -499,6 +550,7 @@ diagnose_bayes_laplace(fast_fit, thresholds = list(habitat = c(150, 350)),
 | [`diagnose_bayes_probabilities()`](https://wpeterman.github.io/multiScaleR/reference/diagnose_bayes_probabilities.md) | Report the probability that a scale is at or below a threshold, with its Monte Carlo error |
 | [`diagnose_bayes_laplace()`](https://wpeterman.github.io/multiScaleR/reference/diagnose_bayes_laplace.md) | Check such a probability from an uncorrected approximation against a reweighted reference |
 | [`posterior_scales()`](https://wpeterman.github.io/multiScaleR/reference/posterior_scales.md) | Summarize scales in map units. `estimator = "weighted"` uses importance weights |
+| [`simulate_bayes_prior()`](https://wpeterman.github.io/multiScaleR/reference/simulate_bayes_prior.md) | Simulate data sets from the priors, for prior predictive and calibration checks |
 
 ### See also
 
@@ -513,3 +565,16 @@ diagnose_bayes_laplace(fast_fit, thresholds = list(habitat = c(150, 350)),
 - The help page
   [`?"multiScaleR-glossary"`](https://wpeterman.github.io/multiScaleR/reference/multiScaleR-glossary.md)
   defines the terms used in these vignettes.
+
+## References
+
+Modrák, M., Moon, A. H., Kim, S., Bürkner, P., Huurre, N., Faltejsková,
+K., Gelman, A., & Vehtari, A. (2025). Simulation-based calibration
+checking for Bayesian computation: The choice of test quantities shapes
+sensitivity. *Bayesian Analysis*, 20(2), 461–488.
+<https://doi.org/10.1214/23-BA1404>
+
+Talts, S., Betancourt, M., Simpson, D., Vehtari, A., & Gelman, A.
+(2018). Validating Bayesian inference algorithms with simulation-based
+calibration. arXiv preprint arXiv:1804.06788, not peer reviewed.
+<https://doi.org/10.48550/arXiv.1804.06788>

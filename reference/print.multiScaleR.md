@@ -68,7 +68,7 @@ fit                      # same as print(fit)
 #> ***** Optimized Scale of Effect *****
 #> 
 #>         Mean       SE
-#> hab 76.16637 9.567451
+#> hab 76.16573 9.567268
 #> 
 #> 
 #> ***** Optimized Scale of Effect -- Distance *****
@@ -80,7 +80,7 @@ fit                      # same as print(fit)
 #> 
 #> 1D, along a line through the point (comparison):
 #>       Mean  2.5%  97.5%
-#> hab 125.28 93.92 156.65
+#> hab 125.28 93.92 156.64
 #> 
 #>   ==================================== 
 #> 
@@ -97,8 +97,10 @@ fit                      # same as print(fit)
 #> Residual Deviance: 70.18     AIC: 232.3
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent. 
-#>  Consider increasing max_D in `kernel_prep` to >= 250.56 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (250) for: hab (125.28). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 250.56 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 #> 
@@ -106,7 +108,7 @@ fit                      # same as print(fit)
 #> Recommended `max_D`: 250.56
 #> Recommended starting `sigma` values:
 #>      hab 
-#> 76.16637 
+#> 76.16573 
 #> 
 #> Action:
 #> Refit from the optimized parameters and address the flagged diagnostics. 
@@ -123,7 +125,7 @@ print(fit, prob = 0.5)   # distances holding half of each kernel's weight
 #> ***** Optimized Scale of Effect *****
 #> 
 #>         Mean       SE
-#> hab 76.16637 9.567451
+#> hab 76.16573 9.567268
 #> 
 #> 
 #> ***** Optimized Scale of Effect -- Distance *****
@@ -152,8 +154,10 @@ print(fit, prob = 0.5)   # distances holding half of each kernel's weight
 #> Residual Deviance: 70.18     AIC: 232.3
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent. 
-#>  Consider increasing max_D in `kernel_prep` to >= 250.56 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (250) for: hab (125.28). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 250.56 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 #> 
@@ -161,7 +165,7 @@ print(fit, prob = 0.5)   # distances holding half of each kernel's weight
 #> Recommended `max_D`: 250.56
 #> Recommended starting `sigma` values:
 #>      hab 
-#> 76.16637 
+#> 76.16573 
 #> 
 #> Action:
 #> Refit from the optimized parameters and address the flagged diagnostics. 

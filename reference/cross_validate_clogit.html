@@ -19,7 +19,7 @@ random steps."><meta property="og:image" content="https://wpeterman.github.io/mu
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -145,11 +145,15 @@ this. See "Build folds that keep choice sets whole".</p></dd>
 
 <dt id="arg-kernel-inputs">kernel_inputs<a class="anchor" aria-label="anchor" href="#arg-kernel-inputs"></a></dt>
 <dd><p>Optional <code>multiScaleR_data</code> object from
-<code><a href="kernel_prep.html">kernel_prep()</a></code> or <code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code> with the cell-level data
-kept, one prepared row per alternative. The default <code>NULL</code> fits an
-ordinary conditional logistic reference model without scales. When it is
-supplied, each fold also estimates the scales, and learns the
-standardization and distance bins, from its analysis rows only.</p></dd>
+<code><a href="kernel_prep.html">kernel_prep()</a></code> or <code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code>, one prepared row per
+alternative. It must keep the cell-level data (<code>store_cell_data = TRUE</code>,
+the default) or, for a lean object (<code>store_cell_data = FALSE</code>), hold bins
+prepared with <code>bin_domain = "envelope"</code>. Both give the same results, to
+rounding error, and lean objects cannot use <code>radius_grid</code>. The default
+<code>NULL</code> fits an ordinary conditional logistic reference model without
+scales. When it is supplied, each fold also estimates the scales, and
+learns the standardization and distance bins, from its analysis rows
+only.</p></dd>
 
 
 <dt id="arg-backend">backend<a class="anchor" aria-label="anchor" href="#arg-backend"></a></dt>
@@ -258,10 +262,11 @@ number of failed folds and their first distinct reasons.</p>
     </div>
     <div class="section level2">
     <h2 id="estimate-scales-within-the-folds">Estimate scales within the folds<a class="anchor" aria-label="anchor" href="#estimate-scales-within-the-folds"></a></h2>
-    <p>With <code>kernel_inputs</code>, each fold rebuilds the spatial covariates from the
-raw cells of its analysis rows, learns the standardization and the
-representative bin distances there, and estimates the scales. The
-assessment rows reuse those frozen references. Inputs from
+    <p>With <code>kernel_inputs</code>, each fold rebuilds the spatial covariates of its
+analysis rows, from their raw cells or from the stored envelope bins of a
+lean object, learns the standardization and the representative bin
+distances there, and estimates the scales. The assessment rows reuse
+those frozen references. Inputs from
 <code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code> are fixed covariate maps and add no random
 effects. Raw covariate units (<code>covariate_transform = "raw"</code> in
 <code>optim_args</code>) require <code>backend = "refit"</code>.

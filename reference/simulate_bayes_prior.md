@@ -8,7 +8,12 @@ of individual observations around their means.
 ## Usage
 
 ``` r
-simulate_bayes_prior(object, nsim = 100L, seed = NULL)
+simulate_bayes_prior(
+  object,
+  nsim = 100L,
+  seed = NULL,
+  return_parameters = FALSE
+)
 ```
 
 ## Arguments
@@ -30,6 +35,14 @@ simulate_bayes_prior(object, nsim = 100L, seed = NULL)
 
   Optional positive integer simulation seed. Your own random-number
   state is restored afterward, even when simulation fails.
+
+- return_parameters:
+
+  Logical. `FALSE` (default) returns the simulated data only. `TRUE`
+  also returns the complete set of parameter values behind each
+  simulated data set, which simulation-based calibration needs (see
+  "Check a computation with simulated data"). A given `seed` gives the
+  same responses either way.
 
 ## Value
 
@@ -59,6 +72,17 @@ A list with these elements.
   the row order of `responses` and `means`.
 
 - `priors`: the complete prior settings used, with defaults filled in.
+
+- `parameters` (only with `return_parameters = TRUE`): a list with one
+  element per simulated data set, named like the columns of `responses`.
+  Each element is a named list of seven numeric vectors laid out like
+  `object$parameters`, on the internal scales that "Find each parameter"
+  in
+  [multiScaleR_bayes](https://wpeterman.github.io/multiScaleR/reference/multiScaleR_bayes-class.md)
+  describes. Response coefficients are on the link scale, scale
+  intercepts are `log(distance / specification$unit_conv)`, group
+  deviations are standard-normal coordinates, and group SDs and the
+  dispersion are on the log scale.
 
 ## Read the simulations
 
@@ -92,6 +116,15 @@ and it creates no new sites or years. No optional Bayesian package is
 needed. A nonfinite value stops with an error that names the replicate.
 Values are never clipped and draws are never replaced.
 
+## Check a computation with simulated data
+
+With `return_parameters = TRUE`, these simulations support
+simulation-based calibration of a computation method: refit each
+simulated data set with the same priors and `method`, and check that the
+true values fall among the posterior draws as often as they should.
+[`vignette("v15-bayesian-computation", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v15-bayesian-computation.md)
+reports what such checks showed for each method.
+
 ## See also
 
 [`multiScale_bayes()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_bayes.md),
@@ -121,4 +154,10 @@ exp(apply(prior$log_scales$habitat, 1, stats::quantile, c(.025, .5, .975)))
 #> 50%    153.85049 124.09453 236.44030  142.68248  208.76500
 #> 97.5% 1240.57462 636.67590 678.33440 1929.74700 1334.93399
 # These are prior scale intervals, not posterior estimates or evidence of fit.
+
+# Keep the parameter values behind each simulated data set
+truth <- simulate_bayes_prior(prepared, nsim = 2, seed = 64,
+  return_parameters = TRUE)
+exp(truth$parameters$sim_1$log_scale_sd)  # between-year SD of log sigma
+#> [1] 0.3326473
 ```

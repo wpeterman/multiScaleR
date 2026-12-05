@@ -21,7 +21,7 @@ parameters&quot; in vignette(&quot;v02-user-guide&quot;, package = &quot;multiSc
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -197,6 +197,13 @@ weight within about 644 m, while the line-based 90% distance is about
 493 m. On an unbounded plane, the circle of radius 493 m holds only about
 74% of the weight. A hard-radius covariate reports its radius under either
 definition. Always state the definition and the share of weight you report.</p>
+<p>The planar view also shows where a kernel draws its weight. A ring's total
+weight is the cell weight times a count of cells that rises with distance,
+so it peaks at <code>d</code> = sigma under the Gaussian and negative exponential
+kernels. With sigma = 300 m, only about 39% of a Gaussian kernel's planar
+weight lies within 300 m of the point. A fixed buffer gives every cell the
+same weight, so its outermost ring carries the most, a pull toward the edge
+of the window that Huck et al. (2025) call <em>focal area bias</em>.</p>
 <p>Both definitions describe the ideal, continuous kernel on an unbounded
 plane. They ignore truncation at <code>max_D</code>, raster edges, missing cells, and
 cell geometry, so the share of weight held by the cells actually extracted
@@ -234,11 +241,27 @@ less of the kernel weight than the ideal kernel describes. If an estimate
 comes back near <code>max_D</code>, increase <code>max_D</code>, run <code><a href="kernel_prep.html">kernel_prep()</a></code> again, and
 refit. Do not shrink a scientifically chosen <code>max_D</code> only to save memory.
 <code><a href="estimate_multiscale_ram.html">estimate_multiscale_ram()</a></code> describes leaner preparation options.</p>
+<p>Sometimes an estimate follows <code>max_D</code> outward each time you enlarge it.
+Distance weighting can turn the humped correlation-by-scale curve of a
+buffer analysis into a saturating one (Aue et al. 2012). If the profile
+from <code><a href="profile_sigma.html">profile_sigma()</a></code> rises toward the upper limit, or levels off there,
+without an interior peak, report the profile and describe the scale as
+broad rather than reporting the value at the limit as an estimate.</p>
     </div>
     <div class="section level2">
     <h2 id="functions-that-use-kernels">Functions that use kernels<a class="anchor" aria-label="anchor" href="#functions-that-use-kernels"></a></h2>
 
 <table class="table table"><tr><td>Function</td><td>What it does with the kernel</td></tr><tr><td><code><a href="kernel_prep.html">kernel_prep()</a></code>, <code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code></td><td>Set the kernel and <code>max_D</code>, and extract cells and distances</td></tr><tr><td><code><a href="msr_vars.html">msr_vars()</a></code></td><td>Declare kernel means, kernel-weighted surface metrics, and hard-radius metrics</td></tr><tr><td><code><a href="multiScale_optim.html">multiScale_optim()</a></code></td><td>Estimate sigma (and shape) with the model</td></tr><tr><td><code><a href="kernel_dist.html">kernel_dist()</a></code></td><td>Convert sigma into an effective distance</td></tr><tr><td><code><a href="plot_kernel.html">plot_kernel()</a></code></td><td>Draw a kernel without a fitted model</td></tr><tr><td><code><a href="profile_sigma.html">profile_sigma()</a></code></td><td>Trace the likelihood across sigma or a hard radius</td></tr><tr><td><code><a href="kernel_scale.raster.html">kernel_scale.raster()</a></code></td><td>Apply fitted kernels to whole rasters for mapping</td></tr><tr><td><code><a href="sim_dat.html">sim_dat()</a></code></td><td>Simulate responses at known scales of effect</td></tr></table></div>
+    <div class="section level2">
+    <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
+    <p>Aue, B., Ekschmitt, K., Hotes, S., &amp; Wolters, V. (2012). Distance weighting
+avoids erroneous scale effects in species-habitat models. <em>Methods in
+Ecology and Evolution</em>, 3(1), 102-111. <a href="https://doi.org/10.1111/j.2041-210x.2011.00130.x" class="external-link">doi:10.1111/j.2041-210x.2011.00130.x</a></p>
+<p>Huck, J. J., Dennis, M., &amp; Labib, S. M. (2025). Addressing bias in the use
+of buffers for focal and geographically weighted analyses. <em>International
+Journal of Geographical Information Science</em>, 39(6), 1183-1202.
+<a href="https://doi.org/10.1080/13658816.2024.2440048" class="external-link">doi:10.1080/13658816.2024.2440048</a></p>
+    </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index">

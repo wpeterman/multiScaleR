@@ -177,9 +177,9 @@ opt <- multiScale_optim(fitted_mod    = mod,
 Larger problems can run in parallel with `n_cores`, which needs more
 memory.
 [`estimate_multiscale_ram()`](https://wpeterman.github.io/multiScaleR/reference/estimate_multiscale_ram.md)
-reports how much. If a model has several landscape covariates and the
-result seems sensitive to its starting values, see the screened-start
-option in
+reports how much. The search starts from the best point of a coarse grid
+of sigma values. If the result seems sensitive to its starting values,
+see the start strategies in
 [`vignette("v02-user-guide", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v02-user-guide.md).
 
 ### Read the summary

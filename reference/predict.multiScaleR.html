@@ -27,7 +27,7 @@ vignette(&quot;v03-map-predictions&quot;, package = &quot;multiScaleR&quot;) map
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -488,8 +488,14 @@ spaMM variance or interval attributes are rejected, because raster chunks
 cannot keep them. Supply native controls in <code>native_args</code>. A raster
 prediction from one set of selected scales is not a Bayesian posterior map.</p>
 <p>The <code>raster_args</code> list accepts <code>filename</code>, <code>overwrite</code>, <code>wopt</code>, <code>const</code>,
-<code>cores</code>, <code>na.rm</code>, and <code>field_geometry</code>. <code>cores</code> defaults to one worker,
-and clusters created internally are stopped on exit. <code>field_geometry</code>
+<code>cores</code>, <code>na.rm</code>, and <code>field_geometry</code>. <code>cores</code> defaults to one worker.
+With <code>cores</code> above 1, <code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code> starts PSOCK workers, sends each one the
+prediction model once, and then sends each worker only its share of the
+cells in each block that terra reads. Before the first block, every worker
+predicts the cells that terra checks first, and prediction stops if a
+worker fails or disagrees with the main R session, for example when the
+model's formula calls a function that exists only in your R session.
+Clusters created internally are stopped on exit. <code>field_geometry</code>
 takes a checked <code><a href="response_field_geometry.html">response_field_geometry()</a></code> descriptor, as described in
 "Spatial response fields". Rasterization, distance binning, and partial source
 coverage remain separate approximation choices.</p>

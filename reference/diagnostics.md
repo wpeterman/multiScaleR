@@ -41,10 +41,10 @@ A named list with the following elements:
 
 - `max_distance`:
 
-  A list describing whether the estimated scale of effect approaches or
-  exceeds `max_D`. Fields include: `triggered` (logical), `variables`
+  A list describing whether the estimated scale of effect is more than
+  half of `max_D`. Fields include: `triggered` (logical), `variables`
   (names of affected covariates), `effective_distance` (estimated 90%
-  one-dimensional kernel distance per covariate; see
+  one-dimensional kernel distance per covariate, named by covariate; see
   [`kernel_dist`](https://wpeterman.github.io/multiScaleR/reference/kernel_dist.md)),
   `max_D` (the limit used), `ratio` (`max_D / effective_distance`), and
   `suggested_max_D` (a recommended minimum `max_D` value). Triggered
@@ -78,22 +78,44 @@ A named list with the following elements:
 
   For the default refit backend, present only when the optimizer
   returned its starting values, so the reported scales are those starts.
-  A search from the default start is flagged whenever it returns that
-  start. A user-supplied or screened start is flagged only when the
-  search stopped after one evaluation, because such a start may already
-  be an optimum. Fields include `reason`, `screened` (whether the start
-  came from `start_strategy = "screen"`), `start` (starting sigma values
-  in map units), `function_evaluations`, and `message`, which names the
-  remedy. `reason` is `"hard_radius"` when every optimized scale is a
-  hard radius, as under `kernel = "fixed"`. Its likelihood changes in
-  steps, so the gradient is zero almost everywhere. `reason` is
-  `"refit_failed"` when no refitted model gave a finite log-likelihood
-  at the start. A glmmTMB model with a non-positive-definite Hessian
-  reports none. `reason` is `"no_progress"` otherwise. A warning gives
-  the same message when the fit is made, and
+  A search from the default start of `start_strategy = "single"` is
+  flagged whenever it returns that start. A user-supplied, screened, or
+  grid start may already be an optimum, so it is flagged only when the
+  search stopped after one evaluation, when a refit next to the start
+  failed, or when the search ended with a nonzero
+  [`optim()`](https://rdrr.io/r/stats/optim.html) code and no usable
+  curvature at the start. Fields include `reason`, `screened` (whether
+  the start came from `start_strategy = "screen"` or `"grid"`), `start`
+  (starting sigma values in map units), `function_evaluations`, and
+  `message`, which names the remedy. `reason` is `"hard_radius"` when
+  every optimized scale is a hard radius, as under `kernel = "fixed"`.
+  Its likelihood changes in steps, so the gradient is zero almost
+  everywhere. `reason` is `"refit_failed"` when no refitted model gave a
+  finite log-likelihood at the start. A glmmTMB model with a
+  non-positive-definite Hessian reports none. `reason` is
+  `"refit_failed_near_start"` when the start refit but a refit next to
+  it failed, so the search could not take a step. This usually means a
+  variance component or a dispersion parameter sits at its boundary.
+  `reason` is `"no_progress"` otherwise. A warning gives the same
+  message when the fit is made, and
   [`print()`](https://rdrr.io/r/base/print.html) and
   [`summary()`](https://rspatial.github.io/terra/reference/summary.html)
   repeat it.
+
+- `start_grid`:
+
+  For the default refit backend, present when the search started from
+  `start_strategy = "grid"` (the default when every optimized scale is a
+  smooth kernel bandwidth and no `par` is supplied). `method` is
+  `"grid"` for a coarse grid of sigma values (one, two, or three
+  optimized scales) or `"scan"` for 7-value scans of each sigma in turn
+  (four or more). `points` is the number of refits used to choose the
+  start, and `start` holds the chosen starting sigma values in map
+  units. For a grid, `grid` is a data frame with one column of sigma
+  values (map units) per optimized covariate and the `log_likelihood` at
+  each point; a failed refit scores `-Inf`. Points far from the estimate
+  with log-likelihoods close to the fitted one suggest a flat or
+  multimodal likelihood surface. `triggered` is always `FALSE`.
 
 - `refit_hessian`:
 
@@ -206,13 +228,16 @@ kernel_inputs <- kernel_prep(pts = pts,
 
 mod <- glm(y ~ hab, family = poisson, data = count_data)
 opt <- multiScale_optim(fitted_mod = mod, kernel_inputs = kernel_inputs)
+#> Choosing the start from a coarse grid of 7 sigma points.
 #> 
 #> 
 #> Optimization complete
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent.
-#>  Consider increasing max_D in `kernel_prep` to >=250.56 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (250) for: hab (125.28). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 250.56 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 

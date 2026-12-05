@@ -114,10 +114,11 @@ The candidates must pass the same checks as in
 [`cv_tab()`](https://wpeterman.github.io/multiScaleR/reference/cv_tab.md),
 with identical folds and observations and comparable likelihoods. NB2
 and Poisson candidates can share a count target. Gamma and Gaussian
-candidates can share a continuous target, scored with RMSE or MAE. An
-information criterion cannot compare a count likelihood with a
-continuous density. Conditional-choice candidates must also share their
-partial-likelihood `method`.
+candidates can share a continuous target, scored with RMSE or MAE, and a
+Gaussian log score is left out of such a selection. An information
+criterion cannot compare a count likelihood with a continuous density.
+Conditional-choice candidates must also share their partial-likelihood
+`method`.
 
 For results from
 [`cross_validate()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate.md),

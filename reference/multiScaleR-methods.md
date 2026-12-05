@@ -183,10 +183,10 @@ fit <- multiScale_optim(glm(y ~ hab, family = poisson, data = count_data),
                         inputs, verbose = FALSE)
 coef(fit)              # coefficients of the model at the estimated scale
 #> (Intercept)         hab 
-#>   0.4806770   0.8691288 
+#>   0.4806766   0.8691298 
 head(fitted(fit))      # fitted values of that model
 #>         1         2         3         4         5         6 
-#> 0.8489975 6.3488214 2.1604611 0.9062028 1.0315259 4.4971443 
+#> 0.8489910 6.3488066 2.1604551 0.9062055 1.0315190 4.4971738 
 logLik(fit)            # df counts the estimated sigma
 #> 'log Lik.' -114.1443 (df=3)
 AIC(fit)               # equals aic_tab(list(fit), AICc = FALSE)$AIC

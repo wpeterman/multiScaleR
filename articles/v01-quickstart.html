@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -289,8 +289,9 @@ the combination with the highest likelihood.</p>
 <span>                        kernel_inputs <span class="op">=</span> <span class="va">kernel_inputs</span><span class="op">)</span></span></code></pre></div>
 <p>Larger problems can run in parallel with <code>n_cores</code>, which
 needs more memory. <code><a href="../reference/estimate_multiscale_ram.html">estimate_multiscale_ram()</a></code> reports how
-much. If a model has several landscape covariates and the result seems
-sensitive to its starting values, see the screened-start option in
+much. The search starts from the best point of a coarse grid of sigma
+values. If the result seems sensitive to its starting values, see the
+start strategies in
 <code><a href="../articles/v02-user-guide.html">vignette("v02-user-guide", package = "multiScaleR")</a></code>.</p>
 </div>
 <div class="section level3">

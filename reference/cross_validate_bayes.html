@@ -13,7 +13,7 @@ its random effect when they are scored."><meta property="og:image" content="http
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -125,9 +125,11 @@ observations share one prepared point.</p></dd>
 <dt id="arg-kernel-inputs">kernel_inputs<a class="anchor" aria-label="anchor" href="#arg-kernel-inputs"></a></dt>
 <dd><p>Prepared landscape inputs from <code><a href="kernel_prep.html">kernel_prep()</a></code> or
 <code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code>. For the default training-only rebinning,
-prepare kernel means with <code>bin = TRUE</code> and <code>store_cell_data = TRUE</code> (both
-defaults of <code><a href="kernel_prep.html">kernel_prep()</a></code>). Weighted SQ and fixed-radius metrics also
-use the raw cells.</p></dd>
+prepare kernel means with <code>bin = TRUE</code> and either keep the cells with
+<code>store_cell_data = TRUE</code> (both defaults of <code><a href="kernel_prep.html">kernel_prep()</a></code>) or prepare
+lean inputs with <code>store_cell_data = FALSE</code> and
+<code>bin_domain = "envelope"</code>. Weighted SQ and fixed-radius metrics also use
+the raw cells.</p></dd>
 
 
 <dt id="arg-folds">folds<a class="anchor" aria-label="anchor" href="#arg-folds"></a></dt>
@@ -201,11 +203,14 @@ to reduce the simulation error of the average over new groups. See
 <dt id="arg-bin-reference">bin_reference<a class="anchor" aria-label="anchor" href="#arg-bin-reference"></a></dt>
 <dd><p><code>"training"</code> (default) computes the representative
 bin distances from the unique analysis points of each fold and freezes
-them for its assessment points. It needs the raw cells, so it refuses
-inputs prepared with <code>store_cell_data = FALSE</code>, such as lean inputs from
-<code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code>. <code>"fixed"</code> uses the prepared bin distances as
-given, so lean inputs of kernel means work with it. Use <code>"fixed"</code> only
-when the supplied bins were fixed independently of all analysis and
+them for its assessment points. It needs the raw cells or lean inputs
+prepared with <code>bin_domain = "envelope"</code>, which store each point's
+distance sums and cell counts by bin, and both give the same bins. It
+refuses other inputs prepared with <code>store_cell_data = FALSE</code>, such as
+lean inputs from <code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code> with the default
+<code>bin_domain = "observed"</code>. <code>"fixed"</code> uses the prepared bin distances as
+given, so any lean inputs of kernel means work with it. Use <code>"fixed"</code>
+only when the supplied bins were fixed independently of all analysis and
 assessment data.</p></dd>
 
 

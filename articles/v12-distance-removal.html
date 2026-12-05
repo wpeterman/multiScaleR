@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -484,8 +484,8 @@ candidate sigma, which takes 10 to 20 seconds here.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; ***** Optimized Scale of Effect *****</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;           Mean       SE     2.5%    97.5%</span></span>
-<span><span class="co">#&gt; land1 249.9219 26.69617 196.9575 302.8864</span></span>
+<span><span class="co">#&gt;           Mean       SE    2.5%    97.5%</span></span>
+<span><span class="co">#&gt; land1 249.9173 26.69558 196.954 302.8805</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   ==================================== </span></span>
@@ -495,11 +495,11 @@ candidate sigma, which takes 10 to 20 seconds here.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; 2D, radius of the circle for the ideal untruncated kernel (selected):</span></span>
 <span><span class="co">#&gt;         Mean   2.5%  97.5%</span></span>
-<span><span class="co">#&gt; land1 536.32 422.66 649.98</span></span>
+<span><span class="co">#&gt; land1 536.31 422.66 649.97</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; 1D, along a line through the point (comparison):</span></span>
-<span><span class="co">#&gt;         Mean   2.5% 97.5%</span></span>
-<span><span class="co">#&gt; land1 411.09 323.97 498.2</span></span>
+<span><span class="co">#&gt;         Mean   2.5%  97.5%</span></span>
+<span><span class="co">#&gt; land1 411.08 323.96 498.19</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   ==================================== </span></span>
@@ -535,7 +535,7 @@ candidate sigma, which takes 10 to 20 seconds here.</p>
 <span><span class="co">#&gt; Recommended `max_D`: 1700</span></span>
 <span><span class="co">#&gt; Recommended starting `sigma` values:</span></span>
 <span><span class="co">#&gt;    land1 </span></span>
-<span><span class="co">#&gt; 249.9219 </span></span>
+<span><span class="co">#&gt; 249.9173 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Action:</span></span>
 <span><span class="co">#&gt; Use the optimized parameters as efficient starting values if refitting.</span></span></code></pre></div>
@@ -561,7 +561,7 @@ natural scale.</p>
 <span><span class="co"># First survey point</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>density <span class="op">=</span> <span class="va">dens</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span>, distance <span class="op">=</span> <span class="va">dsig</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span>, removal <span class="op">=</span> <span class="va">prem</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span><span class="op">)</span></span>
 <span><span class="co">#&gt;            Predicted          SE       lower       upper</span></span>
-<span><span class="co">#&gt; density  721.9869292 76.96948493 585.8474665 889.7625333</span></span>
+<span><span class="co">#&gt; density  721.9855644 76.96927952 585.8464543 889.7607066</span></span>
 <span><span class="co">#&gt; distance  39.5339089  2.44584632  35.0193780  44.6304314</span></span>
 <span><span class="co">#&gt; removal    0.2092183  0.01802931   0.1760664   0.2467431</span></span>
 <span></span>
@@ -627,8 +627,8 @@ the truth.</p>
 <td align="left">Scale of effect, sigma (m)</td>
 <td align="right">250.0</td>
 <td align="right">249.92</td>
-<td align="right">196.96</td>
-<td align="right">302.89</td>
+<td align="right">196.95</td>
+<td align="right">302.88</td>
 <td align="left">TRUE</td>
 </tr>
 <tr class="even">
@@ -695,9 +695,9 @@ expected to record. The function is experimental.</p>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/headtail.html" class="external-link">head</a></span><span class="op">(</span><span class="va">surv</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"density"</span>, <span class="st">"availability"</span>, <span class="st">"perceptibility"</span>,</span>
 <span>              <span class="st">"detection"</span>, <span class="st">"expected_count"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt;    density availability perceptibility detection expected_count</span></span>
-<span><span class="co">#&gt; 1 721.9869    0.9043762      0.4638049 0.4194542       5.351632</span></span>
-<span><span class="co">#&gt; 2 353.8101    0.9043762      0.4638049 0.4194542       2.622571</span></span>
-<span><span class="co">#&gt; 3 241.1276    0.9043762      0.4638049 0.4194542       1.787326</span></span></code></pre></div>
+<span><span class="co">#&gt; 1 721.9856    0.9043762      0.4638049 0.4194542       5.351622</span></span>
+<span><span class="co">#&gt; 2 353.8029    0.9043762      0.4638049 0.4194542       2.622517</span></span>
+<span><span class="co">#&gt; 3 241.1241    0.9043762      0.4638049 0.4194542       1.787300</span></span></code></pre></div>
 <p><strong>How to read the output:</strong> <code>density</code> is in
 birds per square kilometer, as in the fitted model.
 <code>availability</code> is the chance that a bird present gives a cue

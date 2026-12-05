@@ -247,7 +247,12 @@ c(full = as.numeric(object.size(kernel_inputs)),
 ```
 
 **How to read the output:** The lean object is a small fraction of the
-full one. Lean storage is available only when every covariate is
+full one. Its preparation is also faster and needs less memory while it
+runs, because
+[`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
+adds each point’s cells to the distance bins as it reads them instead of
+storing every buffer first. The bins are the same as those of the full
+object. Lean storage is available only when every covariate is
 kernel-weighted. Landscape and surface metrics need the cell values, and
 [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
 keeps them automatically (see
@@ -294,13 +299,14 @@ opt_full <- multiScale_optim(fitted_mod    = mod_full,
                              verbose       = FALSE)   # no progress messages
 ```
 
-The search starts every sigma at one quarter of the way from five cell
-widths to 80% of `max_D`, which is 415 m here, unless you supply
-starting values or request screened starts (see [Choose a start
-strategy](#choose-a-start-strategy)). This fit takes under a second.
-Slower models, such as mixed or `unmarked` models, can run in parallel
-with `n_cores`. Each worker holds its own copy of the inputs, so check
-the memory cost first.
+The search first refits the model at a coarse grid of sigma values, 5
+per covariate (125 combinations here), spaced evenly on the log scale
+between one cell width and `max_D`. It then climbs from the best of
+them, unless you supply starting values or choose another start (see
+[Choose a start strategy](#choose-a-start-strategy)). This fit takes
+under a second. Slower models, such as mixed or `unmarked` models, can
+run in parallel with `n_cores`. Each worker holds its own copy of the
+inputs, so check the memory cost first.
 
 ``` r
 
@@ -333,9 +339,9 @@ summary(opt_full)
 #> ***** Optimized Scale of Effect *****
 #> 
 #>           Mean        SE     2.5%     97.5%
-#> land1 248.2048  34.16873 180.3713  316.0383
-#> land2 538.5196  50.76490 437.7385  639.3007
-#> land3 538.9062 309.85559  20.0000 1154.0473
+#> land1 248.1989  34.16768 180.3674  316.0303
+#> land2 538.5177  50.76489 437.7366  639.2987
+#> land3 538.9011 309.85512  20.0000 1154.0413
 #> 
 #> 
 #>   ==================================== 
@@ -345,15 +351,15 @@ summary(opt_full)
 #> 
 #> 2D, radius of the circle for the ideal untruncated kernel (selected):
 #>          Mean   2.5%   97.5%
-#> land1  532.64 387.07  678.21
-#> land2 1155.64 939.37 1371.92
-#> land3 1156.47  42.92 2476.55
+#> land1  532.63 387.06  678.19
+#> land2 1155.64 939.37 1371.91
+#> land3 1156.46  42.92 2476.53
 #> 
 #> 1D, along a line through the point (comparison):
 #>         Mean   2.5%   97.5%
-#> land1 408.26 296.68  519.84
-#> land2 885.79 720.02 1051.56
-#> land3 886.42  32.90 1898.24
+#> land1 408.25 296.68  519.82
+#> land2 885.78 720.01 1051.55
+#> land3 886.41  32.90 1898.23
 #> 
 #> 
 #>   ==================================== 
@@ -371,7 +377,7 @@ summary(opt_full)
 #> site         0.06423    0.09891   0.649   0.5161    
 #> land1       -0.50811    0.08014  -6.340 2.29e-10 ***
 #> land2        0.75712    0.09940   7.617 2.60e-14 ***
-#> land3        0.18075    0.09993   1.809   0.0705 .  
+#> land3        0.18074    0.09993   1.809   0.0705 .  
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 #> 
@@ -385,8 +391,10 @@ summary(opt_full)
 #> 
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent. 
-#>  Consider increasing max_D in `kernel_prep` to >= 1772.84 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (1700) for: land2 (885.78), land3 (886.41). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 1772.82 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 #>  WARNING!!!
@@ -396,10 +404,10 @@ summary(opt_full)
 #> 
 #> 
 #> ***** Follow-up recommendation *****
-#> Recommended `max_D`: 1772.84
+#> Recommended `max_D`: 1772.82
 #> Recommended starting `sigma` values:
 #>    land1    land2    land3 
-#> 248.2048 538.5196 538.9062 
+#> 248.1989 538.5177 538.9011 
 #> 
 #> Action:
 #> Refit from the optimized parameters and address the flagged diagnostics.
@@ -458,8 +466,8 @@ opt <- multiScale_optim(fitted_mod    = mod,
 
 opt$scale_est                      # sigma and its standard error, in meters
 #>           Mean       SE
-#> land1 238.4880 33.12452
-#> land2 499.5767 47.47055
+#> land1 238.4831 33.12383
+#> land2 499.5739 47.47028
 round(kernel_dist(opt))            # radius holding 90% of the kernel weight (m)
 #>       Mean 2.5% 97.5%
 #> land1  512  371   653
@@ -658,16 +666,24 @@ constrain that scale. When the profile keeps falling toward `max_D`, the
 search limit set the estimate and the data did not. With several
 covariates, `n_cores` profiles them in parallel.
 
+These curves hold the other scales at their estimates. When two layers
+are correlated, add `method = "profile"` so that the other scales are
+refit at each value.
+[`vignette("v09-estimates-and-intervals", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v09-estimates-and-intervals.md)
+shows when the two differ.
+
 ## Choose a start strategy
 
 The optimizer follows the likelihood uphill from its starting values.
 When the likelihood has several peaks or flat steps, a single start can
-stop short of the best fit. The fixed-buffer kernel shows the problem,
-because its likelihood changes only when a whole cell enters or leaves
-the buffer. For that reason
+stop short of the best fit. For the smooth kernels,
 [`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
-screens starting values by default when the kernel is fixed, and uses
-one start for the smooth kernels.
+therefore starts from the best point of a coarse grid of sigma values,
+as described below. The fixed-buffer kernel shows the problem most
+clearly, because its likelihood changes only when a whole cell enters or
+leaves the buffer. For that kernel
+[`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
+screens starting values by default.
 
 ``` r
 
@@ -675,7 +691,7 @@ one start for the smooth kernels.
 fixed_inputs <- kernel_prep(pts = pts, raster_stack = land_rast,
                             max_D = 1700, kernel = "fixed", verbose = FALSE)
 
-# One start, the default for the smooth kernels
+# One start, at the same default value for every buffer
 opt_fixed_single <- multiScale_optim(mod, fixed_inputs, verbose = FALSE,
                                      start_strategy = "single")
 
@@ -712,10 +728,43 @@ for each covariate. It then runs `screen_n_jitter` short optimizations
 of `screen_maxit` iterations from randomly shifted candidates and
 launches one full optimization from the best of them. It is already the
 default for the fixed-buffer kernel. Request it with
-`start_strategy = "screen"` for landscape metrics, for models with
-several landscape covariates, and whenever two runs disagree. For the
-full Gaussian model above, a screened start returns the same estimates
-as the default.
+`start_strategy = "screen"` for landscape metrics and whenever two runs
+disagree. For the full Gaussian model above, a screened start returns
+the same estimates as the default.
+
+For the smooth kernels the default start is a grid
+(`start_strategy = "grid"`), unless the model also optimizes the radius
+of a landscape metric or an unweighted surface metric, whose stepped
+likelihood keeps the single start.
+[`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
+refits the model at 7 log-spaced sigma values for one covariate, or at 5
+values per covariate for two or three, and starts from the best of them.
+With four or more covariates it instead scans 7 values of each sigma in
+turn. The search then works on the log scale of sigma, with a short
+first step, so it climbs the peak nearest the best grid point rather
+than jumping to the edge of the search range. The grid and its
+log-likelihoods are stored with the fit.
+
+``` r
+
+# The five best grid points behind the default start of the full model
+start_grid <- diagnostics(opt_full)$start_grid$grid
+head(start_grid[order(-start_grid$log_likelihood), ], 5)
+#>        land1   land2      land3 log_likelihood
+#> 93  184.3909 559.879  559.87902      -154.0961
+#> 118 184.3909 559.879 1700.00000      -154.6613
+#> 68  184.3909 559.879  184.39089      -154.8126
+#> 18  184.3909 559.879   20.00000      -154.9869
+#> 43  184.3909 559.879   60.72741      -155.0441
+```
+
+**How to read the output:** Each row is one combination of sigma values
+(m), with the log-likelihood of the model refit there. The search began
+at the top row and climbed from it. Rows far apart that fit almost
+equally well point to a flat or multimodal likelihood surface, where
+profile intervals deserve a close look. `start_strategy = "single"`
+restores the single start that earlier versions used, with every sigma
+at the same default value.
 
 You can also supply starting values through `par`. The optimizer works
 with sigma divided by `max_D`, so starting `land1` at 250 m and `land2`
@@ -862,10 +911,10 @@ opt_nb <- multiScale_optim(mod_nb, kernel_inputs, verbose = FALSE)
 
 opt_nb$scale_est          # sigma (m), nearly identical to the Poisson fit
 #>           Mean       SE
-#> land1 239.2320 33.96097
-#> land2 498.7693 48.10800
+#> land1 239.2314 33.96075
+#> land2 498.7730 48.10837
 opt_nb$opt_mod$theta      # dispersion: large values mean little overdispersion
-#> [1] 69.54786
+#> [1] 69.54985
 
 # Is the extra parameter worth it?
 aic_tab(list(opt, opt_nb), mod_names = c("Poisson", "Negative binomial"))

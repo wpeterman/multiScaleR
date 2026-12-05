@@ -15,7 +15,7 @@ sample size and kernel choice affect estimation."><meta property="og:image" cont
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -290,9 +290,9 @@ The example below shows these steps.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ***** Optimized Scale of Effect *****</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           Mean       SE      2.5%     97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> bin1   61.2494 13.14700  35.04133  87.45747</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> cont1 150.4171 14.92868 120.65731 180.17688</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            Mean       SE      2.5%     97.5%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> bin1   61.24657 13.14645  35.03961  87.45354</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> cont1 150.41588 14.92870 120.65605 180.17570</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ==================================== </span>
@@ -302,12 +302,12 @@ The example below shows these steps.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2D, radius of the circle for the ideal untruncated kernel (selected):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         Mean   2.5%  97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> bin1  131.44  75.20 187.68</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> cont1 322.79 258.93 386.65</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> bin1  131.43  75.19 187.67</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> cont1 322.79 258.92 386.65</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1D, along a line through the point (comparison):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         Mean   2.5%  97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> bin1  100.75  57.64 143.85</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> bin1  100.74  57.64 143.85</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> cont1 247.41 198.46 296.36</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -321,8 +321,8 @@ The example below shows these steps.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Coefficients:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             Estimate Std. Error z value Pr(&gt;|z|)    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept)  0.55167    0.09721   5.675 1.39e-08 ***</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> bin1         0.72448    0.08122   8.920  &lt; 2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept)  0.55168    0.09721   5.675 1.39e-08 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> bin1         0.72447    0.08122   8.920  &lt; 2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> cont1       -0.63580    0.08268  -7.690 1.48e-14 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
@@ -340,8 +340,8 @@ The example below shows these steps.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ***** Follow-up recommendation *****</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Recommended `max_D`: 750</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Recommended starting `sigma` values:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     bin1    cont1 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  61.2494 150.4171 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      bin1     cont1 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  61.24657 150.41588 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Action:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Use the optimized parameters as efficient starting values if refitting. </span>

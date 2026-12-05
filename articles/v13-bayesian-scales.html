@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -115,12 +115,15 @@ combination of what the data say with what you assumed beforehand. This
 vignette shows when that is worth doing, how to state your prior
 knowledge about a scale in meters, how to fit the model and check the
 fit, and how to read the posterior scales. It then lets the scale of
-effect differ among years.</p>
-<p>You work through two examples. The first fits the count data from
+effect differ among years, and among the species of a community.</p>
+<p>You work through three examples. The first fits the count data from
 <code><a href="../articles/v01-quickstart.html">vignette("v01-quickstart", package = "multiScaleR")</a></code>, which
 you should read first. The second uses a stored fit to five years of
 surveys, each with its own habitat map, prepared as in
-<code><a href="../articles/v06-year-specific-rasters.html">vignette("v06-year-specific-rasters", package = "multiScaleR")</a></code>.</p>
+<code><a href="../articles/v06-year-specific-rasters.html">vignette("v06-year-specific-rasters", package = "multiScaleR")</a></code>.
+The third uses stored results for a simulated community of twelve
+species counted at the same sites, with a species trait that shifts each
+species’ scale.</p>
 </div>
 <div class="section level2">
 <h2 id="decide-whether-you-need-a-bayesian-model">Decide whether you need a Bayesian model<a class="anchor" aria-label="anchor" href="#decide-whether-you-need-a-bayesian-model"></a>
@@ -136,9 +139,9 @@ It can steady the estimate when the data are sparse or the landscape
 effect is weak.</li>
 <li>
 <strong>The scale may differ among groups.</strong> A scale formula
-lets sigma change with a measured covariate or differ among years or
-regions. Years with few surveys can borrow information from the
-others.</li>
+lets sigma change with a measured covariate or differ among years,
+regions, or species. Groups with few surveys or detections can borrow
+information from the others.</li>
 <li>
 <strong>Predictions must carry all the uncertainty.</strong> Every
 posterior draw holds a scale and a set of coefficients, so predictions
@@ -888,6 +891,209 @@ covers expected counts, new sites, and years that were not surveyed.</p>
 </div>
 </div>
 <div class="section level2">
+<h2 id="let-the-scale-differ-among-species">Let the scale differ among species<a class="anchor" aria-label="anchor" href="#let-the-scale-differ-among-species"></a>
+</h2>
+<p>Species surveyed at the same sites rarely share one scale of effect,
+and the traits you might expect to explain the differences predict scale
+only weakly. A systematic review of 1059 scale-of-effect estimates for
+291 species found them weakly related to six mobility-related traits
+(Arroyo-Rodríguez et al. 2023). A community model gives every species
+its own sigma, lets a trait shift the typical sigma, and estimates how
+far species scatter around that trend:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><msub><mi>σ</mi><mi>s</mi></msub><mo>=</mo><mi>a</mi><mo>+</mo><mi>b</mi><mspace width="0.167em"></mspace><msub><mtext mathvariant="normal">trait</mtext><mi>s</mi></msub><mo>+</mo><mi>τ</mi><msub><mi>z</mi><mi>s</mi></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>z</mi><mi>s</mi></msub><mo>∼</mo><mi>N</mi><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">\log \sigma_s = a + b\,\text{trait}_s + \tau z_s, \qquad z_s \sim N(0, 1).</annotation></semantics></math></p>
+<p>Here <code>a</code> is the log of the typical sigma for a species
+with an average trait, <code>b</code> is the change in log sigma per
+unit of the trait, and <code>tau</code> is the standard deviation of log
+sigma among species with the same trait value. Species with few
+detections borrow information from the others, and a species whose scale
+really is unusual gets pulled toward the trend. This use of
+<code><a href="../reference/multiScale_bayes.html">multiScale_bayes()</a></code> is experimental and needs no special
+function. The simulation results quoted below come from 2250 simulated
+communities of 5, 10, or 20 species with Poisson counts and a Gaussian
+kernel.</p>
+<div class="section level3">
+<h3 id="arrange-the-data-and-write-the-formulas">Arrange the data and write the formulas<a class="anchor" aria-label="anchor" href="#arrange-the-data-and-write-the-formulas"></a>
+</h3>
+<p>Stack the surveys so that each row is one species at one site, and
+point every row at its site’s landscape through <code>row_id</code>. The
+trait is a species-level column, repeated on every row of that species.
+The example is simulated: twelve species counted at the same 80 sites,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><msub><mi>σ</mi><mi>s</mi></msub><mo>=</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>100</mn><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mn>0.4</mn><mspace width="0.167em"></mspace><msub><mtext mathvariant="normal">trait</mtext><mi>s</mi></msub><mo>+</mo><msub><mi>u</mi><mi>s</mi></msub></mrow><annotation encoding="application/x-tex">\log \sigma_s = \log(100) + 0.4\,\text{trait}_s + u_s</annotation></semantics></math>
+and species deviations
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>u</mi><mi>s</mi></msub><annotation encoding="application/x-tex">u_s</annotation></semantics></math>
+with a standard deviation of 0.3. The <code>bayesian-community</code>
+section of <code>data-raw/generate_vignette_cache.R</code>, in the
+package source, rebuilds the data and the stored results.</p>
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">community_cache</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/serialize.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"cache-bayesian-community.rds"</span>,</span>
+<span>                                       package <span class="op">=</span> <span class="st">"multiScaleR"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">comm</span> <span class="op">&lt;-</span> <span class="va">community_cache</span><span class="op">$</span><span class="va">data</span>          <span class="co"># one row per species and site</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/headtail.html" class="external-link">head</a></span><span class="op">(</span><span class="va">comm</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   site species trait count</span></span>
+<span><span class="co">#&gt; 1    1    sp01   0.3     2</span></span>
+<span><span class="co">#&gt; 2    2    sp01   0.3     0</span></span>
+<span><span class="co">#&gt; 3    3    sp01   0.3     0</span></span>
+<span><span class="va">community_cache</span><span class="op">$</span><span class="va">truth</span>                 <span class="co"># trait, simulated sigma (m), total count</span></span>
+<span><span class="co">#&gt;    species trait     sigma total</span></span>
+<span><span class="co">#&gt; 1     sp01  0.30 107.04712    91</span></span>
+<span><span class="co">#&gt; 2     sp02 -0.79  66.26771   105</span></span>
+<span><span class="co">#&gt; 3     sp03 -0.44  91.36634   241</span></span>
+<span><span class="co">#&gt; 4     sp04 -0.99  61.86886    69</span></span>
+<span><span class="co">#&gt; 5     sp05  0.92 229.26013   228</span></span>
+<span><span class="co">#&gt; 6     sp06 -1.20  78.98438    16</span></span>
+<span><span class="co">#&gt; 7     sp07 -0.74  32.08204    75</span></span>
+<span><span class="co">#&gt; 8     sp08 -1.31  79.98368   251</span></span>
+<span><span class="co">#&gt; 9     sp09  0.99 114.43155   223</span></span>
+<span><span class="co">#&gt; 10    sp10  0.82 136.13163    12</span></span>
+<span><span class="co">#&gt; 11    sp11  1.11 220.49473    30</span></span>
+<span><span class="co">#&gt; 12    sp12  1.31 266.89460    16</span></span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fit_comm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_bayes.html">multiScale_bayes</a></span><span class="op">(</span></span>
+<span>  <span class="va">count</span> <span class="op">~</span> <span class="fl">0</span> <span class="op">+</span> <span class="va">species</span> <span class="op">+</span> <span class="va">species</span><span class="op">:</span><span class="va">hab</span>,             <span class="co"># own intercept and slope per species</span></span>
+<span>  <span class="va">inputs_comm</span>, <span class="va">comm</span>,                             <span class="co"># inputs_comm: kernel_prep() at the 80 sites</span></span>
+<span>  scales <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>hab <span class="op">=</span> <span class="op">~</span> <span class="va">trait</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">species</span><span class="op">)</span><span class="op">)</span>,  <span class="co"># trait trend plus species scatter</span></span>
+<span>  row_id <span class="op">=</span> <span class="st">"site"</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
+<span>  priors <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>scale_median <span class="op">=</span> <span class="fl">100</span><span class="op">)</span>,</span>
+<span>  method <span class="op">=</span> <span class="st">"sample"</span>, chains <span class="op">=</span> <span class="fl">4</span>, iter <span class="op">=</span> <span class="fl">2000</span>, warmup <span class="op">=</span> <span class="fl">1000</span>, seed <span class="op">=</span> <span class="fl">3101</span>,</span>
+<span>  cores <span class="op">=</span> <span class="fl">4</span>                                      <span class="co"># four chains at once; needs processx</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>The response formula gives each species its own intercept
+(<code>0 + species</code>) and its own habitat coefficient
+(<code>species:hab</code>). The scale formula is the community model.
+<code>trait</code> is the fixed trend in log sigma, and
+<code>(1 | species)</code> is the scatter of species around it. Three
+other scale formulas are useful for comparison.</p>
+<table class="table">
+<colgroup>
+<col width="44%">
+<col width="55%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Scale formula</th>
+<th align="left">What it estimates</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left"><code>~ trait + (1 | species)</code></td>
+<td align="left">A trait trend in sigma plus residual species variation
+(the community model)</td>
+</tr>
+<tr class="even">
+<td align="left"><code>~ 1 + (1 | species)</code></td>
+<td align="left">Species scales pooled toward one typical value, with no
+trait</td>
+</tr>
+<tr class="odd">
+<td align="left"><code>~ 0 + species</code></td>
+<td align="left">A separate sigma for each species, each with the same
+prior, and no pooling</td>
+</tr>
+<tr class="even">
+<td align="left"><code>~ trait</code></td>
+<td align="left">Sigma set exactly by the trait, with no residual
+variation. Rarely defensible</td>
+</tr>
+</tbody>
+</table>
+<p><code>scale_coef_sd</code> (default 0.5) is the prior standard
+deviation of <code>b</code> on the log scale, so standardize a
+continuous trait before fitting. <code>scale_group_sd</code> (default
+0.5) is the half-normal prior scale for <code>tau</code>. Both priors
+pull toward no trait effect and toward species that share one scale.</p>
+<p>NUTS took 1.5 minutes for this fit with four chains on four workers,
+and sampling time grows with the number of species times the number of
+sites. Do not use <code>method = "laplace"</code> for community models.
+It overstated <code>tau</code> in every comparison with NUTS, and
+<code><a href="../reference/multiScale_bayes.html">multiScale_bayes()</a></code> warns when a scale formula has a random
+term. <code>method = "marginal"</code> suits a first look at
+<code>b</code> and <code>tau</code>, but it misplaced some species’
+scales by up to a factor of three.</p>
+</div>
+<div class="section level3">
+<h3 id="read-the-trait-effect-the-scatter-and-each-species-scale">Read the trait effect, the scatter, and each species’ scale<a class="anchor" aria-label="anchor" href="#read-the-trait-effect-the-scatter-and-each-species-scale"></a>
+</h3>
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_comm</span><span class="op">)</span></span>
+<span><span class="va">sm</span><span class="op">$</span><span class="va">scale_coefficients</span><span class="op">$</span><span class="va">hab</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"coefficient"</span>, <span class="st">"median"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">sm</span><span class="op">$</span><span class="va">group_sd</span><span class="op">$</span><span class="va">log_scale_group_sd</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"term"</span>, <span class="st">"median"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="fu"><a href="../reference/posterior_scales.html">posterior_scales</a></span><span class="op">(</span><span class="va">fit_comm</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"group"</span>, <span class="st">"median"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
+<pre><code><span><span class="co">#&gt;   coefficient    median       lower     upper</span></span>
+<span><span class="co">#&gt; 1 (Intercept) 4.7255888 4.297869655 5.0930673</span></span>
+<span><span class="co">#&gt; 2       trait 0.4528941 0.006145397 0.8237642</span></span>
+<span><span class="co">#&gt;          term    median      lower     upper</span></span>
+<span><span class="co">#&gt; 1 hab:species 0.4079546 0.07819989 0.8971014</span></span>
+<span><span class="co">#&gt;                        group    median     lower     upper</span></span>
+<span><span class="co">#&gt; 1    trait=0.3, species=sp01 146.95002  86.45905 284.69893</span></span>
+<span><span class="co">#&gt; 2  trait=-0.79, species=sp02  61.40783  34.24487  99.26220</span></span>
+<span><span class="co">#&gt; 3  trait=-0.44, species=sp03 115.12610  84.08756 159.52710</span></span>
+<span><span class="co">#&gt; 4  trait=-0.99, species=sp04  77.63511  33.14676 155.46545</span></span>
+<span><span class="co">#&gt; 5   trait=0.92, species=sp05 218.38271 147.34599 306.65710</span></span>
+<span><span class="co">#&gt; 6   trait=-1.2, species=sp06  67.05695  24.46832 304.90444</span></span>
+<span><span class="co">#&gt; 7  trait=-0.74, species=sp07  47.80858  20.85835  94.96958</span></span>
+<span><span class="co">#&gt; 8  trait=-1.31, species=sp08  76.85172  48.33018 111.36067</span></span>
+<span><span class="co">#&gt; 9   trait=0.99, species=sp09 150.78504 102.44438 232.40116</span></span>
+<span><span class="co">#&gt; 10  trait=0.82, species=sp10 138.43987  27.41935 417.20640</span></span>
+<span><span class="co">#&gt; 11  trait=1.11, species=sp11 234.54692  89.78623 558.59486</span></span>
+<span><span class="co">#&gt; 12  trait=1.31, species=sp12 197.72236  61.36791 495.47962</span></span></code></pre>
+<p><strong>How to read the output:</strong> <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp()</a></code> of the
+<code>(Intercept)</code> median, 113 m, is the typical sigma for a
+species with an average trait. The simulation used 100 m. The
+<code>trait</code> row is <code>b</code>, so a species one trait
+standard deviation above average has a sigma about 1.57 times larger,
+against 1.49 in the simulation. Its interval runs from 0.006 to 0.82, so
+the evidence for this trait effect is borderline. <code>tau</code> has a
+median of 0.41 against the simulated 0.3. Each species row of
+<code><a href="../reference/posterior_scales.html">posterior_scales()</a></code> names the species and its trait value,
+and all 12 species intervals contain the simulated sigma.</p>
+<p>Read <code>b</code> and <code>tau</code> together. A trait explains a
+meaningful share of the variation among species only when <code>b</code>
+is large next to <code>tau</code>. In simulations with the default
+priors, the interval for <code>b</code> excluded zero in 3.4% of data
+sets when traits had no effect, and a strong effect (0.5 per trait
+standard deviation) was found in only 11% of data sets with 5 species
+and 66% with 20. Treat a trait effect you cannot detect as unresolved
+rather than absent.</p>
+</div>
+<div class="section level3">
+<h3 id="check-before-you-pool">Check before you pool<a class="anchor" aria-label="anchor" href="#check-before-you-pool"></a>
+</h3>
+<ul>
+<li>
+<strong>Identified scales.</strong> Pooling misleads when most
+species’ own data say nothing about their scale. In simulations with
+weak habitat effects, the community model’s error in log sigma was about
+1.7 times that of fitting species separately, and its typical sigma came
+out about 2.3 times the true value. Fit the no-pooling model,
+<code>scales = list(hab = ~ 0 + species)</code>, and count the species
+whose intervals reach past <code>min_D</code> or <code>max_D</code>. If
+most do, do not pool.</li>
+<li>
+<strong>The prior on tau.</strong> With fewer than about 20 species,
+the data say little about <code>tau</code>. When species’ scales
+differed about threefold, the default <code>scale_group_sd = 0.5</code>
+underestimated <code>tau</code> and pooled too strongly. Here,
+<code>scale_group_sd = 1</code> raises the median of <code>tau</code> to
+0.49 and moves the lower limit for <code>b</code> to -0.08. Fit both,
+and say whether your conclusions change.</li>
+<li>
+<strong>What the model does not do.</strong> Habitat coefficients
+are separate for each species, because random slopes are not supported.
+Species scatter independently around the trend, with no phylogenetic
+correlation. Traits are treated as known without error. A species with
+no response to the layer has an unidentified scale, and the model then
+reports the trend for it.</li>
+</ul>
+<blockquote>
+<p><strong>What this means for your study.</strong> Use the community
+model to estimate scales for many species at once and to ask whether a
+trait shifts them. Report <code>tau</code> alongside <code>b</code>, fit
+the model under both priors on <code>tau</code>, and do not pool when
+most species’ scales are unidentified.</p>
+</blockquote>
+</div>
+</div>
+<div class="section level2">
 <h2 id="current-restrictions">Current restrictions<a class="anchor" aria-label="anchor" href="#current-restrictions"></a>
 </h2>
 <table class="table">
@@ -933,6 +1139,13 @@ weights</td>
 <td align="left">Autocorrelation among years or other groups</td>
 </tr>
 <tr class="odd">
+<td align="left">Community models (experimental)</td>
+<td align="left">Stacked rows of species and sites, with a trait trend
+and species scatter in the scale formula</td>
+<td align="left">Pooled habitat coefficients (random slopes) and
+phylogenetically correlated species effects</td>
+</tr>
+<tr class="even">
 <td align="left"><code>method = "marginal"</code></td>
 <td align="left">Exactly one group standard deviation across all scale
 formulas</td>
@@ -940,7 +1153,7 @@ formulas</td>
 <code>"slice"</code>, or <code>"laplace"</code>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">Model comparison</td>
 <td align="left">Posterior predictive checks</td>
 <td align="left">
@@ -955,7 +1168,7 @@ including splines and transformed covariates.</p>
 <div class="section level2">
 <h2 id="quick-reference">Quick reference<a class="anchor" aria-label="anchor" href="#quick-reference"></a>
 </h2>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># 1. Prepare binned inputs and look at the priors</span></span>
 <span><span class="va">inputs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_prep.html">kernel_prep</a></span><span class="op">(</span>pts <span class="op">=</span> <span class="va">pts</span>, raster_stack <span class="op">=</span> <span class="va">land_rast</span>, max_D <span class="op">=</span> <span class="fl">1700</span>,</span>
 <span>                      kernel <span class="op">=</span> <span class="st">"gaussian"</span>, bin <span class="op">=</span> <span class="cn">TRUE</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
@@ -993,7 +1206,20 @@ including splines and transformed covariates.</p>
 <span><span class="fu"><a href="../reference/posterior_scales.html">posterior_scales</a></span><span class="op">(</span><span class="va">bfit</span><span class="op">)</span>                      <span class="co"># sigma for each year</span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">bfit</span><span class="op">)</span><span class="op">$</span><span class="va">group_sd</span><span class="op">$</span><span class="va">log_scale_group_sd</span>   <span class="co"># tau, spread of log sigma</span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">bfit</span><span class="op">)</span><span class="op">$</span><span class="va">group_sd</span><span class="op">$</span><span class="va">response_group_sd</span>    <span class="co"># spread of site intercepts</span></span>
-<span><span class="va">replicated</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate</a></span><span class="op">(</span><span class="va">bfit</span>, nsim <span class="op">=</span> <span class="fl">200</span>, seed <span class="op">=</span> <span class="fl">94</span><span class="op">)</span>   <span class="co"># predictive check</span></span></code></pre></div>
+<span><span class="va">replicated</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate</a></span><span class="op">(</span><span class="va">bfit</span>, nsim <span class="op">=</span> <span class="fl">200</span>, seed <span class="op">=</span> <span class="fl">94</span><span class="op">)</span>   <span class="co"># predictive check</span></span>
+<span></span>
+<span><span class="co"># 4. Let the scale differ among species (one row per species and site)</span></span>
+<span><span class="va">fit_comm</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_bayes.html">multiScale_bayes</a></span><span class="op">(</span></span>
+<span>  <span class="va">count</span> <span class="op">~</span> <span class="fl">0</span> <span class="op">+</span> <span class="va">species</span> <span class="op">+</span> <span class="va">species</span><span class="op">:</span><span class="va">hab</span>, <span class="va">inputs_comm</span>, <span class="va">comm</span>,</span>
+<span>  scales <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>hab <span class="op">=</span> <span class="op">~</span> <span class="va">trait</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">species</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  row_id <span class="op">=</span> <span class="st">"site"</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
+<span>  priors <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>scale_median <span class="op">=</span> <span class="fl">100</span><span class="op">)</span>,        <span class="co"># refit with scale_group_sd = 1 too</span></span>
+<span>  method <span class="op">=</span> <span class="st">"sample"</span>, chains <span class="op">=</span> <span class="fl">4</span>, iter <span class="op">=</span> <span class="fl">2000</span>, warmup <span class="op">=</span> <span class="fl">1000</span>, seed <span class="op">=</span> <span class="fl">3101</span>,</span>
+<span>  cores <span class="op">=</span> <span class="fl">4</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_comm</span><span class="op">)</span><span class="op">$</span><span class="va">scale_coefficients</span><span class="op">$</span><span class="va">hab</span>          <span class="co"># a (Intercept) and b (trait)</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_comm</span><span class="op">)</span><span class="op">$</span><span class="va">group_sd</span><span class="op">$</span><span class="va">log_scale_group_sd</span>     <span class="co"># tau, scatter around the trend</span></span>
+<span><span class="fu"><a href="../reference/posterior_scales.html">posterior_scales</a></span><span class="op">(</span><span class="va">fit_comm</span><span class="op">)</span>                        <span class="co"># sigma for each species</span></span></code></pre></div>
 <div class="section level3">
 <h3 id="summary-of-key-functions">Summary of key functions<a class="anchor" aria-label="anchor" href="#summary-of-key-functions"></a>
 </h3>
@@ -1096,6 +1322,15 @@ which covariate types each fitting method accepts.</li>
 used in these vignettes.</li>
 </ul>
 </div>
+</div>
+<div class="section level2">
+<h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
+</h2>
+<p>Arroyo-Rodríguez, V., Martínez-Ruiz, M., Bezerra, J. S., Galán-Acedo,
+C., San-José, M., &amp; Fahrig, L. (2023). Does a species’ mobility
+determine the scale at which it is influenced by the surrounding
+landscape pattern? <em>Current Landscape Ecology Reports</em>, 8(1),
+23–33. <a href="https://doi.org/10.1007/s40823-022-00082-7" class="external-link uri">https://doi.org/10.1007/s40823-022-00082-7</a></p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

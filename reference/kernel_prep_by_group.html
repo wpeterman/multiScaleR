@@ -11,7 +11,7 @@ across years but the model estimates shared landscape effects and scales."><meta
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -95,7 +95,8 @@ across years but the model estimates shared landscape effects and scales.</p>
 <span>  nbins <span class="op">=</span> <span class="fl">256L</span>,</span>
 <span>  store_cell_data <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  progress <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  bin_domain <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"observed"</span>, <span class="st">"envelope"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -159,7 +160,11 @@ Default: <code>TRUE</code>. All observations use one set of bin definitions.</p>
 <dt id="arg-store-cell-data">store_cell_data<a class="anchor" aria-label="anchor" href="#arg-store-cell-data"></a></dt>
 <dd><p>Logical. Retain per-cell values and distances. Default:
 <code>TRUE</code>. Set <code>FALSE</code> for a lean kernel-only binned object; metrics
-requiring cell detail retain it regardless.</p></dd>
+requiring cell detail retain it regardless. Lean mode bins each point's
+cells as they are read from its group's map, so it also prepares the
+inputs faster and in much less memory, with the same bins (see "Manage
+memory" in <code><a href="kernel_prep.html">kernel_prep()</a></code>). Cross-validation of a lean object also needs
+<code>bin_domain = "envelope"</code>.</p></dd>
 
 
 <dt id="arg-progress">progress<a class="anchor" aria-label="anchor" href="#arg-progress"></a></dt>
@@ -168,6 +173,17 @@ requiring cell detail retain it regardless.</p></dd>
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
 <dd><p>Logical. Print preparation messages. Default <code>TRUE</code>.</p></dd>
+
+
+<dt id="arg-bin-domain">bin_domain<a class="anchor" aria-label="anchor" href="#arg-bin-domain"></a></dt>
+<dd><p>Character. Where the distance bins end when
+<code>bin = TRUE</code>. The default <code>"observed"</code> ends them at the largest cell
+distance found around any point. <code>"envelope"</code> ends them at <code>max_D</code> plus
+half a cell diagonal, the edges that <code><a href="cross_validate.html">cross_validate()</a></code> uses, and also
+stores each point's distance sums, cell counts, and starting kernel
+means, so that a lean object can be cross-validated without its cells.
+See "Bin edges for cross-validation" in <code><a href="kernel_prep.html">kernel_prep()</a></code>. Ignored when
+<code>bin = FALSE</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

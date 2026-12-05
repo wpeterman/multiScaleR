@@ -24,7 +24,8 @@ kernel_prep(
   verbose = TRUE,
   bin = TRUE,
   nbins = 256L,
-  store_cell_data = TRUE
+  store_cell_data = TRUE,
+  bin_domain = c("observed", "envelope")
 )
 ```
 
@@ -134,13 +135,28 @@ kernel_prep(
 - store_cell_data:
 
   Logical. If `TRUE` (default), the per-cell distances (`d_list`) and
-  values (`raw_cov`) are kept. If `FALSE`, they are dropped after
-  binning, often shrinking the object by one to two orders of magnitude.
-  This lean mode needs `bin = TRUE` and only kernel means. With
-  landscape or surface metrics, or `bin = FALSE`, the cell data are kept
-  and a message says so. The bins suffice for optimization,
+  values (`raw_cov`) are kept. If `FALSE`, only the distance bins are
+  kept, often shrinking the object by one to two orders of magnitude.
+  This lean mode needs `bin = TRUE` and only kernel means. It also
+  prepares the inputs faster and in much less memory, because each
+  point's cells are binned as they are read instead of being stored
+  first (see "Manage memory" below). With landscape or surface metrics,
+  or `bin = FALSE`, the cell data are kept and a message says so. The
+  bins suffice for optimization,
   [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md),
-  and the final refit.
+  and the final refit. Cross-validation of a lean object also needs
+  `bin_domain = "envelope"`.
+
+- bin_domain:
+
+  Character. Where the distance bins end when `bin = TRUE`. The default
+  `"observed"` ends them at the largest cell distance found around any
+  point. `"envelope"` ends them at `max_D` plus half a cell diagonal,
+  the edges that
+  [`cross_validate()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate.md)
+  uses, and also stores what a lean object needs to be cross-validated
+  without its cells. See "Bin edges for cross-validation" below. Ignored
+  when `bin = FALSE`.
 
 ## Value
 
@@ -181,9 +197,21 @@ be joined back to the points.
 Each point's buffer is the circle of radius `max_D`, and every cell it
 intersects is extracted, including partly covered boundary cells, which
 keep their full kernel weight. Missing cells drop out of each weighted
-mean, and the remaining weights renormalize. Extraction runs in batches
-of 25 points to limit the peak memory of temporary tables. Point order,
-returned values, and distances are not affected.
+mean, and the remaining weights renormalize.
+
+`kernel_prep()` finds each buffer's cells directly on the raster grid
+and reads the raster in windows of about 64 MB (larger only when a
+single buffer needs more). Each buffer is the 120-sided polygon that
+[`sf::st_buffer()`](https://r-spatial.github.io/sf/reference/geos_unary.html)
+builds, and every cell that shares area with it is included, so the
+cells, distances, and bins are those of an extraction with
+`exactextractr`. The full preparation returns the same object, although
+the starting covariates can differ in the last digits on some platforms.
+This applies to point geometries in a projected CRS shared with the
+raster. In other cases, or after
+`options(multiScaleR.fast_bins = FALSE)`, `kernel_prep()` extracts the
+buffers with `exactextractr` in batches of 25 points, which takes
+several times longer.
 
 ## Manage memory
 
@@ -192,6 +220,32 @@ object and the memory needed for parallel optimization with
 [`estimate_multiscale_ram()`](https://wpeterman.github.io/multiScaleR/reference/estimate_multiscale_ram.md).
 When every covariate is a kernel mean, `store_cell_data = FALSE` keeps
 only the bins.
+
+The full preparation stores every point's cells, so its memory grows
+with the number of points times the cells per buffer. Lean mode instead
+adds each point's cells to its bins as it reads them and never stores
+them. Memory then depends on the number of points and bins rather than
+on the number of cells, and preparation is faster still. The starting
+covariates in `kernel_dat` agree with those of the full preparation to
+rounding error. When lean mode cannot read the grid directly (see
+above), it extracts the cells as the full preparation does and drops
+them after binning.
+
+## Bin edges for cross-validation
+
+The cross-validation functions
+([`cross_validate()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate.md)
+and its variants) rebuild the distance bins inside every fold from the
+analysis points alone, with edges from 0 to `max_D` plus half a cell
+diagonal. The default `bin_domain = "observed"` ends the bins at the
+largest cell distance around any point, so a fold needs the cell data
+and a lean object cannot be cross-validated. With
+`bin_domain = "envelope"`, the bins use the cross-validation edges and
+keep per-point distance sums, so a lean object gives the same
+cross-validation results as one that keeps its cells. Preparation stops
+if a cell lies outside the envelope. The extra summaries add about 6% to
+the bins, and a fit from envelope bins differs slightly from one from
+observed bins, so use one rule for every model you compare.
 
 ## Related preparation functions
 

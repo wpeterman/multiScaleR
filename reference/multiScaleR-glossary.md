@@ -119,8 +119,11 @@ that explains the idea in more depth.
   [`vignette("v15-bayesian-computation", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v15-bayesian-computation.md).
 
 - **Lean mode**: preparing inputs with `store_cell_data = FALSE`, which
-  keeps only the binned summaries to save memory. It works only when
-  every covariate is a kernel-weighted mean.
+  keeps only the binned summaries to save memory. Each point's cells are
+  binned as they are read, so preparation is also faster. It works only
+  when every covariate is a kernel-weighted mean. Cross-validation of
+  lean inputs also needs `bin_domain = "envelope"` in
+  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md).
 
 - **Link scale and response scale**: a generalized linear model works on
   the link scale (for example log counts or log odds) and reports
@@ -151,7 +154,9 @@ that explains the idea in more depth.
   parameter, with every other parameter re-estimated at each value.
   Profile-likelihood intervals follow the shape of the likelihood
   instead of assuming it is symmetric. See
-  [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md).
+  `summary(fit, profile = TRUE)`, and
+  [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
+  with `method = "profile"`.
 
 - **Scale of effect**: the distance over which a landscape variable
   influences the response. multiScaleR estimates it as the sigma of a

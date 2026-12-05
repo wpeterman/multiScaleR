@@ -13,7 +13,7 @@ individual observations around their means."><meta property="og:image" content="
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -85,7 +85,12 @@ individual observations around their means.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">simulate_bayes_prior</span><span class="op">(</span><span class="va">object</span>, nsim <span class="op">=</span> <span class="fl">100L</span>, seed <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">simulate_bayes_prior</span><span class="op">(</span></span>
+<span>  <span class="va">object</span>,</span>
+<span>  nsim <span class="op">=</span> <span class="fl">100L</span>,</span>
+<span>  seed <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  return_parameters <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -108,6 +113,14 @@ memory.</p></dd>
 <dd><p>Optional positive integer simulation seed. Your own
 random-number state is restored afterward, even when simulation fails.</p></dd>
 
+
+<dt id="arg-return-parameters">return_parameters<a class="anchor" aria-label="anchor" href="#arg-return-parameters"></a></dt>
+<dd><p>Logical. <code>FALSE</code> (default) returns the simulated
+data only. <code>TRUE</code> also returns the complete set of parameter values
+behind each simulated data set, which simulation-based calibration needs
+(see "Check a computation with simulated data"). A given <code>seed</code> gives the
+same responses either way.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -129,6 +142,15 @@ exponentiate medians and interval limits to read them as distances.</p></li>
 <li><p><code>observation_ids</code>: the prepared landscape ID of each observation, in
 the row order of <code>responses</code> and <code>means</code>.</p></li>
 <li><p><code>priors</code>: the complete prior settings used, with defaults filled in.</p></li>
+<li><p><code>parameters</code> (only with <code>return_parameters = TRUE</code>): a list with one
+element per simulated data set, named like the columns of <code>responses</code>.
+Each element is a named list of seven numeric vectors laid out like
+<code>object$parameters</code>, on the internal scales that "Find each parameter"
+in <a href="multiScaleR_bayes-class.html">multiScaleR_bayes</a> describes. Response coefficients are on
+the link scale, scale intercepts are
+<code>log(distance / specification$unit_conv)</code>, group deviations are
+standard-normal coordinates, and group SDs and the dispersion are on
+the log scale.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="read-the-simulations">Read the simulations<a class="anchor" aria-label="anchor" href="#read-the-simulations"></a></h2>
@@ -159,6 +181,15 @@ nonfinite value stops with an error that names the replicate. Values are
 never clipped and draws are never replaced.</p>
     </div>
     <div class="section level2">
+    <h2 id="check-a-computation-with-simulated-data">Check a computation with simulated data<a class="anchor" aria-label="anchor" href="#check-a-computation-with-simulated-data"></a></h2>
+    <p>With <code>return_parameters = TRUE</code>, these simulations support
+simulation-based calibration of a computation method: refit each simulated
+data set with the same priors and <code>method</code>, and check that the true values
+fall among the posterior draws as often as they should.
+<code><a href="../articles/v15-bayesian-computation.html">vignette("v15-bayesian-computation", package = "multiScaleR")</a></code> reports
+what such checks showed for each method.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="multiScale_bayes.html">multiScale_bayes()</a></code>, <code><a href="simulate.multiScaleR_bayes.html">simulate.multiScaleR_bayes()</a></code>,
 <code><a href="posterior_scales.html">posterior_scales()</a></code>;
@@ -186,6 +217,12 @@ never clipped and draws are never replaced.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 50%    153.85049 124.09453 236.44030  142.68248  208.76500</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 97.5% 1240.57462 636.67590 678.33440 1929.74700 1334.93399</span>
 <span class="r-in"><span><span class="co"># These are prior scale intervals, not posterior estimates or evidence of fit.</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Keep the parameter values behind each simulated data set</span></span></span>
+<span class="r-in"><span><span class="va">truth</span> <span class="op">&lt;-</span> <span class="fu">simulate_bayes_prior</span><span class="op">(</span><span class="va">prepared</span>, nsim <span class="op">=</span> <span class="fl">2</span>, seed <span class="op">=</span> <span class="fl">64</span>,</span></span>
+<span class="r-in"><span>  return_parameters <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">truth</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">sim_1</span><span class="op">$</span><span class="va">log_scale_sd</span><span class="op">)</span>  <span class="co"># between-year SD of log sigma</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.3326473</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -96,10 +96,12 @@ cross_validate_glm(
   `c("rmse", "mae", "neg_log_score", "deviance")` for Poisson,
   `c("neg_log_score", "brier")` for binomial, and
   `c("rmse", "mae", "neg_log_score")` for NB2 and Gamma. You can request
-  a subset of the defaults, but not other scores. NB2 and Gamma leave
-  out the deviance because its value depends on theta or the dispersion,
-  which makes it unsuitable for comparing models. Lower is better for
-  every score, and the
+  a subset of the defaults, but not other scores, with one exception.
+  Gaussian fits can add `"neg_log_score"`, as in
+  `metrics = c("rmse", "mae", "neg_log_score")`; see "Gaussian log
+  scores". NB2 and Gamma leave out the deviance because its value
+  depends on theta or the dispersion, which makes it unsuitable for
+  comparing models. Lower is better for every score, and the
   [multiScaleR_cv](https://wpeterman.github.io/multiScaleR/reference/multiScaleR_cv-class.md)
   page defines each one.
 

@@ -17,7 +17,7 @@ element."><meta property="og:image" content="https://wpeterman.github.io/multiSc
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -124,7 +124,13 @@ metrics.</p></li>
 <li><p><code>binned</code>: when <code>bin = TRUE</code>, a list of distance-binned summaries
 (representative bin distances and value and count matrices for each
 covariate) that speed up the search. <code>NULL</code> when <code>bin = FALSE</code> or when no
-covariate is a kernel-weighted mean.</p></li>
+covariate is a kernel-weighted mean. With <code>bin_domain = "envelope"</code> it
+also holds <code>domain</code> and <code>breaks</code> (the bin edges, in distances divided by
+<code>unit_conv</code>), <code>dsum</code> and <code>dcnt</code> (each point's sum of cell distances and
+integer count of cells in each bin, points by bins), and <code>start</code> (each
+point's unscaled kernel means at the starting scales, points by binned
+covariates). Cross-validation uses them to rebuild training-only bins
+without the cells.</p></li>
 <li><p><code>surface_binned</code>: when <code>bin = TRUE</code>, linearly binned power sums for
 kernel-weighted surface metrics (<code>surface_var(weighted = TRUE)</code> with
 <code>"sq"</code>, <code>"ssk"</code>, or <code>"sku"</code>) that speed up the refit search. Each cell's
@@ -139,8 +145,10 @@ values applied to <code>kernel_dat</code>.</p></li>
 each point.</p></li>
 </ul><p>Lean mode keeps only the binned summaries. It works only when every
 covariate is a kernel-weighted mean, because landscape and surface metrics
-need the cell-level data. Printing the object reports the number of points
-and covariates, the kernel, the binning, and the distance bounds.</p>
+need the cell-level data. A lean object can be cross-validated only when it
+was prepared with <code>bin_domain = "envelope"</code>. Printing the object reports
+the number of points and covariates, the kernel, the binning, and the
+distance bounds.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

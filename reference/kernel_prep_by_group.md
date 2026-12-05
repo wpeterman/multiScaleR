@@ -22,7 +22,8 @@ kernel_prep_by_group(
   nbins = 256L,
   store_cell_data = TRUE,
   progress = FALSE,
-  verbose = TRUE
+  verbose = TRUE,
+  bin_domain = c("observed", "envelope")
 )
 ```
 
@@ -91,7 +92,12 @@ kernel_prep_by_group(
 
   Logical. Retain per-cell values and distances. Default: `TRUE`. Set
   `FALSE` for a lean kernel-only binned object; metrics requiring cell
-  detail retain it regardless.
+  detail retain it regardless. Lean mode bins each point's cells as they
+  are read from its group's map, so it also prepares the inputs faster
+  and in much less memory, with the same bins (see "Manage memory" in
+  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)).
+  Cross-validation of a lean object also needs
+  `bin_domain = "envelope"`.
 
 - progress:
 
@@ -100,6 +106,19 @@ kernel_prep_by_group(
 - verbose:
 
   Logical. Print preparation messages. Default `TRUE`.
+
+- bin_domain:
+
+  Character. Where the distance bins end when `bin = TRUE`. The default
+  `"observed"` ends them at the largest cell distance found around any
+  point. `"envelope"` ends them at `max_D` plus half a cell diagonal,
+  the edges that
+  [`cross_validate()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate.md)
+  uses, and also stores each point's distance sums, cell counts, and
+  starting kernel means, so that a lean object can be cross-validated
+  without its cells. See "Bin edges for cross-validation" in
+  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md).
+  Ignored when `bin = FALSE`.
 
 ## Value
 

@@ -17,7 +17,7 @@ predicts observations it never saw."><meta property="og:image" content="https://
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -139,11 +139,15 @@ silently, so a fold that contains one fails.</p></dd>
 
 <dt id="arg-kernel-inputs">kernel_inputs<a class="anchor" aria-label="anchor" href="#arg-kernel-inputs"></a></dt>
 <dd><p>A <code>multiScaleR_data</code> object from <code><a href="kernel_prep.html">kernel_prep()</a></code> or
-<code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code> for the same observations. It must keep the
-cell-level distances and values (<code>store_cell_data = TRUE</code>, the default),
-because every fold rebuilds its covariates from the raw cells. Lean
-objects are rejected. Choose <code>max_D</code>, the starting scales, and any metric
-definitions without looking at the assessment outcomes.</p></dd>
+<code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code> for the same observations. Every fold rebuilds
+its covariates, either from the cell-level distances and values
+(<code>store_cell_data = TRUE</code>, the default) or, for a lean object
+(<code>store_cell_data = FALSE</code>), from bins prepared with
+<code>bin_domain = "envelope"</code>. Both give the same results, to rounding error.
+Other lean objects are rejected, and lean objects cannot use
+<code>radius_grid</code>. See "Distance bins and the extraction envelope". Choose
+<code>max_D</code>, the starting scales, and any metric definitions without looking
+at the assessment outcomes.</p></dd>
 
 
 <dt id="arg-folds">folds<a class="anchor" aria-label="anchor" href="#arg-folds"></a></dt>
@@ -224,10 +228,13 @@ depend on <code>family</code>. They are <code>c("rmse", "mae")</code> for Gaussi
 <code>c("rmse", "mae", "neg_log_score", "deviance")</code> for Poisson,
 <code>c("neg_log_score", "brier")</code> for binomial, and
 <code>c("rmse", "mae", "neg_log_score")</code> for NB2 and Gamma. You can request a
-subset of the defaults, but not other scores. NB2 and Gamma leave out the
-deviance because its value depends on theta or the dispersion, which
-makes it unsuitable for comparing models. Lower is better for every
-score, and the <a href="multiScaleR_cv-class.html">multiScaleR_cv</a> page defines each one.</p></dd>
+subset of the defaults, but not other scores, with one exception.
+Gaussian fits can add <code>"neg_log_score"</code>, as in
+<code>metrics = c("rmse", "mae", "neg_log_score")</code>; see "Gaussian log
+scores". NB2 and Gamma leave out the deviance because its value depends
+on theta or the dispersion, which makes it unsuitable for comparing
+models. Lower is better for every score, and the <a href="multiScaleR_cv-class.html">multiScaleR_cv</a>
+page defines each one.</p></dd>
 
 
 <dt id="arg-keep-fits">keep_fits<a class="anchor" aria-label="anchor" href="#arg-keep-fits"></a></dt>
@@ -289,9 +296,10 @@ scores, and returns <code>x</code> invisibly.</p>
 and then cross-validated only the regression. Every held-out row would
 already have helped choose the scale that defines its own predictors, and
 the scores would flatter the model. <code>cross_validate()</code> avoids this by
-repeating the whole fit inside each fold, using the analysis rows alone.</p><ol><li><p>Rebuild each spatial covariate from the raw cells at the starting scales
-in <code>kernel_inputs</code>, then center and scale it with the analysis-row mean
-and standard deviation. Each covariate must have a positive, finite
+repeating the whole fit inside each fold, using the analysis rows alone.</p><ol><li><p>Rebuild each spatial covariate at the starting scales in
+<code>kernel_inputs</code>, from the raw cells or, for lean inputs, from the stored
+starting kernel means. Then center and scale it with the analysis-row
+mean and standard deviation. Each covariate must have a positive, finite
 standard deviation in the analysis rows.</p></li>
 <li><p>Fit the initial GLM to the analysis rows.</p></li>
 <li><p>Estimate the scales and coefficients with <code><a href="multiScale_optim.html">multiScale_optim()</a></code>. No fit
@@ -332,13 +340,27 @@ random, grouped, spatial, and buffered fold designs on the same model.</p>
     <div class="section level2">
     <h2 id="choose-a-family-and-scores">Choose a family and scores<a class="anchor" aria-label="anchor" href="#choose-a-family-and-scores"></a></h2>
 
-<table class="table table"><tr><td><code>family</code></td><td>Link</td><td>Default <code>metrics</code></td><td>Backend when unset</td></tr><tr><td><code>"gaussian"</code></td><td>identity</td><td><code>rmse</code>, <code>mae</code></td><td><code>"profile_glm"</code></td></tr><tr><td><code>"poisson"</code></td><td>log</td><td><code>rmse</code>, <code>mae</code>, <code>neg_log_score</code>, <code>deviance</code></td><td><code>"profile_glm"</code></td></tr><tr><td><code>"binomial"</code></td><td>logit</td><td><code>neg_log_score</code>, <code>brier</code></td><td><code>"profile_glm"</code></td></tr><tr><td><code>"nbinom2"</code></td><td>log</td><td><code>rmse</code>, <code>mae</code>, <code>neg_log_score</code></td><td><code>"profile_glm"</code>, or <code>"refit"</code> with a fixed <code>theta</code></td></tr><tr><td><code>"Gamma"</code></td><td>log</td><td><code>rmse</code>, <code>mae</code>, <code>neg_log_score</code></td><td><code>"refit"</code></td></tr></table><p>Lower is better for every score. RMSE and MAE judge only the predicted
+<table class="table table"><tr><td><code>family</code></td><td>Link</td><td>Default <code>metrics</code></td><td>Backend when unset</td></tr><tr><td><code>"gaussian"</code></td><td>identity</td><td><code>rmse</code>, <code>mae</code> (<code>neg_log_score</code> on request)</td><td><code>"profile_glm"</code></td></tr><tr><td><code>"poisson"</code></td><td>log</td><td><code>rmse</code>, <code>mae</code>, <code>neg_log_score</code>, <code>deviance</code></td><td><code>"profile_glm"</code></td></tr><tr><td><code>"binomial"</code></td><td>logit</td><td><code>neg_log_score</code>, <code>brier</code></td><td><code>"profile_glm"</code></td></tr><tr><td><code>"nbinom2"</code></td><td>log</td><td><code>rmse</code>, <code>mae</code>, <code>neg_log_score</code></td><td><code>"profile_glm"</code>, or <code>"refit"</code> with a fixed <code>theta</code></td></tr><tr><td><code>"Gamma"</code></td><td>log</td><td><code>rmse</code>, <code>mae</code>, <code>neg_log_score</code></td><td><code>"refit"</code></td></tr></table><p>Lower is better for every score. RMSE and MAE judge only the predicted
 mean, in the units of the response. The negative log score judges the
 whole predicted distribution, so it also penalizes a model that is too
 confident. Binomial responses can be 0/1 numbers, logical values, a
 two-level factor, or <code>cbind(successes, failures)</code>. <code><a href="cross_validate_glm.html">cross_validate_glm()</a></code>
 explains how binomial log and Brier scores are weighted, and
 the <a href="multiScaleR_cv-class.html">multiScaleR_cv</a> page defines every score.</p><div class="section">
+<h3 id="gaussian-log-scores">Gaussian log scores<a class="anchor" aria-label="anchor" href="#gaussian-log-scores"></a></h3>
+
+
+<p>A Gaussian model predicts a mean, but a log score also needs a spread. With
+<code>"neg_log_score"</code> in <code>metrics</code>, each fold freezes the residual variance of
+its training fit (the training deviance divided by the number of analysis
+rows, the variance the Gaussian log-likelihood and AIC use) and scores the
+held-out rows with that normal density. The standard deviation is stored in
+<code>training[[fold]]$gaussian_density</code> and in the <code>residual_sd</code> column of
+<code>predictions</code>. The score depends on the response units, can be negative, and
+compares only with other Gaussian results, as <code><a href="cv_tab.html">cv_tab()</a></code> explains.</p>
+</div>
+
+<div class="section">
 <h3 id="negative-binomial-and-gamma-responses">Negative binomial and Gamma responses<a class="anchor" aria-label="anchor" href="#negative-binomial-and-gamma-responses"></a></h3>
 
 
@@ -449,6 +471,18 @@ analysis rows, and the assessment rows reuse it. Inputs saved by older
 versions of <code><a href="kernel_prep.html">kernel_prep()</a></code> lack the cell geometry and keep the stricter
 rule that every cell center lies within <code>max_D</code>. If such inputs are
 rejected, prepare them again with the current <code><a href="kernel_prep.html">kernel_prep()</a></code>.</p>
+<p>Lean inputs keep no cells, so a fold cannot rebuild their bins from them.
+Prepare them with
+<code>kernel_prep(..., store_cell_data = FALSE, bin_domain = "envelope")</code>. Each
+point's bins then use the edges above, and the object also stores each
+point's distance sums and cell counts by bin and its kernel means at the
+starting scales. A fold takes the rows of its own points, pools the
+analysis rows into representative distances, and starts from the stored
+kernel means, so it gets the same bins and starting values as it would
+from the cells. When the lean inputs came from the faster lean engine (see
+"Manage memory" in <code><a href="kernel_prep.html">kernel_prep()</a></code>), the starting kernel means can differ
+from those computed from stored cells in the last digits, and the results
+then agree to rounding error.</p>
     </div>
     <div class="section level2">
     <h2 id="check-every-fold-before-comparing-models">Check every fold before comparing models<a class="anchor" aria-label="anchor" href="#check-every-fold-before-comparing-models"></a></h2>
@@ -475,6 +509,14 @@ metric, the winning score is optimistic. Assess the chosen procedure with
 an outer validation layer or an independent test set. <code><a href="select_cv.html">select_cv()</a></code> scores
 a predeclared training-AIC rule without this bias, because the assessment
 outcomes never choose the winner within a fold.</p>
+<p>A ranking of kernel families is weak evidence about the family. On smooth
+landscapes, kernels of different families give nearly the same covariates
+and predict almost equally well. In simulations in which the true kernel
+was among the candidates, the family with the best held-out log score was
+the true family in 0.325 of data sets, against 0.297 expected by chance,
+and in 0.265 to 0.45 against 0.25 with four kernels and spatially blocked
+folds. Read such a ranking as a comparison of predictions, not as a test
+of which family is right.</p>
 <p><code>cross_validate()</code> fits GLMs. For other model structures use
 <code><a href="cross_validate_mixed.html">cross_validate_mixed()</a></code> (a random intercept for repeated surveys),
 <code><a href="cross_validate_clogit.html">cross_validate_clogit()</a></code> (step selection), <code><a href="cross_validate_field.html">cross_validate_field()</a></code> (a

@@ -134,9 +134,13 @@ multiScale_joint(
 
 An object of class `multiScaleR_joint`, a list with
 
-- `parameters`: estimated parameters (scales in map units, `kappa`,
-  shared coefficients) with standard errors and Wald and
-  profile-likelihood limits.
+- `parameters`: one row per estimated parameter (scales in map units,
+  `kappa`, shared coefficients) with `estimate`, `SE`, and Wald limits
+  (`wald_lower`, `wald_upper`). With `profile = TRUE` it adds the
+  profile limits (`profile_lower`, `profile_upper`), `bound_limited` (a
+  limit stopped at the search bound), and `disconnected` (the likelihood
+  is supported again beyond a limit). `at_bound` marks an estimate at a
+  search bound. See **Profile limits** in Details.
 
 - `scales`: the apparent scale of each covariate in each data set.
 
@@ -207,6 +211,25 @@ with one center and spread pooled across the data sets, evaluated at the
 ecological scale, so the coefficient has the same meaning in every data
 set.
 
+**Profile limits.** A profile-likelihood interval for one parameter
+holds the values whose joint log-likelihood, with every other parameter
+refitted, stays within half the chi-square quantile of the maximum (1.92
+units for a 95% interval). The search moves outward from the estimate on
+each side (on the log scale for sigma), locates the first crossing, and
+then refits once at that side's search bound. If the likelihood is
+within the cutoff again there, the `disconnected` column of
+`$parameters` is `TRUE` and a second region is supported, for example
+the common scale (`kappa = 0`) under `scales = "footprint_scaled"`.
+Compare those structures with
+[`anova()`](https://rdrr.io/r/stats/anova.html). A limit with
+`bound_limited = TRUE` is the search bound, not a confidence limit, so
+widen `max_D` (and run
+[`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
+again) before you rely on it. A limit is `NA` when no refit could settle
+it. When a refit found a higher likelihood than the joint fit, the
+function also warns, because the joint fit missed a better optimum.
+Refit with additional starts before you report it.
+
 **Component fits.** `$fits` holds one `multiScaleR` object per data set
 at the jointly estimated scales, with standard errors from the joint
 fit. Use them with
@@ -275,14 +298,14 @@ joint
 #> 
 #> Joint parameters (scales in map units)
 #>    parameter estimate    SE 95% lower (profile) 95% upper (profile)
-#>   sigma:bin1    63.66 12.79               42.97               96.93
+#>   sigma:bin1    63.66 12.79               42.98               96.93
 #>  sigma:cont2   175.50 51.50               92.27              429.20
 #> 
 #> Apparent scale in each data set
 #>  data_set covariate  sigma    SE 95% lower (profile) 95% upper (profile)
-#>    counts      bin1  63.66 12.79               42.97               96.93
+#>    counts      bin1  63.66 12.79               42.98               96.93
 #>    counts     cont2 175.50 51.50               92.27              429.20
-#>       occ      bin1  63.66 12.79               42.97               96.93
+#>       occ      bin1  63.66 12.79               42.98               96.93
 #>       occ     cont2 175.50 51.50               92.27              429.20
 #> 
 #> logLik = -137.046 (df = 8), AIC = 290.091, n = 140

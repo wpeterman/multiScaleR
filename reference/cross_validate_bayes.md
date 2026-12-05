@@ -54,9 +54,12 @@ cross_validate_bayes(
   or
   [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md).
   For the default training-only rebinning, prepare kernel means with
-  `bin = TRUE` and `store_cell_data = TRUE` (both defaults of
-  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)).
-  Weighted SQ and fixed-radius metrics also use the raw cells.
+  `bin = TRUE` and either keep the cells with `store_cell_data = TRUE`
+  (both defaults of
+  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md))
+  or prepare lean inputs with `store_cell_data = FALSE` and
+  `bin_domain = "envelope"`. Weighted SQ and fixed-radius metrics also
+  use the raw cells.
 
 - folds:
 
@@ -136,12 +139,16 @@ cross_validate_bayes(
 
   `"training"` (default) computes the representative bin distances from
   the unique analysis points of each fold and freezes them for its
-  assessment points. It needs the raw cells, so it refuses inputs
-  prepared with `store_cell_data = FALSE`, such as lean inputs from
-  [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md).
-  `"fixed"` uses the prepared bin distances as given, so lean inputs of
-  kernel means work with it. Use `"fixed"` only when the supplied bins
-  were fixed independently of all analysis and assessment data.
+  assessment points. It needs the raw cells or lean inputs prepared with
+  `bin_domain = "envelope"`, which store each point's distance sums and
+  cell counts by bin, and both give the same bins. It refuses other
+  inputs prepared with `store_cell_data = FALSE`, such as lean inputs
+  from
+  [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md)
+  with the default `bin_domain = "observed"`. `"fixed"` uses the
+  prepared bin distances as given, so any lean inputs of kernel means
+  work with it. Use `"fixed"` only when the supplied bins were fixed
+  independently of all analysis and assessment data.
 
 - seed:
 

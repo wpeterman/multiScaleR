@@ -101,10 +101,14 @@ cross_validate_field(
 
   Optional `multiScaleR_data` object from
   [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
-  with the cell-level data kept and row names matching `data`. The
-  default `NULL` fits a field model without estimating scales. When it
-  is supplied, each fold also estimates the scales of the optimized
-  covariates that appear in `formula` (list them with
+  with row names matching `data`. It must keep the cell-level data
+  (`store_cell_data = TRUE`, the default) or, for a lean object
+  (`store_cell_data = FALSE`), hold bins prepared with
+  `bin_domain = "envelope"`. Both give the same results, to rounding
+  error, and lean objects cannot use `radius_grid`. The default `NULL`
+  fits a field model without estimating scales. When it is supplied,
+  each fold also estimates the scales of the optimized covariates that
+  appear in `formula` (list them with
   [`msr_vars()`](https://wpeterman.github.io/multiScaleR/reference/msr_vars.md))
   by refitting the field model.
 

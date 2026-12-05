@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -119,7 +119,8 @@ pattern.</p>
 <p>You will simulate counts with a known scale of effect and a known
 field, fit the model with and without the field, read both sets of
 estimates, and predict at survey points, at new locations, and across a
-map. Read
+map. A simulation study then shows how often the intervals of field fits
+held the true values. Read
 <code><a href="../articles/v01-quickstart.html">vignette("v01-quickstart", package = "multiScaleR")</a></code> first.
 The field is fitted by <code>glmmTMB</code>, a package that
 <code>multiScaleR</code> suggests but does not install, and the code
@@ -296,7 +297,7 @@ without the field.</p>
 <tr class="even">
 <td align="left">sigma, land2 (m)</td>
 <td align="right">500.0</td>
-<td align="right">587.77</td>
+<td align="right">587.76</td>
 <td align="right">39.89</td>
 <td align="right">501.35</td>
 <td align="right">57.18</td>
@@ -344,7 +345,10 @@ without a field overstates both landscape effects. It estimates that one
 standard deviation of <code>land2</code> multiplies the expected count
 by 2.69, where the truth is 2.01 and the field model gives 2.03. Because
 the field model no longer treats neighboring counts as independent, it
-also reports a larger standard error for every coefficient.</p>
+also reports a larger standard error for every coefficient. These
+standard errors hold sigma fixed at its estimate. “Know how far to trust
+the intervals” below reports how often such intervals contained the true
+values in simulations.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># The field parameters, back-transformed from the log scale</span></span>
 <span><span class="va">field_par</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fu">glmmTMB</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/lme4/man/getME.html" class="external-link">getME</a></span><span class="op">(</span><span class="va">fit_field</span><span class="op">$</span><span class="va">opt_mod</span>, <span class="st">"theta"</span><span class="op">)</span><span class="op">)</span></span>
@@ -512,12 +516,58 @@ prediction for a place. Cells near the border lie outside the surveyed
 area, so read them with caution.</p>
 </div>
 <div class="section level2">
+<h2 id="know-how-far-to-trust-the-intervals">Know how far to trust the intervals<a class="anchor" aria-label="anchor" href="#know-how-far-to-trust-the-intervals"></a>
+</h2>
+<p>The example above is a single data set, so it cannot show how often
+an interval misses. A simulation study fitted 1,200 data sets that
+reused this vignette’s 100 survey points and <code>land2</code> layer,
+with a true sigma of 500 m and an exponential field independent of the
+covariates. Six scenarios varied the response (counts or binary), the
+field’s range, and its SD. Each data set was fitted with the default
+<code>backend = "refit"</code>, once with the field and once without
+it.</p>
+<ul>
+<li>
+<strong>Field fits locate sigma, but their Wald intervals are too
+narrow.</strong> The median estimate of sigma fell within 7 m of the
+true 500 m in every count scenario. A nominal 95% interval held the
+truth in 85% to 92% of data sets for sigma, 82% to 92% for the
+<code>land2</code> coefficient, and 70% to 92% for the intercept. Only
+the site coefficient, a covariate measured at each point, stayed near
+95%. Binary fits returned a sigma interval in only 319 of 400 data
+sets.</li>
+<li>
+<strong>Leaving a needed field out is far worse.</strong> Fitted to
+the same counts without the field, sigma intervals held the truth in 33%
+to 69% of data sets and <code>land2</code> intervals in 24% to 61%.</li>
+<li>
+<strong>A field does not protect a broad-scale kernel
+coefficient.</strong> A second simulation added an unmeasured driver
+that shared the landscape layer’s broad pattern. The field removed 72%
+to 75% of a smooth driver’s bias in the kernel coefficient when the true
+sigma was 25 m, but only 1% to 2% at 225 m, because a kernel mean at a
+broad scale is nearly as smooth as the driver. Comparing fits with and
+without the field does not reveal this. The smaller the change in the
+coefficient, the larger the share of the bias that remained (rank
+correlations of -0.96 and -0.95 in two sets of scenarios).</li>
+</ul>
+<blockquote>
+<p><strong>What this means for your study.</strong> Fit the field when
+neighboring residuals are alike, and read its Wald intervals as somewhat
+too narrow, most of all for the intercept. Do not read a coefficient
+that barely moves when the field is added as evidence that the field
+removed confounding, especially for a layer with a broad scale of
+effect. With binary data, read the warnings and
+<code>diagnostics(fit)</code> before you trust any interval.</p>
+</blockquote>
+</div>
+<div class="section level2">
 <h2 id="current-restrictions">Current restrictions<a class="anchor" aria-label="anchor" href="#current-restrictions"></a>
 </h2>
 <p>Support for spatial fields is experimental. The package checks that
-its predictions match those of <code>glmmTMB</code>. It has not yet
-evaluated how well scales of effect are recovered, or whether intervals
-reach their nominal coverage, when a field is present.</p>
+its predictions match those of <code>glmmTMB</code>. The simulations in
+the previous section measured how well field fits recover sigma and how
+often their Wald intervals hold the truth, for one design each.</p>
 <table class="table">
 <colgroup>
 <col width="14%">
@@ -562,10 +612,10 @@ a projected CRS</td>
 <tr class="odd">
 <td align="left">Uncertainty</td>
 <td align="left">Sigma standard errors and intervals from
-<code><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary()</a></code>. Standard errors for predictions, with scales
-held fixed</td>
-<td align="left">Confidence limits and joint uncertainty from
-<code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code>
+<code><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary()</a></code>, with Wald coverage measured in one simulated
+design. Standard errors for predictions, with scales held fixed</td>
+<td align="left">Coverage of profile limits. Confidence limits and joint
+uncertainty from <code><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict()</a></code>
 </td>
 </tr>
 <tr class="even">

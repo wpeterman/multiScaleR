@@ -240,9 +240,9 @@ summary(fit)
 #> 
 #> ***** Optimized Scale of Effect *****
 #> 
-#>           Mean       SE      2.5%     97.5%
-#> bin1   61.2494 13.14700  35.04133  87.45747
-#> cont1 150.4171 14.92868 120.65731 180.17688
+#>            Mean       SE      2.5%     97.5%
+#> bin1   61.24657 13.14645  35.03961  87.45354
+#> cont1 150.41588 14.92870 120.65605 180.17570
 #> 
 #> 
 #>   ==================================== 
@@ -252,12 +252,12 @@ summary(fit)
 #> 
 #> 2D, radius of the circle for the ideal untruncated kernel (selected):
 #>         Mean   2.5%  97.5%
-#> bin1  131.44  75.20 187.68
-#> cont1 322.79 258.93 386.65
+#> bin1  131.43  75.19 187.67
+#> cont1 322.79 258.92 386.65
 #> 
 #> 1D, along a line through the point (comparison):
 #>         Mean   2.5%  97.5%
-#> bin1  100.75  57.64 143.85
+#> bin1  100.74  57.64 143.85
 #> cont1 247.41 198.46 296.36
 #> 
 #> 
@@ -271,8 +271,8 @@ summary(fit)
 #> 
 #> Coefficients:
 #>             Estimate Std. Error z value Pr(>|z|)    
-#> (Intercept)  0.55167    0.09721   5.675 1.39e-08 ***
-#> bin1         0.72448    0.08122   8.920  < 2e-16 ***
+#> (Intercept)  0.55168    0.09721   5.675 1.39e-08 ***
+#> bin1         0.72447    0.08122   8.920  < 2e-16 ***
 #> cont1       -0.63580    0.08268  -7.690 1.48e-14 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
@@ -290,8 +290,8 @@ summary(fit)
 #> ***** Follow-up recommendation *****
 #> Recommended `max_D`: 750
 #> Recommended starting `sigma` values:
-#>     bin1    cont1 
-#>  61.2494 150.4171 
+#>      bin1     cont1 
+#>  61.24657 150.41588 
 #> 
 #> Action:
 #> Use the optimized parameters as efficient starting values if refitting. 

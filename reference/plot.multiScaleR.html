@@ -11,7 +11,7 @@ effective scale of effect and its 95% confidence interval."><meta property="og:i
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -176,13 +176,16 @@ only when finite limits are available.</p>
 <span class="r-in"><span><span class="co">## Optimize scale</span></span></span>
 <span class="r-in"><span><span class="va">opt</span> <span class="op">&lt;-</span> <span class="fu"><a href="multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span>fitted_mod <span class="op">=</span> <span class="va">mod</span>,</span></span>
 <span class="r-in"><span>                        kernel_inputs <span class="op">=</span> <span class="va">kernel_inputs</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Choosing the start from a coarse grid of 7 sigma points.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Optimization complete</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> WARNING!!!</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect approaches or exceeds the current search extent.</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Consider increasing </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> in `kernel_prep` to &gt;=</span><span style="color: #00BB00; font-weight: bold;">250.56</span><span style="color: #BB0000;"> to ensure accurate estimation of scale.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect is more than half of max_D (250) for: hab (125.28). </span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Cells beyond max_D are not used, so the estimate may depend on max_D.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Refit with </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> &gt;= 250.56 in `kernel_prep()` and check that the estimate is stable.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>

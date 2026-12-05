@@ -470,9 +470,16 @@ in `native_args`. A raster prediction from one set of selected scales is
 not a Bayesian posterior map.
 
 The `raster_args` list accepts `filename`, `overwrite`, `wopt`, `const`,
-`cores`, `na.rm`, and `field_geometry`. `cores` defaults to one worker,
-and clusters created internally are stopped on exit. `field_geometry`
-takes a checked
+`cores`, `na.rm`, and `field_geometry`. `cores` defaults to one worker.
+With `cores` above 1,
+[`predict()`](https://rspatial.github.io/terra/reference/predict.html)
+starts PSOCK workers, sends each one the prediction model once, and then
+sends each worker only its share of the cells in each block that terra
+reads. Before the first block, every worker predicts the cells that
+terra checks first, and prediction stops if a worker fails or disagrees
+with the main R session, for example when the model's formula calls a
+function that exists only in your R session. Clusters created internally
+are stopped on exit. `field_geometry` takes a checked
 [`response_field_geometry()`](https://wpeterman.github.io/multiScaleR/reference/response_field_geometry.md)
 descriptor, as described in "Spatial response fields". Rasterization,
 distance binning, and partial source coverage remain separate

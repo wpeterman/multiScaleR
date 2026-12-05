@@ -13,7 +13,7 @@ optimization result."><meta property="og:image" content="https://wpeterman.githu
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -116,11 +116,11 @@ error.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A named list with the following elements:</p><dl><dt><code>max_distance</code></dt>
 <dd><p>A list describing whether the estimated scale of
-    effect approaches or exceeds <code>max_D</code>. Fields include:
+    effect is more than half of <code>max_D</code>. Fields include:
     <code>triggered</code> (logical), <code>variables</code> (names of affected
     covariates), <code>effective_distance</code> (estimated 90% one-dimensional
-    kernel distance per covariate; see <code><a href="kernel_dist.html">kernel_dist</a></code>),
-    <code>max_D</code> (the limit used), <code>ratio</code>
+    kernel distance per covariate, named by covariate; see
+    <code><a href="kernel_dist.html">kernel_dist</a></code>), <code>max_D</code> (the limit used), <code>ratio</code>
     (<code>max_D / effective_distance</code>), and <code>suggested_max_D</code> (a
     recommended minimum <code>max_D</code> value). Triggered when
     <code>max_D / effective_distance &lt; 2</code>.</p></dd>
@@ -151,11 +151,15 @@ error.</p></dd>
   <dt><code>start_stall</code></dt>
 <dd><p>For the default refit backend, present only when
     the optimizer returned its starting values, so the reported scales are
-    those starts. A search from the default start is flagged whenever it
-    returns that start. A user-supplied or screened start is flagged only
-    when the search stopped after one evaluation, because such a start may
-    already be an optimum. Fields include <code>reason</code>, <code>screened</code>
-    (whether the start came from <code>start_strategy = "screen"</code>),
+    those starts. A search from the default start of
+    <code>start_strategy = "single"</code> is flagged whenever it returns that
+    start. A user-supplied, screened, or grid start may already be an
+    optimum, so it is flagged only when the search stopped after one
+    evaluation, when a refit next to the start failed, or when the search
+    ended with a nonzero <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim()</a></code> code and no usable curvature at the
+    start. Fields include <code>reason</code>, <code>screened</code>
+    (whether the start came from <code>start_strategy = "screen"</code> or
+    <code>"grid"</code>),
     <code>start</code> (starting sigma values in map units),
     <code>function_evaluations</code>, and <code>message</code>, which names the remedy.
     <code>reason</code> is <code>"hard_radius"</code> when every optimized scale is a
@@ -164,8 +168,27 @@ error.</p></dd>
     <code>"refit_failed"</code> when no refitted model gave a finite
     log-likelihood at the start. A glmmTMB model with a
     non-positive-definite Hessian reports none. <code>reason</code> is
-    <code>"no_progress"</code> otherwise. A warning gives the same message when
+    <code>"refit_failed_near_start"</code> when the start refit but a refit next
+    to it failed, so the search could not take a step. This usually means a
+    variance component or a dispersion parameter sits at its boundary.
+    <code>reason</code> is <code>"no_progress"</code> otherwise. A warning gives the same message when
     the fit is made, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> and <code><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary()</a></code> repeat it.</p></dd>
+
+  <dt><code>start_grid</code></dt>
+<dd><p>For the default refit backend, present when the
+    search started from <code>start_strategy = "grid"</code> (the default when
+    every optimized scale is a smooth kernel bandwidth and no <code>par</code> is
+    supplied). <code>method</code> is
+    <code>"grid"</code> for a coarse grid of sigma values (one, two, or three
+    optimized scales) or <code>"scan"</code> for 7-value scans of each sigma in
+    turn (four or more). <code>points</code> is the number of refits used to
+    choose the start, and <code>start</code> holds the chosen starting sigma
+    values in map units. For a grid, <code>grid</code> is a data frame with one
+    column of sigma values (map units) per optimized covariate and the
+    <code>log_likelihood</code> at each point; a failed refit scores
+    <code>-Inf</code>. Points far from the estimate with log-likelihoods close
+    to the fitted one suggest a flat or multimodal likelihood surface.
+    <code>triggered</code> is always <code>FALSE</code>.</p></dd>
 
   <dt><code>refit_hessian</code></dt>
 <dd><p>For the default refit backend, retains
@@ -273,13 +296,16 @@ precisely. Interpret affected covariates with caution.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">mod</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">hab</span>, family <span class="op">=</span> <span class="va">poisson</span>, data <span class="op">=</span> <span class="va">count_data</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">opt</span> <span class="op">&lt;-</span> <span class="fu"><a href="multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span>fitted_mod <span class="op">=</span> <span class="va">mod</span>, kernel_inputs <span class="op">=</span> <span class="va">kernel_inputs</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Choosing the start from a coarse grid of 7 sigma points.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Optimization complete</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> WARNING!!!</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect approaches or exceeds the current search extent.</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Consider increasing </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> in `kernel_prep` to &gt;=</span><span style="color: #00BB00; font-weight: bold;">250.56</span><span style="color: #BB0000;"> to ensure accurate estimation of scale.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect is more than half of max_D (250) for: hab (125.28). </span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Cells beyond max_D are not used, so the estimate may depend on max_D.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Refit with </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> &gt;= 250.56 in `kernel_prep()` and check that the estimate is stable.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>

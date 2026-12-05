@@ -86,7 +86,8 @@ and distinct active combination of scale covariates and groups.
 - `covariate`: the landscape predictor.
 
 - `group`: a label for the covariates and groups of the row, such as
-  `"year=2026"`.
+  `"year=2026"`. Numeric covariates are shown as in
+  [`posterior_scales()`](https://wpeterman.github.io/multiScaleR/reference/posterior_scales.md).
 
 - `row`: a representative row of `newdata`.
 

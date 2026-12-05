@@ -106,13 +106,16 @@ mod <- glm(y ~ hab,
 ## Optimize scale
 opt <- multiScale_optim(fitted_mod = mod,
                         kernel_inputs = kernel_inputs)
+#> Choosing the start from a coarse grid of 7 sigma points.
 #> 
 #> 
 #> Optimization complete
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent.
-#>  Consider increasing max_D in `kernel_prep` to >=250.56 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (250) for: hab (125.28). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 250.56 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 

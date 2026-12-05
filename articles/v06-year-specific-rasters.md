@@ -152,10 +152,11 @@ outside the cleared square, because the neighborhood around the point
 can still reach into it. Set `max_D` beyond any plausible scale of
 effect, as you would in
 [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md).
-`store_cell_data = FALSE` keeps the prepared object small when every
-landscape covariate is a kernel-weighted mean. Landscape and surface
-metrics need the individual cell values, and the function keeps them
-whatever you set.
+`store_cell_data = FALSE` keeps the prepared object small, and prepares
+it faster, when every landscape covariate is a kernel-weighted mean.
+Each observation’s cells are binned as they are read from its year’s
+map. Landscape and surface metrics need the individual cell values, and
+the function keeps them whatever you set.
 
 The points here differ between years. When you survey the same site in
 several years, give each survey its own row with the same coordinates
@@ -194,7 +195,7 @@ knitr::kable(check, digits = 2, row.names = FALSE)
 
 | Parameter          | Truth | Estimate |  Lower |  Upper |
 |:-------------------|------:|---------:|-------:|-------:|
-| sigma, habitat (m) | 250.0 |   236.02 | 141.31 | 330.74 |
+| sigma, habitat (m) | 250.0 |   236.01 | 141.30 | 330.73 |
 | effect of habitat  |  -0.5 |    -0.50 |  -0.62 |  -0.39 |
 | effect of year 2   |   0.3 |     0.27 |  -0.05 |   0.58 |
 

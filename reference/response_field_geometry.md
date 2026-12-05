@@ -213,7 +213,7 @@ if (requireNamespace("glmmTMB", quietly = TRUE)) {
 #> coord. ref. : WGS 84 / UTM zone 17N (EPSG:32617)
 #> source(s)   : memory
 #> names       :      fit,   se.fit
-#> min values  : 2.103838, 0.379276
-#> max values  :  3.97472, 0.585109
+#> min values  : 2.103834, 0.379276
+#> max values  : 3.974718, 0.585109
 # }
 ```

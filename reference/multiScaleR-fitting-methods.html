@@ -23,7 +23,7 @@ them on one data set."><meta property="og:image" content="https://wpeterman.gith
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -118,7 +118,13 @@ posterior instead. See <a href="multiScaleR_bayes-class.html">multiScaleR_bayes<
 <p>The default backend uses the L-BFGS-B algorithm (a bounded quasi-Newton
 search) to maximize the log-likelihood over sigma, and over shape for the
 <code>"expow"</code> kernel. At each candidate scale it refits the model, so the
-regression coefficients take their fitted values for that scale. Candidate
+regression coefficients take their fitted values for that scale. When
+every optimized scale is a smooth kernel bandwidth, it starts from the
+best point of a coarse grid of sigma values and searches on the log scale
+of sigma, which keeps it from
+stopping on a lesser peak of the likelihood; see "Choose starting values"
+in <code><a href="multiScale_optim.html">multiScale_optim()</a></code>. <code>start_strategy = "single"</code> restores the earlier
+single start. Candidate
 scales that leave a covariate undefined at a modeled observation are
 rejected, so every candidate is compared on the same sample. The final
 <code>sample_size</code> entry of <code><a href="diagnostics.html">diagnostics()</a></code> reports the prepared and fitted row
@@ -370,9 +376,10 @@ kernel values from before the search. Refit through <code><a href="multiScale_op
 the NB2 dispersion while it profiles each sigma. It reports the connected
 likelihood region around the selected solution. Limits that reach a search
 bound are labeled <code>"profile-bound-limited"</code> and are not fully resolved
-confidence limits. <code><a href="profile_sigma.html">profile_sigma()</a></code> instead holds the other kernel
-parameters fixed while it reestimates the coefficients and NB2 dispersion.
-Neither is guaranteed to find likelihood modes the search never visited.</p>
+confidence limits. <code><a href="profile_sigma.html">profile_sigma()</a></code> holds the other kernel parameters
+fixed by default while it reestimates the coefficients and NB2 dispersion;
+with <code>method = "profile"</code> it reoptimizes them as well. Neither is
+guaranteed to find likelihood modes the search never visited.</p>
 </div>
 
 <div class="section">
@@ -417,7 +424,7 @@ records the log scales, bounds, starts, every outcome, and the selected
 start. Narrow raw prediction data keep fixed-transform inputs for effect
 curves once the temporary refit data are gone. <code>diagnostics(fit)$joint_mixed</code>
 reports eligibility and scale-boundary flags. As with the analytic GLM
-backends, an estimate whose distance approaches <code>max_D</code> records the
+backends, an estimate whose distance is more than half of <code>max_D</code> records the
 <code>max_distance</code> diagnostic and warning code, and <code>fit$next_run</code> suggests a
 follow-up <code>max_D</code> and starts.</p>
 <p>Scale standard errors come from the joint Hessian of the selected start,
@@ -467,8 +474,8 @@ the profile intervals held it in 133 of 150 data sets and the Wald
 intervals in 115 of 149. Profile limits therefore describe scale
 uncertainty better than the Wald limits, but they can still fall short of
 nominal coverage, as they did in that scenario. Each profile took a median
-of 2 to 5 seconds there. <code><a href="profile_sigma.html">profile_sigma()</a></code> instead holds the other scales
-at their estimates.</p>
+of 2 to 5 seconds there. <code><a href="profile_sigma.html">profile_sigma()</a></code> holds the other scales at their
+estimates unless <code>method = "profile"</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="conditional-logistic-backend">Conditional-logistic backend<a class="anchor" aria-label="anchor" href="#conditional-logistic-backend"></a></h2>

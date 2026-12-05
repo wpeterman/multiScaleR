@@ -23,7 +23,7 @@ multiScaleR-fitting-methods."><meta property="og:image" content="https://wpeterm
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -171,23 +171,33 @@ distance units (map distance divided by <code>unit_conv</code>), as for the rows
 covariates, or twice that for <code>kernel = "expow"</code>, where the shape values
 follow the sigma values. The <code>"expow"</code> layout keeps one shape position per
 optimized covariate, including hard radii, which ignore it; give a finite
-positive placeholder there.</p></dd>
+positive placeholder there. On the refit backend, a supplied <code>par</code>
+replaces the automatic start, and the search then runs as with
+<code>start_strategy = "single"</code>. Each scaled sigma must lie between
+<code>min_D / max_D</code> and 1, and each shape between 0.75 and 50. The refit
+backend warns about a value outside that range and starts the search
+from the nearest bound. The analytic backends stop with an error.</p></dd>
 
 
 <dt id="arg-start-strategy">start_strategy<a class="anchor" aria-label="anchor" href="#arg-start-strategy"></a></dt>
 <dd><p>Character. How to choose starting values when
-<code>par = NULL</code>. <code>"single"</code> uses one shared default start. <code>"screen"</code> runs a
-cheap prescreen of sigma values and a few short searches before the one
-full search (see "Choose starting values" below). The default, <code>NULL</code>,
-uses <code>"screen"</code> when <code>kernel_inputs</code> was prepared with <code>kernel = "fixed"</code>
-and the backend is <code>"refit"</code> without a <code>radius_grid</code>, and <code>"single"</code>
-otherwise. Under a fixed kernel every optimized scale is a hard radius,
-and a gradient search cannot leave a single start on that stepped
-likelihood. A refit search that returns its starting values gives a
-warning and records <code>start_stall</code> in <code><a href="diagnostics.html">diagnostics()</a></code>. The analytic
-backends (<code>"profile_glm"</code>, <code>"joint_nb2"</code>, <code>"conditional_logit"</code>) run their
-own multi-start search and accept only <code>"single"</code>; set their starts with
-<code>profile_control</code>.</p></dd>
+<code>par = NULL</code>. <code>"grid"</code> evaluates the log-likelihood at a coarse grid of
+sigma values, starts from the best one, and searches on the log scale of
+sigma. <code>"single"</code> starts every scale at one shared default value and
+searches on the scale of sigma itself, as earlier versions did by
+default. <code>"screen"</code> runs a cheap prescreen of sigma values and a few
+short searches before the one full search. "Choose starting values"
+below describes each. The default, <code>NULL</code>, uses <code>"grid"</code> on the refit
+backend when every optimized scale is a smooth kernel bandwidth and no
+<code>radius_grid</code> is given, <code>"screen"</code> when <code>kernel = "fixed"</code>, and
+<code>"single"</code> otherwise, including models that optimize the radius of a
+landscape metric or an unweighted surface metric. Under a fixed kernel
+every optimized scale is a hard radius, and a gradient search cannot
+leave a single start on that stepped likelihood. A refit search that
+returns its starting values gives a warning and records <code>start_stall</code> in
+<code><a href="diagnostics.html">diagnostics()</a></code>. The analytic backends (<code>"profile_glm"</code>, <code>"joint_nb2"</code>,
+<code>"joint_mixed"</code>, <code>"conditional_logit"</code>) run their own multi-start search
+and accept only <code>"single"</code>; set their starts with <code>profile_control</code>.</p></dd>
 
 
 <dt id="arg-screen-n-sigma">screen_n_sigma<a class="anchor" aria-label="anchor" href="#arg-screen-n-sigma"></a></dt>
@@ -216,9 +226,12 @@ Default: <code>0.5</code>.</p></dd>
 <dt id="arg-n-cores">n_cores<a class="anchor" aria-label="anchor" href="#arg-n-cores"></a></dt>
 <dd><p>Positive integer. Number of cores for a parallel search
 through <code>optimParallel</code>. Default: <code>NULL</code> (serial). With
-<code>start_strategy = "screen"</code>, the short screening searches also use these
-cores. Parallel searches help most with many covariates or slow model
-fits. When <code>n_cores &gt; 1</code>, <code>multiScale_optim()</code> checks
+<code>start_strategy = "grid"</code>, the grid is also evaluated on these cores, and
+with <code>start_strategy = "screen"</code>, the short screening searches also use
+them. Parallel searches help most with many covariates or slow model
+fits. Each worker refits the model once before searching and must
+reproduce the main R session's log-likelihood (see "Speed up the
+search"). When <code>n_cores &gt; 1</code>, <code>multiScale_optim()</code> checks
 <code><a href="estimate_multiscale_ram.html">estimate_multiscale_ram()</a></code> and stops before screening or creating
 workers if the requested workers exceed its conservative RAM-based limit.
 Use <code>n_cores = 1</code> for a serial search, or rebuild the inputs with
@@ -318,7 +331,9 @@ into one covariate value per survey point. Its scale, sigma, sets how fast
 the weights decline with distance (see <a href="multiScaleR-kernels.html">multiScaleR-kernels</a>). The default
 refit backend proposes sigma values (and shape values for <code>"expow"</code>),
 recomputes the kernel-weighted covariates, refits <code>fitted_mod</code>, and keeps
-the values that maximize the log-likelihood. Standard errors come from the
+the values that maximize the log-likelihood. By default it starts from the
+best point of a coarse grid of sigma values and searches on the log scale
+of sigma (see "Choose starting values"). Standard errors come from the
 Hessian of this outer search. Hard-radius covariates have no Hessian
 standard error because their likelihood changes in steps. Profile
 likelihood intervals are available with <code>summary(fit, profile = TRUE)</code> or
@@ -328,10 +343,12 @@ backend.</p>
     <div class="section level2">
     <h2 id="read-the-warnings">Read the warnings<a class="anchor" aria-label="anchor" href="#read-the-warnings"></a></h2>
     <p><code>multiScale_optim()</code> prints a warning, and records a code in
-<code>warn_message</code>, in three situations:</p><ul><li><p><strong>The scale approaches <code>max_D</code>.</strong> The estimate is near or beyond the
-search extent, so the true scale may be larger. Rebuild the inputs with
-<code><a href="kernel_prep.html">kernel_prep()</a></code> using at least the suggested <code>max_D</code>, which is also stored
-in <code>fit$next_run$max_D</code>, and refit.</p></li>
+<code>warn_message</code>, in three situations:</p><ul><li><p><strong>The scale is more than half of <code>max_D</code>.</strong> For a named covariate, the
+distance holding 90% of the kernel weight along a line (or the hard
+radius) exceeds <code>max_D / 2</code>. Cells beyond <code>max_D</code> are not used, so the
+estimate may depend on <code>max_D</code>. Rebuild the inputs with <code><a href="kernel_prep.html">kernel_prep()</a></code>
+using at least the suggested <code>max_D</code>, which is also stored in
+<code>fit$next_run$max_D</code>, refit, and check that the estimate is stable.</p></li>
 <li><p><strong>A sigma standard error is at least half its estimate.</strong> The scale is
 poorly determined. Assess whether the covariate is meaningful in your
 analysis and interpret it with caution.</p></li>
@@ -343,35 +360,51 @@ the exponential power kernel suits your data.</p></li>
     </div>
     <div class="section level2">
     <h2 id="choose-starting-values">Choose starting values<a class="anchor" aria-label="anchor" href="#choose-starting-values"></a></h2>
-    <p>With <code>start_strategy = "screen"</code> and <code>par = NULL</code>, <code>multiScale_optim()</code>
-first scouts the sigma range with one-dimensional, log-spaced scans of each
-covariate. It then tests a few jittered starts with short searches that skip
-the Hessian. The marginal scans are serial, but the short searches use
-<code>n_cores</code> when you request a parallel search. Screening only chooses one
-starting vector for the single full search. On Windows those parallel
-screening searches use PSOCK workers, so the serialization advice under
-"Speed up the search" applies to them too. Call <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> before
-<code>multiScale_optim()</code> for reproducible screened starts.</p>
+    <p>By default (<code>start_strategy = "grid"</code> and <code>par = NULL</code>), the refit backend
+first evaluates the log-likelihood at a coarse log-spaced grid of sigma
+values between <code>min_D</code> and <code>max_D</code>: 7 values for one scale, 5 per scale for
+two or three, and a scan of 7 values per scale for four or more. The search
+starts from the best of these points, works on the logarithm of sigma, and
+limits its first step so that no sigma changes by more than about 35%.
+<code>diagnostics(fit)$start_grid</code> stores the grid and its log-likelihoods, which
+also show whether other parts of the sigma range fit nearly as well. In a
+simulation with one or two Gaussian scales, a single start ended more than
+0.5 log-likelihood units below the best optimum in 5.4% of fits and the grid
+start in 0.9%, with about the same number of refits.</p>
+<p><code>start_strategy = "single"</code> starts every scale at 0.275 times <code>max_D</code> and
+searches on sigma itself, as does a supplied <code>par</code>. Models that optimize the
+radius of a landscape metric or an unweighted surface metric keep this
+single start by default, because their stepped likelihood does not suit the
+grid. Request <code>start_strategy = "screen"</code> there when two runs disagree.
+Screening scans each covariate's sigma range and tests a few jittered starts
+with short searches (on <code>n_cores</code> workers when requested) to choose one
+starting vector. Call <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> first for reproducible screened starts.</p>
 <p>To continue from an earlier fit, rebuild the inputs with <code>fit$next_run$max_D</code>
-and pass <code>fit$next_run$start_par</code> as <code>par</code>. Those starts are scaled to that
-<code>max_D</code>.</p>
+and pass <code>fit$next_run$start_par</code> as <code>par</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="speed-up-the-search">Speed up the search<a class="anchor" aria-label="anchor" href="#speed-up-the-search"></a></h2>
-    <p>When <code><a href="kernel_prep.html">kernel_prep()</a></code> was run with <code>bin = TRUE</code> (the default),
-kernel-weighted covariates are computed from precomputed distance-binned
-summaries instead of every buffer cell at each evaluation. The cost of an
-evaluation then no longer depends on <code>max_D</code>, which usually speeds the
-search by an order of magnitude or more for large buffers, with a
-negligible binning approximation. Inputs created with
-<code>store_cell_data = FALSE</code> (lean mode) carry only the binned summaries; they
-still optimize, profile, and refit normally. Landscape-metric covariates
-always use the exact per-cell path and so need the cell-level data.</p>
-<p>For a parallel search, fit the starting model with fully
-namespace-qualified functions so that its call serializes cleanly to the
-workers. For example, fit a negative binomial model as
-<code>fitted_mod &lt;- MASS::glm.nb(y ~ x, data = df)</code> rather than relying on an
-attached package.</p>
+    <p>With <code>bin = TRUE</code> in <code><a href="kernel_prep.html">kernel_prep()</a></code> (the default), kernel-weighted
+covariates come from distance-binned summaries, so an evaluation no longer
+depends on <code>max_D</code>, which usually speeds the search by an order of magnitude
+for large buffers. Lean inputs (<code>store_cell_data = FALSE</code>) carry only those
+summaries and still optimize, profile, and refit normally. Landscape-metric
+covariates need the cell-level data.</p>
+<p>A parallel search sends each worker one copy of the data its refits need,
+and every worker refits the model once before the search starts.
+<code>multiScale_optim()</code> stops if a worker fails or disagrees with the main R
+session. PSOCK workers, always used on Windows, start without the objects in
+your R session, so the model's fitting call must not name them. Write such
+inputs into the call, for example
+<code>eval(bquote(glmmTMB::glmmTMB(.(fml), data = md, family = .(fam))))</code>, use
+namespace-qualified functions such as <code><a href="https://rdrr.io/pkg/MASS/man/glm.nb.html" class="external-link">MASS::glm.nb()</a></code>, or use
+<code>n_cores = 1</code>.</p>
+<p>Leave some processors idle when you refit <code>glmmTMB</code> models. On a Windows
+laptop with 20 logical processors, <code>glmmTMB</code> refits ran 5 to 300 times
+slower once every logical processor was busy, against about twice as slow
+for <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>. Keep <code>n_cores</code>, plus any other R jobs, below
+<code><a href="https://rdrr.io/r/parallel/detectCores.html" class="external-link">parallel::detectCores()</a></code>. <code><a href="estimate_multiscale_ram.html">estimate_multiscale_ram()</a></code> reports a CPU-based
+limit in <code>max_cores_by_cpu</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="fit-unmarked-models-with-repeated-sites">Fit unmarked models with repeated sites<a class="anchor" aria-label="anchor" href="#fit-unmarked-models-with-repeated-sites"></a></h2>
@@ -512,6 +545,7 @@ examples.</p></div>
 <span class="r-in"><span>                            kernel_inputs <span class="op">=</span> <span class="va">kernel_inputs</span>,</span></span>
 <span class="r-in"><span>                            par <span class="op">=</span> <span class="cn">NULL</span>,</span></span>
 <span class="r-in"><span>                            n_cores <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Choosing the start from a coarse grid of 25 sigma points.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Optimization complete</span>
@@ -521,8 +555,10 @@ examples.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Coefficient uncertainty still conditions on the selected kernels.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> WARNING!!!</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect approaches or exceeds the current search extent.</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Consider increasing </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> in `kernel_prep` to &gt;=</span><span style="color: #00BB00; font-weight: bold;">16.44</span><span style="color: #BB0000;"> to ensure accurate estimation of scale.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect is more than half of max_D (5) for: r1 (3.76), r2 (8.22). </span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Cells beyond max_D are not used, so the estimate may depend on max_D.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Refit with </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> &gt;= 16.44 in `kernel_prep()` and check that the estimate is stable.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
@@ -549,13 +585,16 @@ examples.</p></div>
 <span class="r-in"><span><span class="co">## Optimize scale</span></span></span>
 <span class="r-in"><span><span class="va">opt</span> <span class="op">&lt;-</span> <span class="fu">multiScale_optim</span><span class="op">(</span>fitted_mod <span class="op">=</span> <span class="va">mod</span>,</span></span>
 <span class="r-in"><span>                        kernel_inputs <span class="op">=</span> <span class="va">kernel_inputs</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Choosing the start from a coarse grid of 7 sigma points.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Optimization complete</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> WARNING!!!</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect approaches or exceeds the current search extent.</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Consider increasing </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> in `kernel_prep` to &gt;=</span><span style="color: #00BB00; font-weight: bold;">250.56</span><span style="color: #BB0000;"> to ensure accurate estimation of scale.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect is more than half of max_D (250) for: hab (125.28). </span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Cells beyond max_D are not used, so the estimate may depend on max_D.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Refit with </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> &gt;= 250.56 in `kernel_prep()` and check that the estimate is stable.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
@@ -571,8 +610,8 @@ examples.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ***** Optimized Scale of Effect *****</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE     2.5%    97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16637 9.567451 57.09847 95.23428</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE    2.5%    97.5%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16573 9.567268 57.0982 95.23327</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ==================================== </span>
@@ -586,7 +625,7 @@ examples.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1D, along a line through the point (comparison):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Mean  2.5%  97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> hab 125.28 93.92 156.65</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> hab 125.28 93.92 156.64</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ==================================== </span>
@@ -614,8 +653,10 @@ examples.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> WARNING!!!</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect approaches or exceeds the current search extent. </span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Consider increasing </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> in `kernel_prep` to &gt;= 250.56 to ensure accurate estimation of scale.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect is more than half of max_D (250) for: hab (125.28). </span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Cells beyond max_D are not used, so the estimate may depend on max_D.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Refit with </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> &gt;= 250.56 in `kernel_prep()` and check that the estimate is stable.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -623,7 +664,7 @@ examples.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Recommended `max_D`: 250.56</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Recommended starting `sigma` values:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      hab </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76.16637 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76.16573 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Action:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Refit from the optimized parameters and address the flagged diagnostics. </span>
@@ -667,13 +708,16 @@ examples.</p></div>
 <span class="r-in"><span><span class="va">opt_custom</span> <span class="op">&lt;-</span> <span class="fu">multiScale_optim</span><span class="op">(</span>fitted_mod <span class="op">=</span> <span class="va">mod</span>,</span></span>
 <span class="r-in"><span>                               kernel_inputs <span class="op">=</span> <span class="va">kernel_inputs</span>,</span></span>
 <span class="r-in"><span>                               refit_fn <span class="op">=</span> <span class="va">refit_glm</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Choosing the start from a coarse grid of 7 sigma points.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Optimization complete</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> WARNING!!!</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect approaches or exceeds the current search extent.</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Consider increasing </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> in `kernel_prep` to &gt;=</span><span style="color: #00BB00; font-weight: bold;">250.56</span><span style="color: #BB0000;"> to ensure accurate estimation of scale.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect is more than half of max_D (250) for: hab (125.28). </span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Cells beyond max_D are not used, so the estimate may depend on max_D.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Refit with </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> &gt;= 250.56 in `kernel_prep()` and check that the estimate is stable.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>

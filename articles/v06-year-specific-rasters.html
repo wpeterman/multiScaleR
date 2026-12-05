@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -239,10 +239,12 @@ used, and the table confirms 50 observations per year.</p>
 outside the cleared square, because the neighborhood around the point
 can still reach into it. Set <code>max_D</code> beyond any plausible
 scale of effect, as you would in <code><a href="../reference/kernel_prep.html">kernel_prep()</a></code>.
-<code>store_cell_data = FALSE</code> keeps the prepared object small
-when every landscape covariate is a kernel-weighted mean. Landscape and
-surface metrics need the individual cell values, and the function keeps
-them whatever you set.</p>
+<code>store_cell_data = FALSE</code> keeps the prepared object small,
+and prepares it faster, when every landscape covariate is a
+kernel-weighted mean. Each observation’s cells are binned as they are
+read from its year’s map. Landscape and surface metrics need the
+individual cell values, and the function keeps them whatever you
+set.</p>
 <p>The points here differ between years. When you survey the same site
 in several years, give each survey its own row with the same coordinates
 and its own year label, and choose a response model that accounts for
@@ -287,9 +289,9 @@ the observations, fit a starting model, and pass both to
 <tr class="odd">
 <td align="left">sigma, habitat (m)</td>
 <td align="right">250.0</td>
-<td align="right">236.02</td>
-<td align="right">141.31</td>
-<td align="right">330.74</td>
+<td align="right">236.01</td>
+<td align="right">141.30</td>
+<td align="right">330.73</td>
 </tr>
 <tr class="even">
 <td align="left">effect of habitat</td>

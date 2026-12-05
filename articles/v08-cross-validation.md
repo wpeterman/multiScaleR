@@ -242,6 +242,21 @@ the predicted mean. The negative log score judges the whole predicted
 distribution, so it also penalizes a model that is too confident. A
 score means little alone and becomes useful when you compare candidates.
 
+For a Gaussian response,
+[`cross_validate()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate.md)
+and
+[`cross_validate_glm()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_glm.md)
+record only `rmse` and `mae` unless you ask for the log score with
+`metrics = c("rmse", "mae", "neg_log_score")`. Each fold then scores its
+held-out rows with a normal density whose standard deviation comes from
+that fold’s training fit, so the score judges the spread of the response
+as well as its mean. Compare such scores only with other Gaussian
+results. The choice of score can matter for the scale of effect itself.
+In multiscale occupancy models of King Rails, choosing models by their
+out-of-sample log score gave sizable gains in held-out prediction over
+choosing them by DIC or WAIC, which often picked covariates and scales
+of effect that predicted poorly (Stevens and Conway 2019).
+
 The result also stores what each fold estimated.
 
 ``` r
@@ -455,8 +470,8 @@ curve_cv$complete
 cv_tab(list(linear = cv, curved = curve_cv),
        metric = "rmse")[, c("Modnames", "Rank", "Score", "Delta")]
 #>   Modnames Rank    Score     Delta
-#> 1   curved    1 1.502297 0.0000000
-#> 2   linear    2 1.620410 0.1181136
+#> 1   curved    1 1.502206 0.0000000
+#> 2   linear    2 1.620410 0.1182046
 ```
 
 **How to read this output:** The first run fails in every fold and
@@ -869,3 +884,10 @@ cv_tab(list(habitat = habitat_new, intercept = intercept_new),
 - The help page
   [`?"multiScaleR-glossary"`](https://wpeterman.github.io/multiScaleR/reference/multiScaleR-glossary.md)
   defines the terms used in these vignettes.
+
+## References
+
+Stevens, B. S., & Conway, C. J. (2019). Predicting species
+distributions: unifying model selection and scale optimization for
+multi-scale occupancy models. *Ecosphere*, 10(5), e02748.
+<https://doi.org/10.1002/ecs2.2748>

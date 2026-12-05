@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -69,6 +69,37 @@
       <small>Source: <a href="https://github.com/wpeterman/multiScaleR/blob/master/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.2.0" id="multiscaler-120">multiScaleR 1.2.0<a class="anchor" aria-label="anchor" href="#multiscaler-120"></a></h2>
+<ul><li><p><code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> now starts smooth-kernel refit searches from the best point of a coarse grid of sigma values (<code>start_strategy = "grid"</code>). In simulations, missed optima fell from 5.4% to 0.9% of fits.</p></li>
+<li><p>The grid-start refit search restarts once from its solution when L-BFGS-B stops with a line-search error (code 51 or 52), as <code><a href="../reference/multiScale_joint.html">multiScale_joint()</a></code> does, and reports convergence when the restart cannot lower the objective.</p></li>
+<li><p><code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> now flags a search that returns its start because refits next to it failed (<code>start_stall</code> reason <code>"refit_failed_near_start"</code>), for supplied <code>par</code> too; such fits no longer say “The estimates stand”.</p></li>
+<li><p>A screened or grid start that stays on a search bound, because the best fit lies there, is no longer reported as a stalled search.</p></li>
+<li><p>The <code>max_D</code> warning names each covariate that triggered it and the distance compared with <code>max_D</code>, in <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>, <code><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary()</a></code>, and verbose <code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> output, and explains the check. The covariate names had been dropped, so <code>diagnostics(fit)$max_distance$variables</code> was empty.</p></li>
+<li><p><code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> warns when a supplied <code>par</code> lies outside the refit search range. Such a start, for example a sigma in map units instead of sigma / <code>max_D</code>, was silently moved to the nearest bound.</p></li>
+<li><p><code><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary()</a></code> of joint Laplace and uncorrected marginal Laplace fits marks group SDs and the NB2 size as exploratory (<code>group_sd_caution</code>, <code>dispersion_caution</code>). Their intervals rarely held the true values.</p></li>
+<li><p><code>multiScale_bayes(method = "laplace")</code> warns when a scale formula has a random intercept, because joint Laplace overstated between-group scale SDs.</p></li>
+<li><p>Scale group labels show numeric covariates to three significant digits, as in <code>trait=-0.671, species=sp01</code>.</p></li>
+<li><p>New experimental <code><a href="../reference/profile_predict.html">profile_predict()</a></code> gives confidence limits for predictions, at points or across a raster, that include uncertainty in the kernel scales.</p></li>
+<li><p><code><a href="../reference/profile_sigma.html">profile_sigma()</a></code> gains <code>method = "profile"</code>, which refits the other scales at each value, plus <code>refine</code> and <code>level</code>. On the analytic backends it returns an exact <code>slope</code>, which <code><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot()</a></code> uses to draw a smooth curve.</p></li>
+<li><p>New experimental <code><a href="../reference/profile_sigma_pair.html">profile_sigma_pair()</a></code> maps the joint region of two scales, such as two copies of one landscape layer.</p></li>
+<li><p><code><a href="../reference/simulate_bayes_prior.html">simulate_bayes_prior()</a></code> gains <code>return_parameters</code>, which keeps the parameter values behind each simulated data set for calibration checks.</p></li>
+<li><p><code><a href="../reference/cross_validate.html">cross_validate()</a></code> and <code><a href="../reference/cross_validate_glm.html">cross_validate_glm()</a></code> can score Gaussian fits with <code>metrics = "neg_log_score"</code>.</p></li>
+<li><p>Every cross-validation function accepts lean inputs prepared with the new <code>kernel_prep(bin_domain = "envelope")</code>, with the same results as inputs that keep their cells.</p></li>
+<li><p><code>summary(fit, profile = TRUE)</code> reports an <code>NA</code> limit labeled <code>"profile-unresolved"</code> instead of a limit next to a failed refit, and a failed <code><a href="../reference/profile_sigma.html">profile_sigma()</a></code> slice value is <code>NA</code>.</p></li>
+<li><p><code><a href="../reference/multiScale_joint.html">multiScale_joint()</a></code> profile limits bound the region around the estimate, and a new <code>disconnected</code> column flags a second supported region.</p></li>
+<li><p>Parallel searches, profiles, and raster predictions send each worker one copy of the data it needs (70 MB instead of 210 MB in one test), and stop with an error when a worker cannot refit the model.</p></li>
+<li><p>Lean <code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> (<code>store_cell_data = FALSE</code>) bins cells as it reads the raster: 1,000 points took 6 s instead of 79 s and 1.3 GB instead of 5.9 GB in one test, with identical bins.</p></li>
+<li><p><code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> and <code><a href="../reference/kernel_prep_by_group.html">kernel_prep_by_group()</a></code> also read the raster grid directly when they keep the cell data: 1,000 points took 1.9 s instead of 9.8 s in one test. The returned objects match, apart from last-digit rounding in the starting covariates on some platforms.</p></li>
+<li><p>multiScaleR no longer depends on dplyr, which only unreachable code in <code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> used.</p></li>
+<li><p><code><a href="../reference/kernel_scale.raster.html">kernel_scale.raster()</a></code> maps Gaussian kernel means with <code><a href="https://rspatial.github.io/terra/reference/focal.html" class="external-link">terra::focal()</a></code>, 8 to 22 times faster, and its FFT is faster for other kernels and metrics. Values agree to rounding error.</p></li>
+<li><p>Profile limits reuse repeated refits and start from nearby solutions, with identical limits and up to about 80% fewer likelihood evaluations.</p></li>
+<li><p><code><a href="../reference/plot.multiScaleR.html">plot.multiScaleR()</a></code> draws its interval band once instead of 200 times.</p></li>
+<li><p><code><a href="../articles/v09-estimates-and-intervals.html">vignette("v09-estimates-and-intervals")</a></code> shows profiles for correlated layers and how to test two scales for one layer.</p></li>
+<li><p><code><a href="../articles/v11-spatial-fields.html">vignette("v11-spatial-fields")</a></code> reports how often field-fit intervals held the truth, and that a field does not protect a broad-scale kernel coefficient from an unmeasured driver.</p></li>
+<li><p><code><a href="../articles/v13-bayesian-scales.html">vignette("v13-bayesian-scales")</a></code> adds experimental community models with a trait trend in species’ scales, and <code><a href="../articles/v15-bayesian-computation.html">vignette("v15-bayesian-computation")</a></code> reports simulation-based calibration of each method.</p></li>
+<li><p><code><a href="../reference/cross_validate.html">?cross_validate</a></code> notes that held-out scores rank kernel families at about chance. <code><a href="../reference/multiScaleR-kernels.html">?"multiScaleR-kernels"</a></code> explains ring weights and a sigma that follows <code>max_D</code>. <code><a href="../reference/multiScale_optim.html">?multiScale_optim</a></code> advises spare processors for <code>glmmTMB</code>.</p></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.1.1" id="multiscaler-111">multiScaleR 1.1.1<a class="anchor" aria-label="anchor" href="#multiscaler-111"></a></h2>
 <ul><li><p><code><a href="../reference/fit_gdr_response_field.html">fit_gdr_response_field()</a></code> no longer stops with “provider … changed” when unmarked keeps its source (as with <code>R_KEEP_PKG_SOURCE=yes</code>): the fingerprint of <code><a href="https://ecoverseR.github.io/unmarked/reference/gdistremoval.html" class="external-link">unmarked::gdistremoval()</a></code> now hashes its deparsed code.</p></li>

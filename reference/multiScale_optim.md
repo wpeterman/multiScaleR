@@ -91,24 +91,36 @@ multiScale_optim(
   of optimized covariates, or twice that for `kernel = "expow"`, where
   the shape values follow the sigma values. The `"expow"` layout keeps
   one shape position per optimized covariate, including hard radii,
-  which ignore it; give a finite positive placeholder there.
+  which ignore it; give a finite positive placeholder there. On the
+  refit backend, a supplied `par` replaces the automatic start, and the
+  search then runs as with `start_strategy = "single"`. Each scaled
+  sigma must lie between `min_D / max_D` and 1, and each shape between
+  0.75 and 50. The refit backend warns about a value outside that range
+  and starts the search from the nearest bound. The analytic backends
+  stop with an error.
 
 - start_strategy:
 
-  Character. How to choose starting values when `par = NULL`. `"single"`
-  uses one shared default start. `"screen"` runs a cheap prescreen of
-  sigma values and a few short searches before the one full search (see
-  "Choose starting values" below). The default, `NULL`, uses `"screen"`
-  when `kernel_inputs` was prepared with `kernel = "fixed"` and the
-  backend is `"refit"` without a `radius_grid`, and `"single"`
-  otherwise. Under a fixed kernel every optimized scale is a hard
-  radius, and a gradient search cannot leave a single start on that
-  stepped likelihood. A refit search that returns its starting values
-  gives a warning and records `start_stall` in
+  Character. How to choose starting values when `par = NULL`. `"grid"`
+  evaluates the log-likelihood at a coarse grid of sigma values, starts
+  from the best one, and searches on the log scale of sigma. `"single"`
+  starts every scale at one shared default value and searches on the
+  scale of sigma itself, as earlier versions did by default. `"screen"`
+  runs a cheap prescreen of sigma values and a few short searches before
+  the one full search. "Choose starting values" below describes each.
+  The default, `NULL`, uses `"grid"` on the refit backend when every
+  optimized scale is a smooth kernel bandwidth and no `radius_grid` is
+  given, `"screen"` when `kernel = "fixed"`, and `"single"` otherwise,
+  including models that optimize the radius of a landscape metric or an
+  unweighted surface metric. Under a fixed kernel every optimized scale
+  is a hard radius, and a gradient search cannot leave a single start on
+  that stepped likelihood. A refit search that returns its starting
+  values gives a warning and records `start_stall` in
   [`diagnostics()`](https://wpeterman.github.io/multiScaleR/reference/diagnostics.md).
   The analytic backends (`"profile_glm"`, `"joint_nb2"`,
-  `"conditional_logit"`) run their own multi-start search and accept
-  only `"single"`; set their starts with `profile_control`.
+  `"joint_mixed"`, `"conditional_logit"`) run their own multi-start
+  search and accept only `"single"`; set their starts with
+  `profile_control`.
 
 - screen_n_sigma:
 
@@ -136,9 +148,12 @@ multiScale_optim(
 
   Positive integer. Number of cores for a parallel search through
   `optimParallel`. Default: `NULL` (serial). With
-  `start_strategy = "screen"`, the short screening searches also use
-  these cores. Parallel searches help most with many covariates or slow
-  model fits. When `n_cores > 1`, `multiScale_optim()` checks
+  `start_strategy = "grid"`, the grid is also evaluated on these cores,
+  and with `start_strategy = "screen"`, the short screening searches
+  also use them. Parallel searches help most with many covariates or
+  slow model fits. Each worker refits the model once before searching
+  and must reproduce the main R session's log-likelihood (see "Speed up
+  the search"). When `n_cores > 1`, `multiScale_optim()` checks
   [`estimate_multiscale_ram()`](https://wpeterman.github.io/multiScaleR/reference/estimate_multiscale_ram.md)
   and stops before screening or creating workers if the requested
   workers exceed its conservative RAM-based limit. Use `n_cores = 1` for
@@ -251,7 +266,9 @@ fast the weights decline with distance (see
 [multiScaleR-kernels](https://wpeterman.github.io/multiScaleR/reference/multiScaleR-kernels.md)).
 The default refit backend proposes sigma values (and shape values for
 `"expow"`), recomputes the kernel-weighted covariates, refits
-`fitted_mod`, and keeps the values that maximize the log-likelihood.
+`fitted_mod`, and keeps the values that maximize the log-likelihood. By
+default it starts from the best point of a coarse grid of sigma values
+and searches on the log scale of sigma (see "Choose starting values").
 Standard errors come from the Hessian of this outer search. Hard-radius
 covariates have no Hessian standard error because their likelihood
 changes in steps. Profile likelihood intervals are available with
@@ -265,12 +282,13 @@ gives the rules for each backend.
 `multiScale_optim()` prints a warning, and records a code in
 `warn_message`, in three situations:
 
-- **The scale approaches `max_D`.** The estimate is near or beyond the
-  search extent, so the true scale may be larger. Rebuild the inputs
-  with
+- **The scale is more than half of `max_D`.** For a named covariate, the
+  distance holding 90% of the kernel weight along a line (or the hard
+  radius) exceeds `max_D / 2`. Cells beyond `max_D` are not used, so the
+  estimate may depend on `max_D`. Rebuild the inputs with
   [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
   using at least the suggested `max_D`, which is also stored in
-  `fit$next_run$max_D`, and refit.
+  `fit$next_run$max_D`, refit, and check that the estimate is stable.
 
 - **A sigma standard error is at least half its estimate.** The scale is
   poorly determined. Assess whether the covariate is meaningful in your
@@ -286,40 +304,63 @@ Supply different starts with `par`, or use `start_strategy = "screen"`.
 
 ## Choose starting values
 
-With `start_strategy = "screen"` and `par = NULL`, `multiScale_optim()`
-first scouts the sigma range with one-dimensional, log-spaced scans of
-each covariate. It then tests a few jittered starts with short searches
-that skip the Hessian. The marginal scans are serial, but the short
-searches use `n_cores` when you request a parallel search. Screening
-only chooses one starting vector for the single full search. On Windows
-those parallel screening searches use PSOCK workers, so the
-serialization advice under "Speed up the search" applies to them too.
-Call [`set.seed()`](https://rdrr.io/r/base/Random.html) before
-`multiScale_optim()` for reproducible screened starts.
+By default (`start_strategy = "grid"` and `par = NULL`), the refit
+backend first evaluates the log-likelihood at a coarse log-spaced grid
+of sigma values between `min_D` and `max_D`: 7 values for one scale, 5
+per scale for two or three, and a scan of 7 values per scale for four or
+more. The search starts from the best of these points, works on the
+logarithm of sigma, and limits its first step so that no sigma changes
+by more than about 35%. `diagnostics(fit)$start_grid` stores the grid
+and its log-likelihoods, which also show whether other parts of the
+sigma range fit nearly as well. In a simulation with one or two Gaussian
+scales, a single start ended more than 0.5 log-likelihood units below
+the best optimum in 5.4% of fits and the grid start in 0.9%, with about
+the same number of refits.
+
+`start_strategy = "single"` starts every scale at 0.275 times `max_D`
+and searches on sigma itself, as does a supplied `par`. Models that
+optimize the radius of a landscape metric or an unweighted surface
+metric keep this single start by default, because their stepped
+likelihood does not suit the grid. Request `start_strategy = "screen"`
+there when two runs disagree. Screening scans each covariate's sigma
+range and tests a few jittered starts with short searches (on `n_cores`
+workers when requested) to choose one starting vector. Call
+[`set.seed()`](https://rdrr.io/r/base/Random.html) first for
+reproducible screened starts.
 
 To continue from an earlier fit, rebuild the inputs with
-`fit$next_run$max_D` and pass `fit$next_run$start_par` as `par`. Those
-starts are scaled to that `max_D`.
+`fit$next_run$max_D` and pass `fit$next_run$start_par` as `par`.
 
 ## Speed up the search
 
-When
+With `bin = TRUE` in
 [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
-was run with `bin = TRUE` (the default), kernel-weighted covariates are
-computed from precomputed distance-binned summaries instead of every
-buffer cell at each evaluation. The cost of an evaluation then no longer
-depends on `max_D`, which usually speeds the search by an order of
-magnitude or more for large buffers, with a negligible binning
-approximation. Inputs created with `store_cell_data = FALSE` (lean mode)
-carry only the binned summaries; they still optimize, profile, and refit
-normally. Landscape-metric covariates always use the exact per-cell path
-and so need the cell-level data.
+(the default), kernel-weighted covariates come from distance-binned
+summaries, so an evaluation no longer depends on `max_D`, which usually
+speeds the search by an order of magnitude for large buffers. Lean
+inputs (`store_cell_data = FALSE`) carry only those summaries and still
+optimize, profile, and refit normally. Landscape-metric covariates need
+the cell-level data.
 
-For a parallel search, fit the starting model with fully
-namespace-qualified functions so that its call serializes cleanly to the
-workers. For example, fit a negative binomial model as
-`fitted_mod <- MASS::glm.nb(y ~ x, data = df)` rather than relying on an
-attached package.
+A parallel search sends each worker one copy of the data its refits
+need, and every worker refits the model once before the search starts.
+`multiScale_optim()` stops if a worker fails or disagrees with the main
+R session. PSOCK workers, always used on Windows, start without the
+objects in your R session, so the model's fitting call must not name
+them. Write such inputs into the call, for example
+`eval(bquote(glmmTMB::glmmTMB(.(fml), data = md, family = .(fam))))`,
+use namespace-qualified functions such as
+[`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html), or use
+`n_cores = 1`.
+
+Leave some processors idle when you refit `glmmTMB` models. On a Windows
+laptop with 20 logical processors, `glmmTMB` refits ran 5 to 300 times
+slower once every logical processor was busy, against about twice as
+slow for [`glm()`](https://rdrr.io/r/stats/glm.html). Keep `n_cores`,
+plus any other R jobs, below
+[`parallel::detectCores()`](https://rdrr.io/r/parallel/detectCores.html).
+[`estimate_multiscale_ram()`](https://wpeterman.github.io/multiScaleR/reference/estimate_multiscale_ram.md)
+reports a CPU-based limit in `max_cores_by_cpu`.
 
 ## Fit unmarked models with repeated sites
 
@@ -490,6 +531,7 @@ opt_mod <- multiScale_optim(fitted_mod = mod1,
                             kernel_inputs = kernel_inputs,
                             par = NULL,
                             n_cores = NULL)
+#> Choosing the start from a coarse grid of 25 sigma points.
 #> 
 #> 
 #> Optimization complete
@@ -499,8 +541,10 @@ opt_mod <- multiScale_optim(fitted_mod = mod1,
 #> Coefficient uncertainty still conditions on the selected kernels.
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent.
-#>  Consider increasing max_D in `kernel_prep` to >=16.44 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (5) for: r1 (3.76), r2 (8.22). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 16.44 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 
@@ -527,13 +571,16 @@ mod <- glm(y ~ hab,
 ## Optimize scale
 opt <- multiScale_optim(fitted_mod = mod,
                         kernel_inputs = kernel_inputs)
+#> Choosing the start from a coarse grid of 7 sigma points.
 #> 
 #> 
 #> Optimization complete
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent.
-#>  Consider increasing max_D in `kernel_prep` to >=250.56 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (250) for: hab (125.28). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 250.56 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 
@@ -549,8 +596,8 @@ summary(opt)
 #> 
 #> ***** Optimized Scale of Effect *****
 #> 
-#>         Mean       SE     2.5%    97.5%
-#> hab 76.16637 9.567451 57.09847 95.23428
+#>         Mean       SE    2.5%    97.5%
+#> hab 76.16573 9.567268 57.0982 95.23327
 #> 
 #> 
 #>   ==================================== 
@@ -564,7 +611,7 @@ summary(opt)
 #> 
 #> 1D, along a line through the point (comparison):
 #>       Mean  2.5%  97.5%
-#> hab 125.28 93.92 156.65
+#> hab 125.28 93.92 156.64
 #> 
 #> 
 #>   ==================================== 
@@ -592,8 +639,10 @@ summary(opt)
 #> 
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent. 
-#>  Consider increasing max_D in `kernel_prep` to >= 250.56 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (250) for: hab (125.28). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 250.56 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 #> 
@@ -601,7 +650,7 @@ summary(opt)
 #> Recommended `max_D`: 250.56
 #> Recommended starting `sigma` values:
 #>      hab 
-#> 76.16637 
+#> 76.16573 
 #> 
 #> Action:
 #> Refit from the optimized parameters and address the flagged diagnostics. 
@@ -645,13 +694,16 @@ refit_glm <- function(model, data, context) {
 opt_custom <- multiScale_optim(fitted_mod = mod,
                                kernel_inputs = kernel_inputs,
                                refit_fn = refit_glm)
+#> Choosing the start from a coarse grid of 7 sigma points.
 #> 
 #> 
 #> Optimization complete
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent.
-#>  Consider increasing max_D in `kernel_prep` to >=250.56 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (250) for: hab (125.28). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 250.56 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 

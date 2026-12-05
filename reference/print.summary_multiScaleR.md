@@ -64,8 +64,8 @@ print(s, dimension = "1d")   # line-based distances first
 #> 
 #> ***** Optimized Scale of Effect *****
 #> 
-#>         Mean       SE     2.5%    97.5%
-#> hab 76.16637 9.567451 57.09847 95.23428
+#>         Mean       SE    2.5%    97.5%
+#> hab 76.16573 9.567268 57.0982 95.23327
 #> 
 #> 
 #>   ==================================== 
@@ -75,7 +75,7 @@ print(s, dimension = "1d")   # line-based distances first
 #> 
 #> 1D, along a line through the point (selected):
 #>       Mean  2.5%  97.5%
-#> hab 125.28 93.92 156.65
+#> hab 125.28 93.92 156.64
 #> 
 #> 2D, radius of the circle for the ideal untruncated kernel (comparison):
 #>       Mean   2.5%  97.5%
@@ -107,8 +107,10 @@ print(s, dimension = "1d")   # line-based distances first
 #> 
 #> 
 #>  WARNING!!!
-#>  The estimated scale of effect approaches or exceeds the current search extent. 
-#>  Consider increasing max_D in `kernel_prep` to >= 250.56 to ensure accurate estimation of scale.
+#>  The estimated scale of effect is more than half of max_D (250) for: hab (125.28). 
+#>  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.
+#>  Cells beyond max_D are not used, so the estimate may depend on max_D.
+#>  Refit with max_D >= 250.56 in `kernel_prep()` and check that the estimate is stable.
 #> 
 #> 
 #> 
@@ -116,7 +118,7 @@ print(s, dimension = "1d")   # line-based distances first
 #> Recommended `max_D`: 250.56
 #> Recommended starting `sigma` values:
 #>      hab 
-#> 76.16637 
+#> 76.16573 
 #> 
 #> Action:
 #> Refit from the optimized parameters and address the flagged diagnostics. 

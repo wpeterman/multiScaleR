@@ -47,7 +47,7 @@ keep their own intercepts and other coefficients."><meta property="og:image" con
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -231,8 +231,13 @@ clusters if smaller.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>An object of class <code>multiScaleR_joint</code>, a list with</p><ul><li><p><code>parameters</code>: estimated parameters (scales in map units, <code>kappa</code>, shared
-coefficients) with standard errors and Wald and profile-likelihood limits.</p></li>
+    <p>An object of class <code>multiScaleR_joint</code>, a list with</p><ul><li><p><code>parameters</code>: one row per estimated parameter (scales in map units,
+<code>kappa</code>, shared coefficients) with <code>estimate</code>, <code>SE</code>, and Wald limits
+(<code>wald_lower</code>, <code>wald_upper</code>). With <code>profile = TRUE</code> it adds the profile
+limits (<code>profile_lower</code>, <code>profile_upper</code>), <code>bound_limited</code> (a limit stopped
+at the search bound), and <code>disconnected</code> (the likelihood is supported again
+beyond a limit). <code>at_bound</code> marks an estimate at a search bound. See
+<strong>Profile limits</strong> in Details.</p></li>
 <li><p><code>scales</code>: the apparent scale of each covariate in each data set.</p></li>
 <li><p><code>fits</code>: named list of component <code>multiScaleR</code> fits.</p></li>
 <li><p><code>comparison</code>: log-likelihoods, parameter counts, and the likelihood-ratio
@@ -285,6 +290,21 @@ is refitted with that term replaced by a fixed offset equal to the shared
 coefficient times the covariate. The covariate is standardized with one
 center and spread pooled across the data sets, evaluated at the ecological
 scale, so the coefficient has the same meaning in every data set.</p>
+<p><strong>Profile limits.</strong> A profile-likelihood interval for one parameter holds
+the values whose joint log-likelihood, with every other parameter refitted,
+stays within half the chi-square quantile of the maximum (1.92 units for a
+95% interval). The search moves outward from the estimate on each side (on
+the log scale for sigma), locates the first crossing, and then refits once
+at that side's search bound. If the likelihood is within the cutoff again
+there, the <code>disconnected</code> column of <code>$parameters</code> is <code>TRUE</code> and a second
+region is supported, for example the common scale (<code>kappa = 0</code>) under
+<code>scales = "footprint_scaled"</code>. Compare those structures with <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>. A
+limit with <code>bound_limited = TRUE</code> is the search bound, not a confidence
+limit, so widen <code>max_D</code> (and run <code><a href="kernel_prep.html">kernel_prep()</a></code> again) before you rely on
+it. A limit is <code>NA</code> when no refit could settle it. When a refit found a
+higher likelihood than the joint fit, the function also warns, because the
+joint fit missed a better optimum. Refit with additional starts before you
+report it.</p>
 <p><strong>Component fits.</strong> <code>$fits</code> holds one <code>multiScaleR</code> object per data set at
 the jointly estimated scales, with standard errors from the joint fit. Use
 them with <code><a href="plot.multiScaleR.html">plot.multiScaleR()</a></code>, <code><a href="plot_marginal_effects.html">plot_marginal_effects()</a></code>,
@@ -343,14 +363,14 @@ an example with three surveys, shared sites, and a sampling footprint.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Joint parameters (scales in map units)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>    parameter estimate    SE 95% lower (profile) 95% upper (profile)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   sigma:bin1    63.66 12.79               42.97               96.93</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   sigma:bin1    63.66 12.79               42.98               96.93</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  sigma:cont2   175.50 51.50               92.27              429.20</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Apparent scale in each data set</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  data_set covariate  sigma    SE 95% lower (profile) 95% upper (profile)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    counts      bin1  63.66 12.79               42.97               96.93</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    counts      bin1  63.66 12.79               42.98               96.93</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>    counts     cont2 175.50 51.50               92.27              429.20</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       occ      bin1  63.66 12.79               42.97               96.93</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       occ      bin1  63.66 12.79               42.98               96.93</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       occ     cont2 175.50 51.50               92.27              429.20</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik = -137.046 (df = 8), AIC = 290.091, n = 140</span>

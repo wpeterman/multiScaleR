@@ -11,7 +11,7 @@ explains the idea in more depth."><meta property="og:image" content="https://wpe
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -160,8 +160,10 @@ distribution (a posterior, or the integral over random effects) as
 Gaussian around its peak. See
 <code><a href="../articles/v15-bayesian-computation.html">vignette("v15-bayesian-computation", package = "multiScaleR")</a></code>.</p></li>
 <li><p><strong>Lean mode</strong>: preparing inputs with <code>store_cell_data = FALSE</code>, which
-keeps only the binned summaries to save memory. It works only when every
-covariate is a kernel-weighted mean.</p></li>
+keeps only the binned summaries to save memory. Each point's cells are
+binned as they are read, so preparation is also faster. It works only
+when every covariate is a kernel-weighted mean. Cross-validation of lean
+inputs also needs <code>bin_domain = "envelope"</code> in <code><a href="kernel_prep.html">kernel_prep()</a></code>.</p></li>
 <li><p><strong>Link scale and response scale</strong>: a generalized linear model works on
 the link scale (for example log counts or log odds) and reports
 predictions on the response scale (counts or probabilities) after
@@ -180,7 +182,8 @@ parameters given the data and the priors. See <code><a href="multiScale_bayes.ht
 <li><p><strong>Profile likelihood</strong>: the log-likelihood as a function of one parameter,
 with every other parameter re-estimated at each value. Profile-likelihood
 intervals follow the shape of the likelihood instead of assuming it is
-symmetric. See <code><a href="profile_sigma.html">profile_sigma()</a></code>.</p></li>
+symmetric. See <code>summary(fit, profile = TRUE)</code>, and <code><a href="profile_sigma.html">profile_sigma()</a></code> with
+<code>method = "profile"</code>.</p></li>
 <li><p><strong>Scale of effect</strong>: the distance over which a landscape variable
 influences the response. multiScaleR estimates it as the sigma of a
 kernel, which <code><a href="kernel_dist.html">kernel_dist()</a></code> converts to an effective distance.</p></li>

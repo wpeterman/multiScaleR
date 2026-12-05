@@ -165,7 +165,10 @@ if (requireNamespace("RTMB", quietly = TRUE) &&
     requireNamespace("posterior", quietly = TRUE)) {
   example <- readRDS(system.file("extdata", "bayesian-annual-example.rds",
     package = "multiScaleR"))
-  # A joint Laplace fit of the annual model, which takes about a second
+  # A joint Laplace fit of the annual model, which takes about a second. It
+  # warns that joint Laplace overstates the between-year SD. The check
+  # below compares its annual-scale probabilities with a reweighted
+  # reference.
   fast_fit <- multiScale_bayes(count ~ habitat + factor(year) + (1 | site),
     example$inputs, example$data, scales = list(habitat = ~1 + (1 | year)),
     row_id = "site_year", family = "nbinom2",
@@ -183,6 +186,7 @@ if (requireNamespace("RTMB", quietly = TRUE) &&
   # "unresolved" means the probability was not checked, not that it is
   # close enough.
 }
+#> Warning: Joint Laplace overstated between-group SDs of log scale in simulations, so treat the group SDs and group scales of this fit (scale random terms: habitat:year) as exploratory. Use method = "sample" (NUTS) for results you report.
 #> [1] "The reference did not pass the posterior importance overlap checks."
 #>       group approximation   reference     status
 #> 1 year=2021        0.0140 0.001640765 unresolved

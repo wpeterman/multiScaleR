@@ -39,9 +39,15 @@ The default backend uses the L-BFGS-B algorithm (a bounded quasi-Newton
 search) to maximize the log-likelihood over sigma, and over shape for
 the `"expow"` kernel. At each candidate scale it refits the model, so
 the regression coefficients take their fitted values for that scale.
-Candidate scales that leave a covariate undefined at a modeled
-observation are rejected, so every candidate is compared on the same
-sample. The final `sample_size` entry of
+When every optimized scale is a smooth kernel bandwidth, it starts from
+the best point of a coarse grid of sigma values and searches on the log
+scale of sigma, which keeps it from stopping on a lesser peak of the
+likelihood; see "Choose starting values" in
+[`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md).
+`start_strategy = "single"` restores the earlier single start. Candidate
+scales that leave a covariate undefined at a modeled observation are
+rejected, so every candidate is compared on the same sample. The final
+`sample_size` entry of
 [`diagnostics()`](https://wpeterman.github.io/multiScaleR/reference/diagnostics.md)
 reports the prepared and fitted row counts. For `unmarked` data with
 repeated sites, it also reports the number of distinct prepared spatial
@@ -344,9 +350,10 @@ connected likelihood region around the selected solution. Limits that
 reach a search bound are labeled `"profile-bound-limited"` and are not
 fully resolved confidence limits.
 [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
-instead holds the other kernel parameters fixed while it reestimates the
-coefficients and NB2 dispersion. Neither is guaranteed to find
-likelihood modes the search never visited.
+holds the other kernel parameters fixed by default while it reestimates
+the coefficients and NB2 dispersion; with `method = "profile"` it
+reoptimizes them as well. Neither is guaranteed to find likelihood modes
+the search never visited.
 
 ### Compare with an ordinary GLM
 
@@ -396,9 +403,10 @@ The result's `opt_mod` is the final native `glmmTMB` fit, and
 the selected start. Narrow raw prediction data keep fixed-transform
 inputs for effect curves once the temporary refit data are gone.
 `diagnostics(fit)$joint_mixed` reports eligibility and scale-boundary
-flags. As with the analytic GLM backends, an estimate whose distance
-approaches `max_D` records the `max_distance` diagnostic and warning
-code, and `fit$next_run` suggests a follow-up `max_D` and starts.
+flags. As with the analytic GLM backends, an estimate whose distance is
+more than half of `max_D` records the `max_distance` diagnostic and
+warning code, and `fit$next_run` suggests a follow-up `max_D` and
+starts.
 
 Scale standard errors come from the joint Hessian of the selected start,
 which TMB computes for the Laplace-approximated likelihood with every
@@ -453,7 +461,7 @@ Profile limits therefore describe scale uncertainty better than the Wald
 limits, but they can still fall short of nominal coverage, as they did
 in that scenario. Each profile took a median of 2 to 5 seconds there.
 [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
-instead holds the other scales at their estimates.
+holds the other scales at their estimates unless `method = "profile"`.
 
 ## Conditional-logistic backend
 

@@ -239,6 +239,10 @@ and assess the fit.
   : Estimate scales of effect by maximum likelihood
 - [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
   : Profile Model Fit Across Sigma
+- [`profile_sigma_pair()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma_pair.md)
+  : Profile Two Scales of Effect Together
+- [`profile_predict()`](https://wpeterman.github.io/multiScaleR/reference/profile_predict.md)
+  : Confidence Limits That Include Scale Uncertainty
 - [`scale_inference()`](https://wpeterman.github.io/multiScaleR/reference/scale_inference.md)
   : Profile and Bootstrap Inference for an NB2 Scale
 - [`multiScale_joint()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_joint.md)
@@ -460,6 +464,8 @@ including spatial response fields.
   : Plot method for multiScaleR objects
 - [`plot(`*`<sigma_profile>`*`)`](https://wpeterman.github.io/multiScaleR/reference/plot.sigma_profile.md)
   : Plot a Sigma Profile
+- [`plot(`*`<sigma_profile_pair>`*`)`](https://wpeterman.github.io/multiScaleR/reference/plot.sigma_profile_pair.md)
+  : Plot a Two-Scale Profile
 - [`plot_kernel()`](https://wpeterman.github.io/multiScaleR/reference/plot_kernel.md)
   : Plot a Kernel Weight Curve
 - [`plot_marginal_effects()`](https://wpeterman.github.io/multiScaleR/reference/plot_marginal_effects.md)

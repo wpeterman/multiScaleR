@@ -1,5 +1,149 @@
 # Changelog
 
+## multiScaleR 1.2.0
+
+- [`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
+  now starts smooth-kernel refit searches from the best point of a
+  coarse grid of sigma values (`start_strategy = "grid"`). In
+  simulations, missed optima fell from 5.4% to 0.9% of fits.
+
+- The grid-start refit search restarts once from its solution when
+  L-BFGS-B stops with a line-search error (code 51 or 52), as
+  [`multiScale_joint()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_joint.md)
+  does, and reports convergence when the restart cannot lower the
+  objective.
+
+- [`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
+  now flags a search that returns its start because refits next to it
+  failed (`start_stall` reason `"refit_failed_near_start"`), for
+  supplied `par` too; such fits no longer say “The estimates stand”.
+
+- A screened or grid start that stays on a search bound, because the
+  best fit lies there, is no longer reported as a stalled search.
+
+- The `max_D` warning names each covariate that triggered it and the
+  distance compared with `max_D`, in
+  [`print()`](https://rdrr.io/r/base/print.html),
+  [`summary()`](https://rspatial.github.io/terra/reference/summary.html),
+  and verbose
+  [`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
+  output, and explains the check. The covariate names had been dropped,
+  so `diagnostics(fit)$max_distance$variables` was empty.
+
+- [`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
+  warns when a supplied `par` lies outside the refit search range. Such
+  a start, for example a sigma in map units instead of sigma / `max_D`,
+  was silently moved to the nearest bound.
+
+- [`summary()`](https://rspatial.github.io/terra/reference/summary.html)
+  of joint Laplace and uncorrected marginal Laplace fits marks group SDs
+  and the NB2 size as exploratory (`group_sd_caution`,
+  `dispersion_caution`). Their intervals rarely held the true values.
+
+- `multiScale_bayes(method = "laplace")` warns when a scale formula has
+  a random intercept, because joint Laplace overstated between-group
+  scale SDs.
+
+- Scale group labels show numeric covariates to three significant
+  digits, as in `trait=-0.671, species=sp01`.
+
+- New experimental
+  [`profile_predict()`](https://wpeterman.github.io/multiScaleR/reference/profile_predict.md)
+  gives confidence limits for predictions, at points or across a raster,
+  that include uncertainty in the kernel scales.
+
+- [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
+  gains `method = "profile"`, which refits the other scales at each
+  value, plus `refine` and `level`. On the analytic backends it returns
+  an exact `slope`, which
+  [`plot()`](https://rspatial.github.io/terra/reference/plot.html) uses
+  to draw a smooth curve.
+
+- New experimental
+  [`profile_sigma_pair()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma_pair.md)
+  maps the joint region of two scales, such as two copies of one
+  landscape layer.
+
+- [`simulate_bayes_prior()`](https://wpeterman.github.io/multiScaleR/reference/simulate_bayes_prior.md)
+  gains `return_parameters`, which keeps the parameter values behind
+  each simulated data set for calibration checks.
+
+- [`cross_validate()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate.md)
+  and
+  [`cross_validate_glm()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_glm.md)
+  can score Gaussian fits with `metrics = "neg_log_score"`.
+
+- Every cross-validation function accepts lean inputs prepared with the
+  new `kernel_prep(bin_domain = "envelope")`, with the same results as
+  inputs that keep their cells.
+
+- `summary(fit, profile = TRUE)` reports an `NA` limit labeled
+  `"profile-unresolved"` instead of a limit next to a failed refit, and
+  a failed
+  [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
+  slice value is `NA`.
+
+- [`multiScale_joint()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_joint.md)
+  profile limits bound the region around the estimate, and a new
+  `disconnected` column flags a second supported region.
+
+- Parallel searches, profiles, and raster predictions send each worker
+  one copy of the data it needs (70 MB instead of 210 MB in one test),
+  and stop with an error when a worker cannot refit the model.
+
+- Lean
+  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
+  (`store_cell_data = FALSE`) bins cells as it reads the raster: 1,000
+  points took 6 s instead of 79 s and 1.3 GB instead of 5.9 GB in one
+  test, with identical bins.
+
+- [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
+  and
+  [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md)
+  also read the raster grid directly when they keep the cell data: 1,000
+  points took 1.9 s instead of 9.8 s in one test. The returned objects
+  match, apart from last-digit rounding in the starting covariates on
+  some platforms.
+
+- multiScaleR no longer depends on dplyr, which only unreachable code in
+  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
+  used.
+
+- [`kernel_scale.raster()`](https://wpeterman.github.io/multiScaleR/reference/kernel_scale.raster.md)
+  maps Gaussian kernel means with
+  [`terra::focal()`](https://rspatial.github.io/terra/reference/focal.html),
+  8 to 22 times faster, and its FFT is faster for other kernels and
+  metrics. Values agree to rounding error.
+
+- Profile limits reuse repeated refits and start from nearby solutions,
+  with identical limits and up to about 80% fewer likelihood
+  evaluations.
+
+- [`plot.multiScaleR()`](https://wpeterman.github.io/multiScaleR/reference/plot.multiScaleR.md)
+  draws its interval band once instead of 200 times.
+
+- [`vignette("v09-estimates-and-intervals")`](https://wpeterman.github.io/multiScaleR/articles/v09-estimates-and-intervals.md)
+  shows profiles for correlated layers and how to test two scales for
+  one layer.
+
+- [`vignette("v11-spatial-fields")`](https://wpeterman.github.io/multiScaleR/articles/v11-spatial-fields.md)
+  reports how often field-fit intervals held the truth, and that a field
+  does not protect a broad-scale kernel coefficient from an unmeasured
+  driver.
+
+- [`vignette("v13-bayesian-scales")`](https://wpeterman.github.io/multiScaleR/articles/v13-bayesian-scales.md)
+  adds experimental community models with a trait trend in species’
+  scales, and
+  [`vignette("v15-bayesian-computation")`](https://wpeterman.github.io/multiScaleR/articles/v15-bayesian-computation.md)
+  reports simulation-based calibration of each method.
+
+- [`?cross_validate`](https://wpeterman.github.io/multiScaleR/reference/cross_validate.md)
+  notes that held-out scores rank kernel families at about chance.
+  [`?"multiScaleR-kernels"`](https://wpeterman.github.io/multiScaleR/reference/multiScaleR-kernels.md)
+  explains ring weights and a sigma that follows `max_D`.
+  [`?multiScale_optim`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
+  advises spare processors for `glmmTMB`.
+
 ## multiScaleR 1.1.1
 
 - [`fit_gdr_response_field()`](https://wpeterman.github.io/multiScaleR/reference/fit_gdr_response_field.md)

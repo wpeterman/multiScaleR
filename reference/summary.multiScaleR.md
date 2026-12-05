@@ -50,7 +50,9 @@ report. Its elements:
   were found, such as `"wald"`, `"log_wald"`, `"profile"`, or
   `"unavailable"`. Profile limits that reach a search bound are labeled
   `"profile_bound"` by the default refit backend and
-  `"profile-bound-limited"` by the analytic and joint mixed backends.
+  `"profile-bound-limited"` by the analytic and joint mixed backends. A
+  row with an unresolved endpoint has `NA` for that endpoint and uses
+  `"profile-unresolved"`.
 
 - `opt_shape`: the same table for the shape parameter under
   `kernel = "expow"`, otherwise `NULL`.
@@ -102,9 +104,8 @@ for when to use each definition and for the formulas.
 Kernel-scale limits default to Wald intervals from the Hessian. For
 hard-radius landscape and unweighted surface metrics, and every radius
 estimated under `kernel = "fixed"`, Hessian standard errors and Wald
-limits are shown as `NA`; use `profile = TRUE` for profile-likelihood
-limits. An error during profiling is reported rather than returning
-invalid limits.
+limits are shown as `NA`. Set `profile = TRUE` for profile-likelihood
+limits.
 
 Set `dimension = "1d"` to keep the original `opt_dist` and
 `opt_distance` values in existing scripts. For extraction that does not
@@ -116,17 +117,48 @@ data.
 
 ## Profile-likelihood intervals
 
-The default refit backend caches profile results during the current R
-session; the analytic and joint mixed backends recompute them. Set
-`options(multiScaleR.profile_cache_max_bytes = 64 * 1024^2)` to bound
-the retained cache entries (64 MiB by default), or set it to zero to
-disable caching and clear retained entries at the next profile request.
-Oversized entries and custom refits are computed without the cache. A
-failure to store a cache key warns and computes the same intervals
-directly, while numerical profile failures still raise errors. The
-returned refit scale table records cache availability in its
-`profile_cache` attribute. The option bounds retained entries, not
-temporary key construction or the memory used by the numerical profile.
+A profile-likelihood interval for sigma holds the values whose
+log-likelihood, with the model's other parameters refitted, stays within
+1.92 units of the maximum (half the 95% chi-square quantile with one
+degree of freedom). The search starts at the estimate and moves outward
+on each side until it first leaves the cutoff, then locates the
+crossing, so each limit bounds the supported range next to the estimate.
+A second supported range farther out can be missed.
+[`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
+draws the whole curve.
+
+The `interval_method` attribute of `opt_scale` labels each row:
+
+- `"profile"`: both limits were located.
+
+- `"profile_bound"` (default refit backend) or `"profile-bound-limited"`
+  (analytic and joint mixed backends): the log-likelihood stays within
+  the cutoff all the way to `min_D` or `max_D`, so that limit is the
+  search bound, not a confidence limit. Increase `max_D` in
+  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
+  and refit before you rely on it.
+
+- `"profile-unresolved"`: no refit could settle a limit, so it is `NA`.
+  Draw that covariate with
+  [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md),
+  then refit with more starting values or a wider search range before
+  you report it.
+
+Refits that stop early are restarted, and values at or above the cutoff
+are rechecked from the original starting values. Before it searches, the
+model is refit with the covariate's terms set to zero. When that model
+lies within the cutoff, every sigma in the search range is supported,
+both limits are the search bounds, and no search is needed
+([`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
+lists when this check applies). Some problems stop with an error instead
+of giving an `NA` limit, for example a stored call that cannot be
+refitted, or a profile refit that finds a higher likelihood than the
+fit, which means the fit missed a better optimum. Refit with additional
+starts in those cases.
+
+Completed intervals are cached for the R session.
+`options(multiScaleR.profile_cache_max_bytes = 64 * 1024^2)` sets the
+limit (64 MiB by default), and `0` disables the cache.
 
 Two kinds of fit have no profile intervals. For a fit with a declared
 `radius_grid` (see
@@ -191,14 +223,14 @@ fit <- multiScale_optim(glm(y ~ hab, family = poisson, data = count_data),
                         inputs, verbose = FALSE)
 s <- summary(fit)
 s$opt_scale     # sigma with Wald limits, in map units
-#>         Mean       SE     2.5%    97.5%
-#> hab 76.16637 9.567451 57.09847 95.23428
+#>         Mean       SE    2.5%    97.5%
+#> hab 76.16573 9.567268 57.0982 95.23327
 s$opt_dist_2d   # radius holding 90 percent of the kernel weight
 #>       Mean   2.5%  97.5%
 #> hab 163.45 122.53 204.37
 
 # Profile-likelihood limits instead of Wald limits
 summary(fit, profile = TRUE)$opt_scale
-#>         Mean       SE     2.5%    97.5%
-#> hab 76.16637 9.567451 59.86998 99.38553
+#>         Mean       SE     2.5%   97.5%
+#> hab 76.16573 9.567268 59.86947 99.3847
 ```

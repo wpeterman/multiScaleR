@@ -69,12 +69,15 @@ print(x, ...)
   Optional `multiScaleR_data` object from
   [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
   or
-  [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md)
-  with the cell-level data kept, one prepared row per alternative. The
-  default `NULL` fits an ordinary conditional logistic reference model
-  without scales. When it is supplied, each fold also estimates the
-  scales, and learns the standardization and distance bins, from its
-  analysis rows only.
+  [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md),
+  one prepared row per alternative. It must keep the cell-level data
+  (`store_cell_data = TRUE`, the default) or, for a lean object
+  (`store_cell_data = FALSE`), hold bins prepared with
+  `bin_domain = "envelope"`. Both give the same results, to rounding
+  error, and lean objects cannot use `radius_grid`. The default `NULL`
+  fits an ordinary conditional logistic reference model without scales.
+  When it is supplied, each fold also estimates the scales, and learns
+  the standardization and distance bins, from its analysis rows only.
 
 - backend:
 
@@ -199,10 +202,11 @@ their first distinct reasons.
 
 ## Estimate scales within the folds
 
-With `kernel_inputs`, each fold rebuilds the spatial covariates from the
-raw cells of its analysis rows, learns the standardization and the
-representative bin distances there, and estimates the scales. The
-assessment rows reuse those frozen references. Inputs from
+With `kernel_inputs`, each fold rebuilds the spatial covariates of its
+analysis rows, from their raw cells or from the stored envelope bins of
+a lean object, learns the standardization and the representative bin
+distances there, and estimates the scales. The assessment rows reuse
+those frozen references. Inputs from
 [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md)
 are fixed covariate maps and add no random effects. Raw covariate units
 (`covariate_transform = "raw"` in `optim_args`) require

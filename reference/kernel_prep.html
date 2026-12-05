@@ -17,7 +17,7 @@ vignette(&quot;v01-quickstart&quot;, package = &quot;multiScaleR&quot;)."><meta 
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -104,7 +104,8 @@ is the first step of every <code>multiScaleR</code> workflow, shown in
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  bin <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  nbins <span class="op">=</span> <span class="fl">256L</span>,</span>
-<span>  store_cell_data <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  store_cell_data <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  bin_domain <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"observed"</span>, <span class="st">"envelope"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -209,12 +210,24 @@ figures. Ignored when <code>bin = FALSE</code>.</p></dd>
 
 <dt id="arg-store-cell-data">store_cell_data<a class="anchor" aria-label="anchor" href="#arg-store-cell-data"></a></dt>
 <dd><p>Logical. If <code>TRUE</code> (default), the per-cell distances
-(<code>d_list</code>) and values (<code>raw_cov</code>) are kept. If <code>FALSE</code>, they are dropped
-after binning, often shrinking the object by one to two orders of
-magnitude. This lean mode needs <code>bin = TRUE</code> and only kernel means. With
-landscape or surface metrics, or <code>bin = FALSE</code>, the cell data are kept
-and a message says so. The bins suffice for optimization,
-<code><a href="profile_sigma.html">profile_sigma()</a></code>, and the final refit.</p></dd>
+(<code>d_list</code>) and values (<code>raw_cov</code>) are kept. If <code>FALSE</code>, only the distance
+bins are kept, often shrinking the object by one to two orders of
+magnitude. This lean mode needs <code>bin = TRUE</code> and only kernel means. It
+also prepares the inputs faster and in much less memory, because each
+point's cells are binned as they are read instead of being stored first
+(see "Manage memory" below). With landscape or surface metrics, or
+<code>bin = FALSE</code>, the cell data are kept and a message says so. The bins
+suffice for optimization, <code><a href="profile_sigma.html">profile_sigma()</a></code>, and the final refit.
+Cross-validation of a lean object also needs <code>bin_domain = "envelope"</code>.</p></dd>
+
+
+<dt id="arg-bin-domain">bin_domain<a class="anchor" aria-label="anchor" href="#arg-bin-domain"></a></dt>
+<dd><p>Character. Where the distance bins end when
+<code>bin = TRUE</code>. The default <code>"observed"</code> ends them at the largest cell
+distance found around any point. <code>"envelope"</code> ends them at <code>max_D</code> plus
+half a cell diagonal, the edges that <code><a href="cross_validate.html">cross_validate()</a></code> uses, and also
+stores what a lean object needs to be cross-validated without its cells.
+See "Bin edges for cross-validation" below. Ignored when <code>bin = FALSE</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -245,9 +258,19 @@ joined back to the points.</p>
 <p>Each point's buffer is the circle of radius <code>max_D</code>, and every cell it
 intersects is extracted, including partly covered boundary cells, which
 keep their full kernel weight. Missing cells drop out of each weighted
-mean, and the remaining weights renormalize. Extraction runs in batches of
-25 points to limit the peak memory of temporary tables. Point order,
-returned values, and distances are not affected.</p>
+mean, and the remaining weights renormalize.</p>
+<p><code>kernel_prep()</code> finds each buffer's cells directly on the raster grid and
+reads the raster in windows of about 64 MB (larger only when a single
+buffer needs more). Each buffer is the 120-sided polygon that
+<code><a href="https://r-spatial.github.io/sf/reference/geos_unary.html" class="external-link">sf::st_buffer()</a></code> builds, and every cell that shares area with it is
+included, so the cells, distances, and bins are those of an extraction
+with <code>exactextractr</code>. The full preparation returns the same object,
+although the starting covariates can differ in the last digits on some
+platforms.
+This applies to point geometries in a projected CRS shared with the
+raster. In other cases, or after <code>options(multiScaleR.fast_bins = FALSE)</code>,
+<code>kernel_prep()</code> extracts the buffers with <code>exactextractr</code> in batches of 25
+points, which takes several times longer.</p>
     </div>
     <div class="section level2">
     <h2 id="manage-memory">Manage memory<a class="anchor" aria-label="anchor" href="#manage-memory"></a></h2>
@@ -255,6 +278,28 @@ returned values, and distances are not affected.</p>
 object and the memory needed for parallel optimization with
 <code><a href="estimate_multiscale_ram.html">estimate_multiscale_ram()</a></code>. When every covariate is a kernel mean,
 <code>store_cell_data = FALSE</code> keeps only the bins.</p>
+<p>The full preparation stores every point's cells, so its memory grows with
+the number of points times the cells per buffer. Lean mode instead adds
+each point's cells to its bins as it reads them and never stores them.
+Memory then depends on the number of points and bins rather than on the
+number of cells, and preparation is faster still. The starting covariates
+in <code>kernel_dat</code> agree with those of the full preparation to rounding error.
+When lean mode cannot read the grid directly (see above), it extracts the
+cells as the full preparation does and drops them after binning.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="bin-edges-for-cross-validation">Bin edges for cross-validation<a class="anchor" aria-label="anchor" href="#bin-edges-for-cross-validation"></a></h2>
+    <p>The cross-validation functions (<code><a href="cross_validate.html">cross_validate()</a></code> and its variants) rebuild
+the distance bins inside every fold from the analysis points alone, with
+edges from 0 to <code>max_D</code> plus half a cell diagonal. The default
+<code>bin_domain = "observed"</code> ends the bins at the largest cell distance around
+any point, so a fold needs the cell data and a lean object cannot be
+cross-validated. With <code>bin_domain = "envelope"</code>, the bins use the
+cross-validation edges and keep per-point distance sums, so a lean object
+gives the same cross-validation results as one that keeps its cells.
+Preparation stops if a cell lies outside the envelope. The extra summaries
+add about 6% to the bins, and a fit from envelope bins differs slightly from
+one from observed bins, so use one rule for every model you compare.</p>
     </div>
     <div class="section level2">
     <h2 id="related-preparation-functions">Related preparation functions<a class="anchor" aria-label="anchor" href="#related-preparation-functions"></a></h2>

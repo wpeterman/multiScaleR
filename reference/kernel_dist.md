@@ -240,10 +240,10 @@ kernel_dist(model = opt)
 # Line-based distances, as reported before version 0.7.4
 kernel_dist(model = opt, dimension = "1d")
 #>       Mean  2.5%  97.5%
-#> hab 125.28 93.92 156.65
+#> hab 125.28 93.92 156.64
 # Radius holding 95% of the weight
 kernel_dist(model = opt, prob = 0.95)
 #>       Mean   2.5%  97.5%
-#> hab 186.44 139.76 233.11
+#> hab 186.43 139.76 233.11
 # }
 ```

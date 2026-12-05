@@ -19,7 +19,7 @@ projection, extrapolation checks, and clamping."><meta property="og:image" conte
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -179,7 +179,10 @@ is not the share of planar weight within the window. Ignored when
 <dt id="arg-fft">fft<a class="anchor" aria-label="anchor" href="#arg-fft"></a></dt>
 <dd><p>Logical. If <code>TRUE</code> (default), smoothing uses fast Fourier
 transform (FFT) convolution, which is much faster for large rasters and
-wide kernels. Set <code>FALSE</code> for direct moving-window (focal) calculations.
+wide kernels. One exception: with terra 1.9-50 or later, Gaussian kernel
+means (without <code>match_buffer</code>) use <code><a href="https://rspatial.github.io/terra/reference/focal.html" class="external-link">terra::focal()</a></code>, which handles the
+separable Gaussian window faster still and gives the same values. Set
+<code>FALSE</code> for direct moving-window (focal) calculations of every covariate.
 Both engines support kernel means and the declared surface and landscape
 metrics, with the same support and missing-value rules.</p></dd>
 
@@ -343,6 +346,13 @@ missing in the output, so smoothing never fills unmapped locations. With
 map, return <code>NA</code>. Weighted SQ over constant values returns zero, while the
 standardized higher moments stay undefined when the spread is zero. Use
 <code>fft = FALSE</code> mainly to confirm a result, because it can be much slower.</p>
+<p>The Gaussian kernel is the exception. Its square window is separable: each
+weight is the product of a row weight and a column weight. terra 1.9-50 and
+later evaluate such a window in <code><a href="https://rspatial.github.io/terra/reference/focal.html" class="external-link">terra::focal()</a></code> as two one-dimensional
+passes, on several threads and block by block. That is faster than the FFT
+and needs less memory for large rasters, so <code>fft = TRUE</code> sends Gaussian
+kernel means there. The windows of the other kernels, and the circular
+<code>match_buffer</code> footprint, are not separable and keep the FFT.</p>
     </div>
     <div class="section level2">
     <h2 id="standardize-and-clamp-for-prediction">Standardize and clamp for prediction<a class="anchor" aria-label="anchor" href="#standardize-and-clamp-for-prediction"></a></h2>

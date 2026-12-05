@@ -17,7 +17,7 @@ means and joint group log scores integrate over the shared group effect."><meta 
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -122,7 +122,7 @@ positive trial counts.</p></dd>
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
 <dd><p>Raw data frame with unique row names. The names identify rows
-in the split plan and, if supplied, in the prepared raw-cell buffers.</p></dd>
+in the split plan and, if supplied, in <code>kernel_inputs</code>.</p></dd>
 
 
 <dt id="arg-folds">folds<a class="anchor" aria-label="anchor" href="#arg-folds"></a></dt>
@@ -148,9 +148,16 @@ have analysis rows in that split, and its prediction conditions on them.</p></dd
 
 
 <dt id="arg-kernel-inputs">kernel_inputs<a class="anchor" aria-label="anchor" href="#arg-kernel-inputs"></a></dt>
-<dd><p>Optional raw-cell <code>multiScaleR_data</code> object for
-estimating the scales of effect from the analysis rows by native refits.
-The default <code>NULL</code> fits the supplied formula without scale optimization.</p></dd>
+<dd><p>Optional <code>multiScaleR_data</code> object from
+<code><a href="kernel_prep.html">kernel_prep()</a></code> or <code><a href="kernel_prep_by_group.html">kernel_prep_by_group()</a></code> for estimating the scales of
+effect from the analysis rows by native refits. Every fold rebuilds its
+covariates, either from the cell-level distances and values
+(<code>store_cell_data = TRUE</code>, the default) or, for a lean object
+(<code>store_cell_data = FALSE</code>), from bins prepared with
+<code>bin_domain = "envelope"</code>. Both give the same results, to rounding error.
+Other lean objects are rejected, and lean objects cannot use
+<code>radius_grid</code>. The default <code>NULL</code> fits the supplied formula without scale
+optimization.</p></dd>
 
 
 <dt id="arg-optim-args">optim_args<a class="anchor" aria-label="anchor" href="#arg-optim-args"></a></dt>

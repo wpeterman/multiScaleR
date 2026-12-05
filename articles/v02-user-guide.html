@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -439,10 +439,13 @@ values.</p>
 <span><span class="co">#&gt;      full      lean </span></span>
 <span><span class="co">#&gt; 58.666520  1.257496</span></span></code></pre></div>
 <p><strong>How to read the output:</strong> The lean object is a small
-fraction of the full one. Lean storage is available only when every
-covariate is kernel-weighted. Landscape and surface metrics need the
-cell values, and <code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> keeps them automatically
-(see
+fraction of the full one. Its preparation is also faster and needs less
+memory while it runs, because <code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> adds each
+point’s cells to the distance bins as it reads them instead of storing
+every buffer first. The bins are the same as those of the full object.
+Lean storage is available only when every covariate is kernel-weighted.
+Landscape and surface metrics need the cell values, and
+<code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> keeps them automatically (see
 <code><a href="../articles/v04-landscape-metrics.html">vignette("v04-landscape-metrics", package = "multiScaleR")</a></code>).
 For surveys from several years with a different map each year, use
 <code><a href="../reference/kernel_prep_by_group.html">kernel_prep_by_group()</a></code> as shown in
@@ -482,10 +485,12 @@ argument of <code><a href="../reference/multiScale_optim.html">multiScale_optim(
 <code class="sourceCode R"><span><span class="va">opt_full</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span>fitted_mod    <span class="op">=</span> <span class="va">mod_full</span>,</span>
 <span>                             kernel_inputs <span class="op">=</span> <span class="va">kernel_inputs</span>,</span>
 <span>                             verbose       <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>   <span class="co"># no progress messages</span></span></code></pre></div>
-<p>The search starts every sigma at one quarter of the way from five
-cell widths to 80% of <code>max_D</code>, which is 415 m here, unless
-you supply starting values or request screened starts (see <a href="#choose-a-start-strategy">Choose a start strategy</a>). This fit
-takes under a second. Slower models, such as mixed or
+<p>The search first refits the model at a coarse grid of sigma values, 5
+per covariate (125 combinations here), spaced evenly on the log scale
+between one cell width and <code>max_D</code>. It then climbs from the
+best of them, unless you supply starting values or choose another start
+(see <a href="#choose-a-start-strategy">Choose a start strategy</a>).
+This fit takes under a second. Slower models, such as mixed or
 <code>unmarked</code> models, can run in parallel with
 <code>n_cores</code>. Each worker holds its own copy of the inputs, so
 check the memory cost first.</p>
@@ -518,9 +523,9 @@ problem under the limit.</p>
 <span><span class="co">#&gt; ***** Optimized Scale of Effect *****</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;           Mean        SE     2.5%     97.5%</span></span>
-<span><span class="co">#&gt; land1 248.2048  34.16873 180.3713  316.0383</span></span>
-<span><span class="co">#&gt; land2 538.5196  50.76490 437.7385  639.3007</span></span>
-<span><span class="co">#&gt; land3 538.9062 309.85559  20.0000 1154.0473</span></span>
+<span><span class="co">#&gt; land1 248.1989  34.16768 180.3674  316.0303</span></span>
+<span><span class="co">#&gt; land2 538.5177  50.76489 437.7366  639.2987</span></span>
+<span><span class="co">#&gt; land3 538.9011 309.85512  20.0000 1154.0413</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   ==================================== </span></span>
@@ -530,15 +535,15 @@ problem under the limit.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; 2D, radius of the circle for the ideal untruncated kernel (selected):</span></span>
 <span><span class="co">#&gt;          Mean   2.5%   97.5%</span></span>
-<span><span class="co">#&gt; land1  532.64 387.07  678.21</span></span>
-<span><span class="co">#&gt; land2 1155.64 939.37 1371.92</span></span>
-<span><span class="co">#&gt; land3 1156.47  42.92 2476.55</span></span>
+<span><span class="co">#&gt; land1  532.63 387.06  678.19</span></span>
+<span><span class="co">#&gt; land2 1155.64 939.37 1371.91</span></span>
+<span><span class="co">#&gt; land3 1156.46  42.92 2476.53</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; 1D, along a line through the point (comparison):</span></span>
 <span><span class="co">#&gt;         Mean   2.5%   97.5%</span></span>
-<span><span class="co">#&gt; land1 408.26 296.68  519.84</span></span>
-<span><span class="co">#&gt; land2 885.79 720.02 1051.56</span></span>
-<span><span class="co">#&gt; land3 886.42  32.90 1898.24</span></span>
+<span><span class="co">#&gt; land1 408.25 296.68  519.82</span></span>
+<span><span class="co">#&gt; land2 885.78 720.01 1051.55</span></span>
+<span><span class="co">#&gt; land3 886.41  32.90 1898.23</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt;   ==================================== </span></span>
@@ -556,7 +561,7 @@ problem under the limit.</p>
 <span><span class="co">#&gt; site         0.06423    0.09891   0.649   0.5161    </span></span>
 <span><span class="co">#&gt; land1       -0.50811    0.08014  -6.340 2.29e-10 ***</span></span>
 <span><span class="co">#&gt; land2        0.75712    0.09940   7.617 2.60e-14 ***</span></span>
-<span><span class="co">#&gt; land3        0.18075    0.09993   1.809   0.0705 .  </span></span>
+<span><span class="co">#&gt; land3        0.18074    0.09993   1.809   0.0705 .  </span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -570,8 +575,10 @@ problem under the limit.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co"><span style="color: #BB0000;">#&gt;  WARNING!!!</span></span></span>
-<span><span class="co"><span style="color: #BB0000;">#&gt;  The estimated scale of effect approaches or exceeds the current search extent. </span></span></span>
-<span><span class="co"><span style="color: #BB0000;">#&gt;  Consider increasing </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> in `kernel_prep` to &gt;= 1772.84 to ensure accurate estimation of scale.</span></span></span>
+<span><span class="co"><span style="color: #BB0000;">#&gt;  The estimated scale of effect is more than half of max_D (1700) for: land2 (885.78), land3 (886.41). </span></span></span>
+<span><span class="co"><span style="color: #BB0000;">#&gt;  Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.</span></span></span>
+<span><span class="co"><span style="color: #BB0000;">#&gt;  Cells beyond max_D are not used, so the estimate may depend on max_D.</span></span></span>
+<span><span class="co"><span style="color: #BB0000;">#&gt;  Refit with </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> &gt;= 1772.82 in `kernel_prep()` and check that the estimate is stable.</span></span></span>
 <span><span class="co"><span style="color: #BB0000;">#&gt; </span></span></span>
 <span><span class="co"><span style="color: #BB0000;">#&gt; </span></span></span>
 <span><span class="co"><span style="color: #BB0000;">#&gt;  WARNING!!!</span></span></span>
@@ -581,10 +588,10 @@ problem under the limit.</p>
 <span><span class="co"><span style="color: #BB0000;">#&gt; </span></span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; ***** Follow-up recommendation *****</span></span>
-<span><span class="co">#&gt; Recommended `max_D`: 1772.84</span></span>
+<span><span class="co">#&gt; Recommended `max_D`: 1772.82</span></span>
 <span><span class="co">#&gt; Recommended starting `sigma` values:</span></span>
 <span><span class="co">#&gt;    land1    land2    land3 </span></span>
-<span><span class="co">#&gt; 248.2048 538.5196 538.9062 </span></span>
+<span><span class="co">#&gt; 248.1989 538.5177 538.9011 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Action:</span></span>
 <span><span class="co">#&gt; Refit from the optimized parameters and address the flagged diagnostics.</span></span></code></pre></div>
@@ -643,8 +650,8 @@ scale is identified</a>, and the model comparison in <a href="#compare-models">C
 <span></span>
 <span><span class="va">opt</span><span class="op">$</span><span class="va">scale_est</span>                      <span class="co"># sigma and its standard error, in meters</span></span>
 <span><span class="co">#&gt;           Mean       SE</span></span>
-<span><span class="co">#&gt; land1 238.4880 33.12452</span></span>
-<span><span class="co">#&gt; land2 499.5767 47.47055</span></span>
+<span><span class="co">#&gt; land1 238.4831 33.12383</span></span>
+<span><span class="co">#&gt; land2 499.5739 47.47028</span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="../reference/kernel_dist.html">kernel_dist</a></span><span class="op">(</span><span class="va">opt</span><span class="op">)</span><span class="op">)</span>            <span class="co"># radius holding 90% of the kernel weight (m)</span></span>
 <span><span class="co">#&gt;       Mean 2.5% 97.5%</span></span>
 <span><span class="co">#&gt; land1  512  371   653</span></span>
@@ -830,23 +837,29 @@ constrain that scale. When the profile keeps falling toward
 <code>max_D</code>, the search limit set the estimate and the data did
 not. With several covariates, <code>n_cores</code> profiles them in
 parallel.</p>
+<p>These curves hold the other scales at their estimates. When two
+layers are correlated, add <code>method = "profile"</code> so that the
+other scales are refit at each value.
+<code><a href="../articles/v09-estimates-and-intervals.html">vignette("v09-estimates-and-intervals", package = "multiScaleR")</a></code>
+shows when the two differ.</p>
 </div>
 <div class="section level2">
 <h2 id="choose-a-start-strategy">Choose a start strategy<a class="anchor" aria-label="anchor" href="#choose-a-start-strategy"></a>
 </h2>
 <p>The optimizer follows the likelihood uphill from its starting values.
 When the likelihood has several peaks or flat steps, a single start can
-stop short of the best fit. The fixed-buffer kernel shows the problem,
-because its likelihood changes only when a whole cell enters or leaves
-the buffer. For that reason <code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> screens
-starting values by default when the kernel is fixed, and uses one start
-for the smooth kernels.</p>
+stop short of the best fit. For the smooth kernels,
+<code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> therefore starts from the best point of
+a coarse grid of sigma values, as described below. The fixed-buffer
+kernel shows the problem most clearly, because its likelihood changes
+only when a whole cell enters or leaves the buffer. For that kernel
+<code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> screens starting values by default.</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># One kernel_prep() call per kernel</span></span>
 <span><span class="va">fixed_inputs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_prep.html">kernel_prep</a></span><span class="op">(</span>pts <span class="op">=</span> <span class="va">pts</span>, raster_stack <span class="op">=</span> <span class="va">land_rast</span>,</span>
 <span>                            max_D <span class="op">=</span> <span class="fl">1700</span>, kernel <span class="op">=</span> <span class="st">"fixed"</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># One start, the default for the smooth kernels</span></span>
+<span><span class="co"># One start, at the same default value for every buffer</span></span>
 <span><span class="va">opt_fixed_single</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span><span class="va">mod</span>, <span class="va">fixed_inputs</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>                                     start_strategy <span class="op">=</span> <span class="st">"single"</span><span class="op">)</span></span>
 <span></span>
@@ -880,10 +893,38 @@ sigma values for each covariate. It then runs
 <code>screen_maxit</code> iterations from randomly shifted candidates
 and launches one full optimization from the best of them. It is already
 the default for the fixed-buffer kernel. Request it with
-<code>start_strategy = "screen"</code> for landscape metrics, for models
-with several landscape covariates, and whenever two runs disagree. For
-the full Gaussian model above, a screened start returns the same
-estimates as the default.</p>
+<code>start_strategy = "screen"</code> for landscape metrics and
+whenever two runs disagree. For the full Gaussian model above, a
+screened start returns the same estimates as the default.</p>
+<p>For the smooth kernels the default start is a grid
+(<code>start_strategy = "grid"</code>), unless the model also optimizes
+the radius of a landscape metric or an unweighted surface metric, whose
+stepped likelihood keeps the single start.
+<code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> refits the model at 7 log-spaced sigma
+values for one covariate, or at 5 values per covariate for two or three,
+and starts from the best of them. With four or more covariates it
+instead scans 7 values of each sigma in turn. The search then works on
+the log scale of sigma, with a short first step, so it climbs the peak
+nearest the best grid point rather than jumping to the edge of the
+search range. The grid and its log-likelihoods are stored with the
+fit.</p>
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># The five best grid points behind the default start of the full model</span></span>
+<span><span class="va">start_grid</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/diagnostics.html">diagnostics</a></span><span class="op">(</span><span class="va">opt_full</span><span class="op">)</span><span class="op">$</span><span class="va">start_grid</span><span class="op">$</span><span class="va">grid</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/headtail.html" class="external-link">head</a></span><span class="op">(</span><span class="va">start_grid</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="op">-</span><span class="va">start_grid</span><span class="op">$</span><span class="va">log_likelihood</span><span class="op">)</span>, <span class="op">]</span>, <span class="fl">5</span><span class="op">)</span></span>
+<span><span class="co">#&gt;        land1   land2      land3 log_likelihood</span></span>
+<span><span class="co">#&gt; 93  184.3909 559.879  559.87902      -154.0961</span></span>
+<span><span class="co">#&gt; 118 184.3909 559.879 1700.00000      -154.6613</span></span>
+<span><span class="co">#&gt; 68  184.3909 559.879  184.39089      -154.8126</span></span>
+<span><span class="co">#&gt; 18  184.3909 559.879   20.00000      -154.9869</span></span>
+<span><span class="co">#&gt; 43  184.3909 559.879   60.72741      -155.0441</span></span></code></pre></div>
+<p><strong>How to read the output:</strong> Each row is one combination
+of sigma values (m), with the log-likelihood of the model refit there.
+The search began at the top row and climbed from it. Rows far apart that
+fit almost equally well point to a flat or multimodal likelihood
+surface, where profile intervals deserve a close look.
+<code>start_strategy = "single"</code> restores the single start that
+earlier versions used, with every sigma at the same default value.</p>
 <p>You can also supply starting values through <code>par</code>. The
 optimizer works with sigma divided by <code>max_D</code>, so starting
 <code>land1</code> at 250 m and <code>land2</code> at 500 m is
@@ -901,7 +942,7 @@ comparable.</p>
 <div class="section level3">
 <h3 id="compare-kernels">Compare kernels<a class="anchor" aria-label="anchor" href="#compare-kernels"></a>
 </h3>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Prepare the same data with the two remaining kernels</span></span>
 <span><span class="va">exp_inputs</span>   <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_prep.html">kernel_prep</a></span><span class="op">(</span>pts <span class="op">=</span> <span class="va">pts</span>, raster_stack <span class="op">=</span> <span class="va">land_rast</span>,</span>
 <span>                            max_D <span class="op">=</span> <span class="fl">1700</span>, kernel <span class="op">=</span> <span class="st">"exp"</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
@@ -946,7 +987,7 @@ Gaussian kernel is the default.</p>
 each candidate, estimate its scales, and rank the set. A model without
 landscape covariates needs no optimization and enters the list as an
 ordinary <code>glm</code>.</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Candidate starting models</span></span>
 <span><span class="va">mod_land</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">counts</span> <span class="op">~</span> <span class="va">land1</span> <span class="op">+</span> <span class="va">land2</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span></span>
 <span><span class="va">mod_land1</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">counts</span> <span class="op">~</span> <span class="va">land1</span>,         family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span></span>
@@ -1015,17 +1056,17 @@ and pass it to <code><a href="../reference/multiScale_optim.html">multiScale_opt
 </h3>
 <p>A negative binomial model adds a dispersion parameter, theta, for
 counts that vary more than a Poisson model allows.</p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Negative binomial starting model for the running example</span></span>
 <span><span class="va">mod_nb</span> <span class="op">&lt;-</span> <span class="fu">MASS</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/MASS/man/glm.nb.html" class="external-link">glm.nb</a></span><span class="op">(</span><span class="va">counts</span> <span class="op">~</span> <span class="va">site</span> <span class="op">+</span> <span class="va">land1</span> <span class="op">+</span> <span class="va">land2</span>, data <span class="op">=</span> <span class="va">df</span><span class="op">)</span></span>
 <span><span class="va">opt_nb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span><span class="va">mod_nb</span>, <span class="va">kernel_inputs</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">opt_nb</span><span class="op">$</span><span class="va">scale_est</span>          <span class="co"># sigma (m), nearly identical to the Poisson fit</span></span>
 <span><span class="co">#&gt;           Mean       SE</span></span>
-<span><span class="co">#&gt; land1 239.2320 33.96097</span></span>
-<span><span class="co">#&gt; land2 498.7693 48.10800</span></span>
+<span><span class="co">#&gt; land1 239.2314 33.96075</span></span>
+<span><span class="co">#&gt; land2 498.7730 48.10837</span></span>
 <span><span class="va">opt_nb</span><span class="op">$</span><span class="va">opt_mod</span><span class="op">$</span><span class="va">theta</span>      <span class="co"># dispersion: large values mean little overdispersion</span></span>
-<span><span class="co">#&gt; [1] 69.54786</span></span>
+<span><span class="co">#&gt; [1] 69.54985</span></span>
 <span></span>
 <span><span class="co"># Is the extra parameter worth it?</span></span>
 <span><span class="fu"><a href="../reference/aic_tab.html">aic_tab</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">opt</span>, <span class="va">opt_nb</span><span class="op">)</span>, mod_names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Poisson"</span>, <span class="st">"Negative binomial"</span><span class="op">)</span><span class="op">)</span></span>
@@ -1052,7 +1093,7 @@ have its own landscape covariate and its own scale of effect. No package
 function simulates this design, so the code below builds it by hand. It
 takes about 10 seconds, so the vignette shows the code and loads the
 stored fit.</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">12345</span><span class="op">)</span></span>
 <span><span class="va">zi_rast</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sim_rast.html">sim_rast</a></span><span class="op">(</span>user_seed <span class="op">=</span> <span class="fl">999</span>, dim <span class="op">=</span> <span class="fl">500</span>, resolution <span class="op">=</span> <span class="fl">30</span><span class="op">)</span></span>
 <span><span class="va">zi_rast</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">zi_rast</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bin1"</span>, <span class="st">"cont1"</span><span class="op">)</span><span class="op">)</span>   <span class="co"># one binary, one continuous layer</span></span>
@@ -1080,7 +1121,7 @@ stored fit.</p>
 <span><span class="co"># Count model | zero-inflation model</span></span>
 <span><span class="va">zinb_mod</span> <span class="op">&lt;-</span> <span class="fu">pscl</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pscl/man/zeroinfl.html" class="external-link">zeroinfl</a></span><span class="op">(</span><span class="va">cnt</span> <span class="op">~</span> <span class="va">bin1</span> <span class="op">|</span> <span class="va">cont1</span>, dist <span class="op">=</span> <span class="st">"negbin"</span>, data <span class="op">=</span> <span class="va">zi_df</span><span class="op">)</span></span>
 <span><span class="va">zinb_opt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span><span class="va">zinb_mod</span>, <span class="va">zi_inputs</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">zinb_opt</span><span class="op">)</span><span class="op">$</span><span class="va">opt_scale</span><span class="op">)</span>      <span class="co"># sigma (m): truth is 400 and 200</span></span>
 <span><span class="co">#&gt;       Mean SE 2.5% 97.5%</span></span>
 <span><span class="co">#&gt; bin1   289 48  194   383</span></span>
@@ -1143,7 +1184,7 @@ link. The response can take several forms.</p>
 </table>
 <p>The example below reduces the running counts to presence and
 absence.</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">df</span><span class="op">$</span><span class="va">present</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer</a></span><span class="op">(</span><span class="va">df</span><span class="op">$</span><span class="va">counts</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span>    <span class="co"># 1 when any animal was counted</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">df</span><span class="op">$</span><span class="va">present</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -1201,7 +1242,7 @@ repeated counts at each site. Landscape covariates must be site
 covariates of the abundance model. <code><a href="../reference/sim_rast.html">sim_rast()</a></code> and
 <code><a href="../reference/sim_dat_unmarked.html">sim_dat_unmarked()</a></code> simulate rasters and repeated surveys
 for this kind of design.</p>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://groups.google.com/d/forum/unmarked" class="external-link">unmarked</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Four simulated layers on a 10 m grid. Keep one binary and one continuous</span></span>
@@ -1213,7 +1254,7 @@ for this kind of design.</p>
 examples.</em></strong>
 </p>
 </div>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span></span>
 <span><span class="co"># 75 sites, 5 surveys each, individual detection probability 0.5</span></span>
 <span><span class="va">nmix_sim</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sim_dat_unmarked.html">sim_dat_unmarked</a></span><span class="op">(</span>alpha <span class="op">=</span> <span class="fl">1</span>,                <span class="co"># abundance intercept (log)</span></span>
@@ -1237,10 +1278,10 @@ examples.</em></strong>
 abundance up to <code>K</code>. Because the optimizer refits that model
 many times, this fit takes about four minutes. The call is shown, and
 the stored result is loaded.</p>
-<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">opt_nmix</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span>fitted_mod    <span class="op">=</span> <span class="va">nmix_mod</span>,</span>
 <span>                             kernel_inputs <span class="op">=</span> <span class="va">nmix_inputs</span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">opt_nmix</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Call:</span></span>
@@ -1328,7 +1369,7 @@ they do for a GLM. The effect panels show expected abundance by default.
 detection covariates, so it draws nothing for this model, whose
 detection is constant.</p>
 <p>Two points matter when you compare <code><a href="https://ecoverseR.github.io/unmarked/reference/pcount.html" class="external-link">pcount()</a></code> models.</p>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># K in this table counts parameters: 3 abundance, 1 detection, 2 sigma</span></span>
 <span><span class="fu"><a href="../reference/aic_tab.html">aic_tab</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">opt_nmix</span><span class="op">)</span>, mod_names <span class="op">=</span> <span class="st">"bin1 + cont2"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -1365,7 +1406,7 @@ described in <code><a href="../reference/multiScale_optim.html">?multiScale_opti
 detection and nondetection surveys. The steps are the same. This design
 uses 250 sites and takes about 10 seconds, so the stored fit is
 loaded.</p>
-<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># 250 sites, 5 surveys each. Occupancy effects on the logit scale</span></span>
 <span><span class="va">occ_sim</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sim_dat_unmarked.html">sim_dat_unmarked</a></span><span class="op">(</span>alpha <span class="op">=</span> <span class="fl">0.25</span>, beta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">0.75</span>, <span class="fl">1</span><span class="op">)</span>,</span>
 <span>                            sigma <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">225</span>, <span class="fl">75</span><span class="op">)</span>,      <span class="co"># true scales (m)</span></span>
@@ -1381,7 +1422,7 @@ loaded.</p>
 <span><span class="co"># Starting model: ~ detection ~ occupancy</span></span>
 <span><span class="va">occ_mod</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ecoverseR.github.io/unmarked/reference/occu.html" class="external-link">occu</a></span><span class="op">(</span><span class="op">~</span> <span class="fl">1</span> <span class="op">~</span> <span class="va">bin1</span> <span class="op">+</span> <span class="va">cont2</span>, data <span class="op">=</span> <span class="va">occ_umf</span><span class="op">)</span></span>
 <span><span class="va">opt_occ</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span><span class="va">occ_mod</span>, <span class="va">occ_inputs</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">opt_occ</span><span class="op">)</span><span class="op">$</span><span class="va">opt_scale</span><span class="op">)</span>                 <span class="co"># sigma (m): truth is 225 and 75</span></span>
 <span><span class="co">#&gt;       Mean SE 2.5% 97.5%</span></span>
 <span><span class="co">#&gt; bin1   308 56  198   418</span></span>
@@ -1411,7 +1452,7 @@ whole raster. With <code>scale_center = TRUE</code> it standardizes the
 result with the mean and standard deviation from the fitted data, so the
 layers match what the model saw. With <code>clamp = TRUE</code> it holds
 each layer within the range observed at the survey points.</p>
-<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">r_scaled</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_scale.raster.html">kernel_scale.raster</a></span><span class="op">(</span>raster_stack <span class="op">=</span> <span class="va">land_rast</span>,</span>
 <span>                                multiScaleR  <span class="op">=</span> <span class="va">opt</span>,     <span class="co"># the fitted object</span></span>
 <span>                                scale_center <span class="op">=</span> <span class="cn">TRUE</span>,    <span class="co"># same scaling as the model</span></span>
@@ -1434,7 +1475,7 @@ average <code>site</code> conditions. For other models, set the value
 that defines your scenario with <code>site_values</code>. A model with
 <code>offset(log(n_weeks))</code> is projected for one week unless you
 set, for example, <code>offset_values = c(n_weeks = 4)</code>.</p>
-<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Expected count in every raster cell</span></span>
 <span><span class="va">pred</span> <span class="op">&lt;-</span> <span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">r_scaled</span>, <span class="va">opt</span><span class="op">$</span><span class="va">opt_mod</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">pred</span>, main <span class="op">=</span> <span class="st">"Expected count"</span><span class="op">)</span></span>
@@ -1452,7 +1493,7 @@ with caution.</p>
 <p>For an <code>unmarked</code> model, call the <code>unmarked</code>
 prediction method through the <code>fun</code> argument and name the
 part of the model you want.</p>
-<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">um_scaled</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_scale.raster.html">kernel_scale.raster</a></span><span class="op">(</span>raster_stack <span class="op">=</span> <span class="va">um_rast</span>, multiScaleR <span class="op">=</span> <span class="va">opt_nmix</span>,</span>
 <span>                                 scale_center <span class="op">=</span> <span class="cn">TRUE</span>, clamp <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>                                 verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
@@ -1488,7 +1529,7 @@ covers clamping and prediction beyond the sampled conditions.</p>
 <div class="section level2">
 <h2 id="quick-reference">Quick reference<a class="anchor" aria-label="anchor" href="#quick-reference"></a>
 </h2>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://wpeterman.github.io/multiScaleR/">multiScaleR</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://rspatial.org/" class="external-link">terra</a></span><span class="op">)</span></span>
 <span></span>

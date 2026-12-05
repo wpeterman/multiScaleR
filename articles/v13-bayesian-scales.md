@@ -8,13 +8,17 @@ as one posterior distribution, or the combination of what the data say
 with what you assumed beforehand. This vignette shows when that is worth
 doing, how to state your prior knowledge about a scale in meters, how to
 fit the model and check the fit, and how to read the posterior scales.
-It then lets the scale of effect differ among years.
+It then lets the scale of effect differ among years, and among the
+species of a community.
 
-You work through two examples. The first fits the count data from
+You work through three examples. The first fits the count data from
 [`vignette("v01-quickstart", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v01-quickstart.md),
 which you should read first. The second uses a stored fit to five years
 of surveys, each with its own habitat map, prepared as in
 [`vignette("v06-year-specific-rasters", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v06-year-specific-rasters.md).
+The third uses stored results for a simulated community of twelve
+species counted at the same sites, with a species trait that shifts each
+species’ scale.
 
 ## Decide whether you need a Bayesian model
 
@@ -28,8 +32,9 @@ in three situations.
   steady the estimate when the data are sparse or the landscape effect
   is weak.
 - **The scale may differ among groups.** A scale formula lets sigma
-  change with a measured covariate or differ among years or regions.
-  Years with few surveys can borrow information from the others.
+  change with a measured covariate or differ among years, regions, or
+  species. Groups with few surveys or detections can borrow information
+  from the others.
 - **Predictions must carry all the uncertainty.** Every posterior draw
   holds a scale and a set of coefficients, so predictions account for
   both at once.
@@ -640,6 +645,186 @@ like this one.
 [`vignette("v14-bayesian-prediction", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v14-bayesian-prediction.md)
 covers expected counts, new sites, and years that were not surveyed.
 
+## Let the scale differ among species
+
+Species surveyed at the same sites rarely share one scale of effect, and
+the traits you might expect to explain the differences predict scale
+only weakly. A systematic review of 1059 scale-of-effect estimates for
+291 species found them weakly related to six mobility-related traits
+(Arroyo-Rodríguez et al. 2023). A community model gives every species
+its own sigma, lets a trait shift the typical sigma, and estimates how
+far species scatter around that trend:
+
+``` math
+\log \sigma_s = a + b\,\text{trait}_s + \tau z_s, \qquad z_s \sim N(0, 1).
+```
+
+Here `a` is the log of the typical sigma for a species with an average
+trait, `b` is the change in log sigma per unit of the trait, and `tau`
+is the standard deviation of log sigma among species with the same trait
+value. Species with few detections borrow information from the others,
+and a species whose scale really is unusual gets pulled toward the
+trend. This use of
+[`multiScale_bayes()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_bayes.md)
+is experimental and needs no special function. The simulation results
+quoted below come from 2250 simulated communities of 5, 10, or 20
+species with Poisson counts and a Gaussian kernel.
+
+### Arrange the data and write the formulas
+
+Stack the surveys so that each row is one species at one site, and point
+every row at its site’s landscape through `row_id`. The trait is a
+species-level column, repeated on every row of that species. The example
+is simulated: twelve species counted at the same 80 sites, with
+$`\log \sigma_s = \log(100) + 0.4\,\text{trait}_s + u_s`$ and species
+deviations $`u_s`$ with a standard deviation of 0.3. The
+`bayesian-community` section of `data-raw/generate_vignette_cache.R`, in
+the package source, rebuilds the data and the stored results.
+
+``` r
+
+community_cache <- readRDS(system.file("extdata", "cache-bayesian-community.rds",
+                                       package = "multiScaleR"))
+comm <- community_cache$data          # one row per species and site
+head(comm, 3)
+#>   site species trait count
+#> 1    1    sp01   0.3     2
+#> 2    2    sp01   0.3     0
+#> 3    3    sp01   0.3     0
+community_cache$truth                 # trait, simulated sigma (m), total count
+#>    species trait     sigma total
+#> 1     sp01  0.30 107.04712    91
+#> 2     sp02 -0.79  66.26771   105
+#> 3     sp03 -0.44  91.36634   241
+#> 4     sp04 -0.99  61.86886    69
+#> 5     sp05  0.92 229.26013   228
+#> 6     sp06 -1.20  78.98438    16
+#> 7     sp07 -0.74  32.08204    75
+#> 8     sp08 -1.31  79.98368   251
+#> 9     sp09  0.99 114.43155   223
+#> 10    sp10  0.82 136.13163    12
+#> 11    sp11  1.11 220.49473    30
+#> 12    sp12  1.31 266.89460    16
+```
+
+``` r
+
+fit_comm <- multiScale_bayes(
+  count ~ 0 + species + species:hab,             # own intercept and slope per species
+  inputs_comm, comm,                             # inputs_comm: kernel_prep() at the 80 sites
+  scales = list(hab = ~ trait + (1 | species)),  # trait trend plus species scatter
+  row_id = "site", family = "poisson",
+  priors = list(scale_median = 100),
+  method = "sample", chains = 4, iter = 2000, warmup = 1000, seed = 3101,
+  cores = 4                                      # four chains at once; needs processx
+)
+```
+
+The response formula gives each species its own intercept
+(`0 + species`) and its own habitat coefficient (`species:hab`). The
+scale formula is the community model. `trait` is the fixed trend in log
+sigma, and `(1 | species)` is the scatter of species around it. Three
+other scale formulas are useful for comparison.
+
+| Scale formula | What it estimates |
+|:---|:---|
+| `~ trait + (1 | species)` | A trait trend in sigma plus residual species variation (the community model) |
+| `~ 1 + (1 | species)` | Species scales pooled toward one typical value, with no trait |
+| `~ 0 + species` | A separate sigma for each species, each with the same prior, and no pooling |
+| `~ trait` | Sigma set exactly by the trait, with no residual variation. Rarely defensible |
+
+`scale_coef_sd` (default 0.5) is the prior standard deviation of `b` on
+the log scale, so standardize a continuous trait before fitting.
+`scale_group_sd` (default 0.5) is the half-normal prior scale for `tau`.
+Both priors pull toward no trait effect and toward species that share
+one scale.
+
+NUTS took 1.5 minutes for this fit with four chains on four workers, and
+sampling time grows with the number of species times the number of
+sites. Do not use `method = "laplace"` for community models. It
+overstated `tau` in every comparison with NUTS, and
+[`multiScale_bayes()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_bayes.md)
+warns when a scale formula has a random term. `method = "marginal"`
+suits a first look at `b` and `tau`, but it misplaced some species’
+scales by up to a factor of three.
+
+### Read the trait effect, the scatter, and each species’ scale
+
+``` r
+
+sm <- summary(fit_comm)
+sm$scale_coefficients$hab[c("coefficient", "median", "lower", "upper")]
+sm$group_sd$log_scale_group_sd[c("term", "median", "lower", "upper")]
+posterior_scales(fit_comm)[c("group", "median", "lower", "upper")]
+```
+
+    #>   coefficient    median       lower     upper
+    #> 1 (Intercept) 4.7255888 4.297869655 5.0930673
+    #> 2       trait 0.4528941 0.006145397 0.8237642
+    #>          term    median      lower     upper
+    #> 1 hab:species 0.4079546 0.07819989 0.8971014
+    #>                        group    median     lower     upper
+    #> 1    trait=0.3, species=sp01 146.95002  86.45905 284.69893
+    #> 2  trait=-0.79, species=sp02  61.40783  34.24487  99.26220
+    #> 3  trait=-0.44, species=sp03 115.12610  84.08756 159.52710
+    #> 4  trait=-0.99, species=sp04  77.63511  33.14676 155.46545
+    #> 5   trait=0.92, species=sp05 218.38271 147.34599 306.65710
+    #> 6   trait=-1.2, species=sp06  67.05695  24.46832 304.90444
+    #> 7  trait=-0.74, species=sp07  47.80858  20.85835  94.96958
+    #> 8  trait=-1.31, species=sp08  76.85172  48.33018 111.36067
+    #> 9   trait=0.99, species=sp09 150.78504 102.44438 232.40116
+    #> 10  trait=0.82, species=sp10 138.43987  27.41935 417.20640
+    #> 11  trait=1.11, species=sp11 234.54692  89.78623 558.59486
+    #> 12  trait=1.31, species=sp12 197.72236  61.36791 495.47962
+
+**How to read the output:** [`exp()`](https://rdrr.io/r/base/Log.html)
+of the `(Intercept)` median, 113 m, is the typical sigma for a species
+with an average trait. The simulation used 100 m. The `trait` row is
+`b`, so a species one trait standard deviation above average has a sigma
+about 1.57 times larger, against 1.49 in the simulation. Its interval
+runs from 0.006 to 0.82, so the evidence for this trait effect is
+borderline. `tau` has a median of 0.41 against the simulated 0.3. Each
+species row of
+[`posterior_scales()`](https://wpeterman.github.io/multiScaleR/reference/posterior_scales.md)
+names the species and its trait value, and all 12 species intervals
+contain the simulated sigma.
+
+Read `b` and `tau` together. A trait explains a meaningful share of the
+variation among species only when `b` is large next to `tau`. In
+simulations with the default priors, the interval for `b` excluded zero
+in 3.4% of data sets when traits had no effect, and a strong effect (0.5
+per trait standard deviation) was found in only 11% of data sets with 5
+species and 66% with 20. Treat a trait effect you cannot detect as
+unresolved rather than absent.
+
+### Check before you pool
+
+- **Identified scales.** Pooling misleads when most species’ own data
+  say nothing about their scale. In simulations with weak habitat
+  effects, the community model’s error in log sigma was about 1.7 times
+  that of fitting species separately, and its typical sigma came out
+  about 2.3 times the true value. Fit the no-pooling model,
+  `scales = list(hab = ~ 0 + species)`, and count the species whose
+  intervals reach past `min_D` or `max_D`. If most do, do not pool.
+- **The prior on tau.** With fewer than about 20 species, the data say
+  little about `tau`. When species’ scales differed about threefold, the
+  default `scale_group_sd = 0.5` underestimated `tau` and pooled too
+  strongly. Here, `scale_group_sd = 1` raises the median of `tau` to
+  0.49 and moves the lower limit for `b` to -0.08. Fit both, and say
+  whether your conclusions change.
+- **What the model does not do.** Habitat coefficients are separate for
+  each species, because random slopes are not supported. Species scatter
+  independently around the trend, with no phylogenetic correlation.
+  Traits are treated as known without error. A species with no response
+  to the layer has an unidentified scale, and the model then reports the
+  trend for it.
+
+> **What this means for your study.** Use the community model to
+> estimate scales for many species at once and to ask whether a trait
+> shifts them. Report `tau` alongside `b`, fit the model under both
+> priors on `tau`, and do not pool when most species’ scales are
+> unidentified.
+
 ## Current restrictions
 
 | Part of the model | Supported | Not supported |
@@ -648,6 +833,7 @@ covers expected counts, new sites, and years that were not surveyed.
 | Landscape covariates | Gaussian and exponential kernel means prepared with `bin = TRUE`, and the weighted surface metric `"sq"` | Other kernels and other optimized surface metrics |
 | Response formula | Fixed effects, interactions with landscape covariates, offsets, random intercepts | Random slopes, spatial random fields, observation weights |
 | Scale formula | Intercept, covariates, random intercepts | Autocorrelation among years or other groups |
+| Community models (experimental) | Stacked rows of species and sites, with a trait trend and species scatter in the scale formula | Pooled habitat coefficients (random slopes) and phylogenetically correlated species effects |
 | `method = "marginal"` | Exactly one group standard deviation across all scale formulas | Two or more. Use `"sample"`, `"slice"`, or `"laplace"` |
 | Model comparison | Posterior predictive checks | [`aic_tab()`](https://wpeterman.github.io/multiScaleR/reference/aic_tab.md) and [`bic_tab()`](https://wpeterman.github.io/multiScaleR/reference/bic_tab.md) |
 
@@ -697,6 +883,19 @@ posterior_scales(bfit)                      # sigma for each year
 summary(bfit)$group_sd$log_scale_group_sd   # tau, spread of log sigma
 summary(bfit)$group_sd$response_group_sd    # spread of site intercepts
 replicated <- simulate(bfit, nsim = 200, seed = 94)   # predictive check
+
+# 4. Let the scale differ among species (one row per species and site)
+fit_comm <- multiScale_bayes(
+  count ~ 0 + species + species:hab, inputs_comm, comm,
+  scales = list(hab = ~ trait + (1 | species)),
+  row_id = "site", family = "poisson",
+  priors = list(scale_median = 100),        # refit with scale_group_sd = 1 too
+  method = "sample", chains = 4, iter = 2000, warmup = 1000, seed = 3101,
+  cores = 4
+)
+summary(fit_comm)$scale_coefficients$hab          # a (Intercept) and b (trait)
+summary(fit_comm)$group_sd$log_scale_group_sd     # tau, scatter around the trend
+posterior_scales(fit_comm)                        # sigma for each species
 ```
 
 ### Summary of key functions
@@ -733,3 +932,11 @@ replicated <- simulate(bfit, nsim = 200, seed = 94)   # predictive check
 - The help page
   [`?"multiScaleR-glossary"`](https://wpeterman.github.io/multiScaleR/reference/multiScaleR-glossary.md)
   defines the terms used in these vignettes.
+
+## References
+
+Arroyo-Rodríguez, V., Martínez-Ruiz, M., Bezerra, J. S., Galán-Acedo,
+C., San-José, M., & Fahrig, L. (2023). Does a species’ mobility
+determine the scale at which it is influenced by the surrounding
+landscape pattern? *Current Landscape Ecology Reports*, 8(1), 23–33.
+<https://doi.org/10.1007/s40823-022-00082-7>

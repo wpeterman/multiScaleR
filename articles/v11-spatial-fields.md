@@ -12,7 +12,9 @@ pattern.
 
 You will simulate counts with a known scale of effect and a known field,
 fit the model with and without the field, read both sets of estimates,
-and predict at survey points, at new locations, and across a map. Read
+and predict at survey points, at new locations, and across a map. A
+simulation study then shows how often the intervals of field fits held
+the true values. Read
 [`vignette("v01-quickstart", package = "multiScaleR")`](https://wpeterman.github.io/multiScaleR/articles/v01-quickstart.md)
 first. The field is fitted by `glmmTMB`, a package that `multiScaleR`
 suggests but does not install, and the code below runs only when
@@ -160,7 +162,7 @@ knitr::kable(compare, digits = 2, row.names = FALSE,
 | Parameter        | Truth | No field |    SE | With field |    SE |
 |:-----------------|------:|---------:|------:|-----------:|------:|
 | sigma, land1 (m) | 250.0 |   632.35 | 69.01 |     325.45 | 48.81 |
-| sigma, land2 (m) | 500.0 |   587.77 | 39.89 |     501.35 | 57.18 |
+| sigma, land2 (m) | 500.0 |   587.76 | 39.89 |     501.35 | 57.18 |
 | intercept        |   1.0 |     1.05 |  0.07 |       1.14 |  0.20 |
 | effect of site   |   0.3 |     0.43 |  0.05 |       0.40 |  0.07 |
 | effect of land1  |  -0.5 |    -0.74 |  0.06 |      -0.57 |  0.10 |
@@ -175,7 +177,10 @@ overstates both landscape effects. It estimates that one standard
 deviation of `land2` multiplies the expected count by 2.69, where the
 truth is 2.01 and the field model gives 2.03. Because the field model no
 longer treats neighboring counts as independent, it also reports a
-larger standard error for every coefficient.
+larger standard error for every coefficient. These standard errors hold
+sigma fixed at its estimate. “Know how far to trust the intervals” below
+reports how often such intervals contained the true values in
+simulations.
 
 ``` r
 
@@ -358,12 +363,50 @@ effect, and use the grid above when you want the best prediction for a
 place. Cells near the border lie outside the surveyed area, so read them
 with caution.
 
+## Know how far to trust the intervals
+
+The example above is a single data set, so it cannot show how often an
+interval misses. A simulation study fitted 1,200 data sets that reused
+this vignette’s 100 survey points and `land2` layer, with a true sigma
+of 500 m and an exponential field independent of the covariates. Six
+scenarios varied the response (counts or binary), the field’s range, and
+its SD. Each data set was fitted with the default `backend = "refit"`,
+once with the field and once without it.
+
+- **Field fits locate sigma, but their Wald intervals are too narrow.**
+  The median estimate of sigma fell within 7 m of the true 500 m in
+  every count scenario. A nominal 95% interval held the truth in 85% to
+  92% of data sets for sigma, 82% to 92% for the `land2` coefficient,
+  and 70% to 92% for the intercept. Only the site coefficient, a
+  covariate measured at each point, stayed near 95%. Binary fits
+  returned a sigma interval in only 319 of 400 data sets.
+- **Leaving a needed field out is far worse.** Fitted to the same counts
+  without the field, sigma intervals held the truth in 33% to 69% of
+  data sets and `land2` intervals in 24% to 61%.
+- **A field does not protect a broad-scale kernel coefficient.** A
+  second simulation added an unmeasured driver that shared the landscape
+  layer’s broad pattern. The field removed 72% to 75% of a smooth
+  driver’s bias in the kernel coefficient when the true sigma was 25 m,
+  but only 1% to 2% at 225 m, because a kernel mean at a broad scale is
+  nearly as smooth as the driver. Comparing fits with and without the
+  field does not reveal this. The smaller the change in the coefficient,
+  the larger the share of the bias that remained (rank correlations of
+  -0.96 and -0.95 in two sets of scenarios).
+
+> **What this means for your study.** Fit the field when neighboring
+> residuals are alike, and read its Wald intervals as somewhat too
+> narrow, most of all for the intercept. Do not read a coefficient that
+> barely moves when the field is added as evidence that the field
+> removed confounding, especially for a layer with a broad scale of
+> effect. With binary data, read the warnings and `diagnostics(fit)`
+> before you trust any interval.
+
 ## Current restrictions
 
 Support for spatial fields is experimental. The package checks that its
-predictions match those of `glmmTMB`. It has not yet evaluated how well
-scales of effect are recovered, or whether intervals reach their nominal
-coverage, when a field is present.
+predictions match those of `glmmTMB`. The simulations in the previous
+section measured how well field fits recover sigma and how often their
+Wald intervals hold the truth, for one design each.
 
 | Feature | Checked and supported | Not supported, or not checked |
 |:---|:---|:---|
@@ -371,7 +414,7 @@ coverage, when a field is present.
 | Response | Gaussian. Poisson, negative binomial (`nbinom2`), and Gamma with a log link. Binomial with a logit link | Other families and links |
 | Field | One field shared by all rows, with [`exp()`](https://rdrr.io/r/base/Log.html), `gau()`, or `mat()` covariance | Several fields, or a field combined with other random effects |
 | Coordinates | Projected, in the distance units of the raster | Longitude and latitude. Raster prediction stops without a projected CRS |
-| Uncertainty | Sigma standard errors and intervals from [`summary()`](https://rspatial.github.io/terra/reference/summary.html). Standard errors for predictions, with scales held fixed | Confidence limits and joint uncertainty from [`predict()`](https://rspatial.github.io/terra/reference/predict.html) |
+| Uncertainty | Sigma standard errors and intervals from [`summary()`](https://rspatial.github.io/terra/reference/summary.html), with Wald coverage measured in one simulated design. Standard errors for predictions, with scales held fixed | Coverage of profile limits. Confidence limits and joint uncertainty from [`predict()`](https://rspatial.github.io/terra/reference/predict.html) |
 | Held-out evaluation | [`cross_validate_field()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_field.md) for Gaussian responses with [`exp()`](https://rdrr.io/r/base/Log.html) or `gau()` covariance. It requires `glmmTMB` 1.1.14 and `TMB` 1.9.25 | Count and binomial responses |
 
 [`cross_validate_field()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_field.md)

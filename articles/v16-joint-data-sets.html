@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -325,9 +325,9 @@ sets by name, so the layer must have the same name
 <span>           SE    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">alone</span>, <span class="kw">function</span><span class="op">(</span><span class="va">f</span><span class="op">)</span> <span class="va">f</span><span class="op">$</span><span class="va">scale_est</span><span class="op">$</span><span class="va">SE</span><span class="op">)</span>,</span>
 <span>           n     <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">alone</span>, <span class="kw">function</span><span class="op">(</span><span class="va">f</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs</a></span><span class="op">(</span><span class="va">f</span><span class="op">$</span><span class="va">opt_mod</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;             sigma       SE  n</span></span>
-<span><span class="co">#&gt; counts   127.6503 25.16474 60</span></span>
-<span><span class="co">#&gt; presence 129.2601 34.45105 80</span></span>
-<span><span class="co">#&gt; acoustic 232.8066 26.28108 40</span></span></code></pre></div>
+<span><span class="co">#&gt; counts   127.6482 25.16422 60</span></span>
+<span><span class="co">#&gt; presence 129.2584 34.45059 80</span></span>
+<span><span class="co">#&gt; acoustic 232.8056 26.28097 40</span></span></code></pre></div>
 <p><strong>How to read the output:</strong> each row is one survey
 analyzed alone. The point counts and the presence data both estimate
 sigma near 128 m, below the true 150 m but well within two standard
@@ -383,10 +383,12 @@ used by both surveys.</li>
 <strong>Joint parameters</strong> are the estimated parameters.
 <code>sigma:habitat</code> is the common scale of effect in map units
 (meters here), with its standard error and 95% profile-likelihood
-limits. A <em>profile-likelihood interval</em> contains every value of
-sigma whose joint log-likelihood lies within the chi-square cutoff of
-the maximum, so it can be asymmetric, as scale intervals usually
-are.</li>
+limits. A <em>profile-likelihood interval</em> is the range of sigma
+around the estimate whose joint log-likelihood stays within the
+chi-square cutoff of the maximum (1.92 units for 95% limits), so it can
+be asymmetric, as scale intervals usually are. If the likelihood comes
+back within the cutoff farther out, the <code>disconnected</code> column
+of <code>$parameters</code> flags that second supported region.</li>
 <li>
 <strong>Apparent scale in each data set</strong> gives the scale
 each survey sees. With a common scale, every survey sees the same
@@ -511,7 +513,7 @@ in <code>share</code>:</p>
 <span>                           scales <span class="op">=</span> <span class="st">"common"</span>, share <span class="op">=</span> <span class="st">"habitat"</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">shared</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"estimate"</span>, <span class="st">"SE"</span>, <span class="st">"profile_lower"</span>, <span class="st">"profile_upper"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;       parameter    estimate          SE profile_lower profile_upper</span></span>
-<span><span class="co">#&gt; 1 sigma:habitat 128.2550323 20.93850289    90.9251798   176.8475205</span></span>
+<span><span class="co">#&gt; 1 sigma:habitat 128.2550323 20.93850289    90.9259668   176.8487972</span></span>
 <span><span class="co">#&gt; 2  beta:habitat   0.5488422  0.07665923     0.3979202     0.6987813</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">common</span>, <span class="va">shared</span><span class="op">)</span></span>
 <span><span class="co">#&gt;        df      AIC</span></span>
@@ -606,12 +608,12 @@ sampling)</td>
 <span>                               verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">footprint3</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"estimate"</span>, <span class="st">"SE"</span>, <span class="st">"profile_lower"</span>, <span class="st">"profile_upper"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;       parameter estimate       SE profile_lower profile_upper</span></span>
-<span><span class="co">#&gt; 1 sigma:habitat  141.825 19.94838      105.6256      185.5209</span></span>
+<span><span class="co">#&gt; 1 sigma:habitat  141.825 19.94838      105.6255      185.5215</span></span>
 <span><span class="va">footprint3</span><span class="op">$</span><span class="va">scales</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"data_set"</span>, <span class="st">"sigma"</span>, <span class="st">"footprint"</span>, <span class="st">"profile_lower"</span>, <span class="st">"profile_upper"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   data_set    sigma footprint profile_lower profile_upper</span></span>
-<span><span class="co">#&gt; 1   counts 141.8250         0      105.6256      185.5209</span></span>
-<span><span class="co">#&gt; 2 presence 141.8250         0      105.6256      185.5209</span></span>
-<span><span class="co">#&gt; 3 acoustic 206.4324       150      183.4578      238.5750</span></span></code></pre></div>
+<span><span class="co">#&gt; 1   counts 141.8250         0      105.6255      185.5215</span></span>
+<span><span class="co">#&gt; 2 presence 141.8250         0      105.6255      185.5215</span></span>
+<span><span class="co">#&gt; 3 acoustic 206.4324       150      183.4577      238.5754</span></span></code></pre></div>
 <p><strong>How to read the output:</strong> <code>parameters</code> now
 reports the ecological scale, 142 m, whose interval covers the true 150
 m. <code>scales</code> reports what each survey sees. The point surveys
@@ -642,10 +644,11 @@ scale.</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">scaled3</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_joint.html">multiScale_joint</a></span><span class="op">(</span><span class="va">three</span>, scales <span class="op">=</span> <span class="st">"footprint_scaled"</span>, footprint <span class="op">=</span> <span class="va">tau</span>,</span>
 <span>                            verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="va">scaled3</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"estimate"</span>, <span class="st">"profile_lower"</span>, <span class="st">"profile_upper"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;       parameter   estimate profile_lower profile_upper</span></span>
-<span><span class="co">#&gt; 1 sigma:habitat 128.213409    91.7193041    175.201964</span></span>
-<span><span class="co">#&gt; 2 kappa:habitat   1.295458     0.7772327      1.745691</span></span>
+<span><span class="va">scaled3</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"estimate"</span>, <span class="st">"profile_lower"</span>, <span class="st">"profile_upper"</span>,</span>
+<span>                       <span class="st">"disconnected"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;       parameter   estimate profile_lower profile_upper disconnected</span></span>
+<span><span class="co">#&gt; 1 sigma:habitat 128.213406    91.7218930    175.202289        FALSE</span></span>
+<span><span class="co">#&gt; 2 kappa:habitat   1.295458     0.7772327      1.745699        FALSE</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova</a></span><span class="op">(</span><span class="va">common3</span>, <span class="va">scaled3</span><span class="op">)</span>    <span class="co"># tests kappa = 0, the common scale</span></span>
 <span><span class="co">#&gt; Likelihood-ratio tests between joint fits (valid only for nested structures)</span></span>
 <span><span class="co">#&gt; A test of a common scale against footprint_scaled tests kappa = 0, on the boundary of the parameter space;</span></span>
@@ -659,12 +662,14 @@ interval says which footprint sizes the data support. Here
 <code>kappa</code> is 1.3, with a profile interval from 0.78 to 1.75.
 The interval covers 1, so the data are consistent with the stated 300 m
 detection radius, and it excludes 0, so the recorders do see a wider
-landscape than the point surveys. <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> makes the second
-point a formal test. A common scale is the footprint model with
-<code>kappa = 0</code>, and because <code>kappa</code> cannot be
-negative, that value lies on the boundary of the parameter space.
-<code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> therefore reports half the usual chi-square
-p-value, and its heading says so.</p>
+landscape than the point surveys. <code>disconnected</code> is
+<code>FALSE</code>, so the likelihood at <code>kappa = 0</code> also
+lies outside the cutoff rather than forming a second supported region.
+<code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> makes the second point a formal test. A common
+scale is the footprint model with <code>kappa = 0</code>, and because
+<code>kappa</code> cannot be negative, that value lies on the boundary
+of the parameter space. <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> therefore reports half the
+usual chi-square p-value, and its heading says so.</p>
 <p>Notice that sigma is now 128 m, the value the two point surveys gave
 in Section 5, and that the recorders’ apparent scale, sqrt(128^2 + (1.3
 x 150)^2) = 233 m, is the recorders’ own estimate from Section 4. With

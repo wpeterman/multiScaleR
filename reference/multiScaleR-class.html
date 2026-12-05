@@ -13,7 +13,7 @@ and the functions that read the object."><meta property="og:image" content="http
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -180,6 +180,30 @@ set proportion (by default 90 percent) of the kernel's total weight, which
 is usually the easiest number to report. See <a href="multiScaleR-kernels.html">multiScaleR-kernels</a>.</p>
     </div>
     <div class="section level2">
+    <h2 id="read-intervals-from-a-spatial-field-fit">Read intervals from a spatial-field fit<a class="anchor" aria-label="anchor" href="#read-intervals-from-a-spatial-field-fit"></a></h2>
+    <p>For a <code>glmmTMB</code> model with a spatial field (see
+<code><a href="../articles/v11-spatial-fields.html">vignette("v11-spatial-fields", package = "multiScaleR")</a></code>), the sigma <code>SE</code>
+and the Wald limits in <code>summary(fit)</code> are approximate. They come from the
+curvature of the log-likelihood at the estimate. The coefficient standard
+errors of <code>opt_mod</code> come from the native <code>glmmTMB</code> fit and condition on the
+estimated sigma, so they leave out its uncertainty. Wald intervals for the
+field SD and range, if you compute them, come from the final <code>glmmTMB</code> fit
+alone.</p>
+<p>A simulation study measured these intervals in one design: 100 fixed survey
+points, one landscape layer with a Gaussian kernel and a true sigma of
+500 m, an exponential field independent of the covariates, and Poisson or
+binary responses (six scenarios, 200 data sets each). Nominal 95% Wald
+intervals held the true sigma in 85% to 92% of the data sets that returned
+one, the
+landscape coefficient in 82% to 92%, and the intercept in 70% to 92%. Binary
+fits returned no sigma interval in 81 of 400 data sets. Median estimates of
+the field SD and range fell below their true values in every scenario, and
+their Wald intervals were unavailable in 222 of 2,400 cases and had an
+infinite upper limit in 63 more. Coverage of profile limits, and for other
+landscapes, sample sizes, and fields correlated with the covariates, is
+unknown.</p>
+    </div>
+    <div class="section level2">
     <h2 id="functions-that-read-the-object">Functions that read the object<a class="anchor" aria-label="anchor" href="#functions-that-read-the-object"></a></h2>
 
 <table class="table table"><tr><td>Function</td><td>What it gives you</td></tr><tr><td><code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>, <code><a href="summary.multiScaleR.html">summary.multiScaleR()</a></code></td><td>Scales, effective distances, intervals, and coefficients</td></tr><tr><td><code><a href="plot.multiScaleR.html">plot.multiScaleR()</a></code></td><td>The fitted kernel weight curve for each covariate</td></tr><tr><td><code><a href="diagnostics.html">diagnostics()</a></code></td><td>Search, sample-size, and uncertainty diagnostics</td></tr><tr><td><code><a href="profile_sigma.html">profile_sigma()</a></code></td><td>Profile-likelihood intervals for sigma</td></tr><tr><td><code><a href="predict.multiScaleR.html">predict.multiScaleR()</a></code>, <code><a href="vcov.multiScaleR.html">vcov.multiScaleR()</a></code></td><td>Predictions and covariance, with joint uncertainty where available</td></tr><tr><td><code><a href="kernel_scale.raster.html">kernel_scale.raster()</a></code></td><td>Maps of the covariates at the estimated scales</td></tr><tr><td><code><a href="plot_marginal_effects.html">plot_marginal_effects()</a></code></td><td>Effect curves for each covariate</td></tr><tr><td><code><a href="aic_tab.html">aic_tab()</a></code>, <code><a href="bic_tab.html">bic_tab()</a></code></td><td>Model comparison by AIC or BIC</td></tr><tr><td><code><a href="cross_validate.html">cross_validate()</a></code></td><td>Out-of-sample prediction scores</td></tr><tr><td><code><a href="scale_inference.html">scale_inference()</a></code></td><td>Likelihood-range and bootstrap assessment of single-kernel NB2 scales</td></tr></table></div>
@@ -210,10 +234,10 @@ is usually the easiest number to report. See <a href="multiScaleR-kernels.html">
 <span class="r-out co"><span class="r-pr">#&gt;</span> [16] "call"               </span>
 <span class="r-in"><span><span class="va">fit</span><span class="op">$</span><span class="va">scale_est</span>            <span class="co"># sigma (Mean) and its SE, in map units</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16637 9.567451</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16573 9.567268</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">opt_mod</span><span class="op">)</span>        <span class="co"># coefficients on the log (link) scale</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept)         hab </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   0.4806770   0.8691288 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   0.4806766   0.8691298 </span>
 <span class="r-in"><span><span class="va">fit</span><span class="op">$</span><span class="va">warn_message</span>         <span class="co"># 0 plus a code for each warning raised</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0 1</span>
 <span class="r-in"><span><span class="va">fit</span><span class="op">$</span><span class="va">next_run</span><span class="op">$</span><span class="va">max_D</span>       <span class="co"># max_D suggested for a follow-up fit</span></span></span>

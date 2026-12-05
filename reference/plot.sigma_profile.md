@@ -12,7 +12,7 @@ vertical line at the estimated sigma.
 
 ``` r
 # S3 method for class 'sigma_profile'
-plot(x, ...)
+plot(x, smooth = TRUE, ...)
 ```
 
 ## Arguments
@@ -21,6 +21,12 @@ plot(x, ...)
 
   A `sigma_profile` object from
   [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md).
+
+- smooth:
+
+  Logical. When the profile has exact slopes (the `slope` column from
+  the analytic backends), join the values with cubic segments that match
+  each slope instead of straight lines. Default: `TRUE`.
 
 - ...:
 
@@ -38,9 +44,16 @@ again to customize it.
 y-axis is AICc (lower is better) or the log-likelihood (higher is
 better). A clear trough in AICc, or peak in log-likelihood, at the
 dashed line means the data identify the scale of effect well. A flat
-curve means many scales fit about equally well. Points are joined with
-straight lines, so a hard-radius covariate's stepped likelihood is not
-shown between grid values. See
+curve means many scales fit about equally well. For a profile from
+`profile_sigma(method = "profile")`, a dotted horizontal line marks the
+cutoff: sigma values above it in log-likelihood (or below it in AICc,
+which sits `qchisq(level, 1)` above the minimum) are supported. Values
+whose refit failed are left out. On the analytic backends, the curve
+between values is a cubic that matches the exact slope at each value, so
+a coarse grid still draws the peak and bends closely. Where the values
+rise or fall steadily, the cubic is kept from overshooting them.
+Otherwise, points are joined with straight lines, so a hard-radius
+covariate's stepped likelihood is not shown between grid values. See
 [`profile_sigma()`](https://wpeterman.github.io/multiScaleR/reference/profile_sigma.md)
 for how the values are computed.
 

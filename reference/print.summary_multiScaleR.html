@@ -13,7 +13,7 @@ recommendation."><meta property="og:image" content="https://wpeterman.github.io/
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -140,8 +140,8 @@ definitions.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ***** Optimized Scale of Effect *****</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE     2.5%    97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16637 9.567451 57.09847 95.23428</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE    2.5%    97.5%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16573 9.567268 57.0982 95.23327</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ==================================== </span>
@@ -151,7 +151,7 @@ definitions.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1D, along a line through the point (selected):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Mean  2.5%  97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> hab 125.28 93.92 156.65</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> hab 125.28 93.92 156.64</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2D, radius of the circle for the ideal untruncated kernel (comparison):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Mean   2.5%  97.5%</span>
@@ -183,8 +183,10 @@ definitions.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> WARNING!!!</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect approaches or exceeds the current search extent. </span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Consider increasing </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> in `kernel_prep` to &gt;= 250.56 to ensure accurate estimation of scale.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> The estimated scale of effect is more than half of max_D (250) for: hab (125.28). </span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Distances hold 90% of the kernel weight along a line, or are hard radii, as in `kernel_dist(..., dimension = "1d")`.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Cells beyond max_D are not used, so the estimate may depend on max_D.</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;"> Refit with </span><span style="color: #0000BB; font-weight: bold;">max_D</span><span style="color: #BB0000;"> &gt;= 250.56 in `kernel_prep()` and check that the estimate is stable.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -192,7 +194,7 @@ definitions.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Recommended `max_D`: 250.56</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Recommended starting `sigma` values:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      hab </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76.16637 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76.16573 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Action:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Refit from the optimized parameters and address the flagged diagnostics. </span>

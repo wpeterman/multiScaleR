@@ -81,7 +81,7 @@ trial. Ineligible occurrences stay in `predictions` with
 | Metric | Loss for one occurrence | Pooled score and its scale |
 | `rmse` | Squared error, (observed - predicted)^2 | Square root of the mean squared error, in response units (for example, animals per survey) |
 | `mae` | Absolute error | Mean absolute error, in response units |
-| `neg_log_score` | Negative natural log of the probability (counts, binomial successes) or density (Gamma) that the fitted model gives the observed value | Mean per observation, in natural-log units |
+| `neg_log_score` | Negative natural log of the probability (counts, binomial successes) or density (Gaussian, Gamma) that the fitted model gives the observed value | Mean per observation, in natural-log units |
 | `deviance` | Poisson deviance contribution (Poisson only) | Mean per observation |
 | `brier` | Squared error of the success probability, averaged over the row's trials (binomial only) | Mean per trial, between 0 and 1 |
 
@@ -98,14 +98,16 @@ trial. Ineligible occurrences stay in `predictions` with
   difference of D between two models means the better one gave the
   observed outcomes exp(D) times the probability, as a geometric mean
   per observation. A difference of 0.1 is a ratio of about 1.11. For
-  Gamma responses the score is a density, so it depends on the response
-  units and can be negative.
+  Gaussian and Gamma responses the score is a density, so it depends on
+  the response units and can be negative.
 
 - An observed outcome given zero probability produces an infinite log
   score. The value is kept, not clipped.
 
 - For NB2 and Gamma, the log score uses theta or the dispersion
-  estimated from the analysis rows and frozen for scoring.
+  estimated from the analysis rows and frozen for scoring. A Gaussian
+  log score, recorded only when you request it, uses the training
+  residual variance frozen the same way.
 
 - A score means little alone. Compare candidates fitted to the same
   folds with
@@ -135,6 +137,10 @@ trial. Ineligible occurrences stay in `predictions` with
     `theta` (NB2) or `dispersion` (Gamma), with `NA` where it does not
     apply, and `poisson_limit`, which is `TRUE` only when a joint NB2
     fit verified the exact Poisson limit.
+
+  - Gaussian results that record `neg_log_score` add `residual_sd`, the
+    frozen training residual standard deviation, in response units, that
+    scored each row.
 
 - `training`: list with one element per fold, describing the fits to the
   analysis rows. An element can be empty or partial when its fold failed
@@ -180,9 +186,18 @@ trial. Ineligible occurrences stay in `predictions` with
   - `initial_distribution` (NB2 and Gamma): the nuisance parameter of
     the initial fit, in the same form as `distribution`.
 
+  - `gaussian_density` (Gaussian results that record `neg_log_score`):
+    the frozen training variance and how it was found. `dispersion` is
+    the training deviance divided by `sum_weights` (the number of
+    analysis rows), the variance the native Gaussian log-likelihood and
+    AIC use. `residual_sd` is its square root, in response units. The
+    element also holds `training_deviance`, `sum_weights`, and
+    `convention`, which is `"native_gaussian_deviance_scale"`.
+
   [`cross_validate_glm()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_glm.md)
   estimates no scales, so its `training` holds only `coefficients` (plus
-  the NB2 and Gamma items).
+  the NB2 and Gamma items, and `gaussian_density` when a Gaussian log
+  score is recorded).
 
 - `distribution` (NB2 and Gamma only): list with one element per fold,
   holding the frozen training distribution. An element is `NULL` when
@@ -272,7 +287,9 @@ trial. Ineligible occurrences stay in `predictions` with
   scores mean. `normalization = "training_only"` and
   `parameter_uncertainty = "not_integrated"`, for example, say that
   standardization came from the analysis rows and that the predictions
-  treat fitted parameters as known.
+  treat fitted parameters as known. A Gaussian result that records
+  `neg_log_score` adds the label `gaussian_density`, set to
+  `"native_gaussian_deviance_scale"`.
   [`cv_tab()`](https://wpeterman.github.io/multiScaleR/reference/cv_tab.md)
   checks these labels before comparing candidates.
 

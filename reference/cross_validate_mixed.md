@@ -41,7 +41,7 @@ cross_validate_mixed(
 - data:
 
   Raw data frame with unique row names. The names identify rows in the
-  split plan and, if supplied, in the prepared raw-cell buffers.
+  split plan and, if supplied, in `kernel_inputs`.
 
 - folds:
 
@@ -70,9 +70,18 @@ cross_validate_mixed(
 
 - kernel_inputs:
 
-  Optional raw-cell `multiScaleR_data` object for estimating the scales
-  of effect from the analysis rows by native refits. The default `NULL`
-  fits the supplied formula without scale optimization.
+  Optional `multiScaleR_data` object from
+  [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
+  or
+  [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md)
+  for estimating the scales of effect from the analysis rows by native
+  refits. Every fold rebuilds its covariates, either from the cell-level
+  distances and values (`store_cell_data = TRUE`, the default) or, for a
+  lean object (`store_cell_data = FALSE`), from bins prepared with
+  `bin_domain = "envelope"`. Both give the same results, to rounding
+  error. Other lean objects are rejected, and lean objects cannot use
+  `radius_grid`. The default `NULL` fits the supplied formula without
+  scale optimization.
 
 - optim_args:
 

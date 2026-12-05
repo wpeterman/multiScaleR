@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -119,8 +119,10 @@ own interval, and the three are not interchangeable.</p>
 leaves out, and how to choose the one your question needs. It works
 through three examples. The first fits a count model and compares two
 intervals for the same prediction. The second checks how well the data
-locate a single scale of effect. The third uses a stored Bayesian fit to
-separate an expected count from a count you might record.</p>
+locate a scale of effect, including when two correlated layers can trade
+roles and when one layer acts at two scales. The third uses a stored
+Bayesian fit to separate an expected count from a count you might
+record.</p>
 <p>Read <code><a href="../articles/v01-quickstart.html">vignette("v01-quickstart", package = "multiScaleR")</a></code>
 first. The Bayesian example reuses the fitted model from
 <code><a href="../articles/v13-bayesian-scales.html">vignette("v13-bayesian-scales", package = "multiScaleR")</a></code>,
@@ -450,6 +452,229 @@ accepted it in 13 of 16. Test specific scales directly rather than
 reading the grid set as an interval. <code><a href="../reference/scale_inference.html">?scale_inference</a></code>
 describes every element of the result.</p>
 </div>
+<div class="section level3">
+<h3 id="profile-one-scale-while-the-others-adjust">Profile one scale while the others adjust<a class="anchor" aria-label="anchor" href="#profile-one-scale-while-the-others-adjust"></a>
+</h3>
+<p><code><a href="../reference/profile_sigma.html">profile_sigma()</a></code> draws the likelihood across the search
+range for each covariate of a model with several scales. By default it
+changes one sigma and holds every other scale at its estimate. That
+curve is a <em>slice</em>, and it shows how well the data would locate
+this scale if the other scales were known. With
+<code>method = "profile"</code>, the other scales are refit at each
+value as well. That curve is the <em>profile likelihood</em>, the one
+whose limits <code>summary(fit, profile = TRUE)</code> reports.</p>
+<p>The two curves agree when the landscape layers are unrelated. They
+part ways when two layers are correlated, because a larger scale for one
+layer can make up for a smaller scale for the other. In the example,
+<code>habB</code> mixes the broad pattern of <code>habA</code> with a
+finer one, and the simulated counts respond to <code>habA</code> at a
+true sigma of 60 m and to <code>habB</code> at 150 m.</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">rs</span>  <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sim_rast.html">sim_rast</a></span><span class="op">(</span>dim <span class="op">=</span> <span class="fl">120</span>, resolution <span class="op">=</span> <span class="fl">10</span>, user_seed <span class="op">=</span> <span class="fl">11</span><span class="op">)</span>  <span class="co"># 1.2 km square, 10 m cells</span></span>
+<span><span class="va">mix</span> <span class="op">&lt;-</span> <span class="fl">0.6</span> <span class="op">*</span> <span class="va">rs</span><span class="op">[[</span><span class="st">"cont2"</span><span class="op">]</span><span class="op">]</span> <span class="op">+</span> <span class="fl">0.4</span> <span class="op">*</span> <span class="va">rs</span><span class="op">[[</span><span class="st">"cont1"</span><span class="op">]</span><span class="op">]</span>            <span class="co"># habB shares habA's broad pattern</span></span>
+<span><span class="va">mm</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/minmax.html" class="external-link">minmax</a></span><span class="op">(</span><span class="va">mix</span><span class="op">)</span></span>
+<span><span class="va">layers</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">rs</span><span class="op">[[</span><span class="st">"cont2"</span><span class="op">]</span><span class="op">]</span>, <span class="op">(</span><span class="va">mix</span> <span class="op">-</span> <span class="va">mm</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span> <span class="op">/</span> <span class="op">(</span><span class="va">mm</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span> <span class="op">-</span> <span class="va">mm</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span><span class="op">)</span>  <span class="co"># rescale habB to 0-1</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">layers</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"habA"</span>, <span class="st">"habB"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">sim_c</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sim_dat.html">sim_dat</a></span><span class="op">(</span>alpha <span class="op">=</span> <span class="fl">0.5</span>, beta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">0.4</span><span class="op">)</span>, kernel <span class="op">=</span> <span class="st">"gaussian"</span>,</span>
+<span>                 sigma <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">60</span>, <span class="fl">150</span><span class="op">)</span>, type <span class="op">=</span> <span class="st">"count"</span>, n_points <span class="op">=</span> <span class="fl">120</span>,</span>
+<span>                 raster_stack <span class="op">=</span> <span class="va">layers</span>, max_D <span class="op">=</span> <span class="fl">500</span>, user_seed <span class="op">=</span> <span class="fl">11</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/cor.html" class="external-link">cor</a></span><span class="op">(</span><span class="va">sim_c</span><span class="op">$</span><span class="va">df</span><span class="op">$</span><span class="va">habA</span>, <span class="va">sim_c</span><span class="op">$</span><span class="va">df</span><span class="op">$</span><span class="va">habB</span><span class="op">)</span>   <span class="co"># correlation of the kernel means at the true scales</span></span>
+<span><span class="co">#&gt; [1] 0.8987725</span></span>
+<span></span>
+<span><span class="va">inputs_c</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_prep.html">kernel_prep</a></span><span class="op">(</span>pts <span class="op">=</span> <span class="va">sim_c</span><span class="op">$</span><span class="va">pts</span>, raster_stack <span class="op">=</span> <span class="va">layers</span>, max_D <span class="op">=</span> <span class="fl">500</span>,</span>
+<span>                        kernel <span class="op">=</span> <span class="st">"gaussian"</span>, bin <span class="op">=</span> <span class="cn">TRUE</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">df_c</span>    <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">sim_c</span><span class="op">$</span><span class="va">df</span><span class="op">$</span><span class="va">y</span>, <span class="va">inputs_c</span><span class="op">$</span><span class="va">kernel_dat</span><span class="op">)</span></span>
+<span><span class="va">start_c</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">habA</span> <span class="op">+</span> <span class="va">habB</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df_c</span><span class="op">)</span></span>
+<span><span class="va">fit_c</span>   <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span><span class="va">start_c</span>, <span class="va">inputs_c</span>, backend <span class="op">=</span> <span class="st">"profile_glm"</span>,</span>
+<span>                            n_cores <span class="op">=</span> <span class="fl">1</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">fit_c</span><span class="op">$</span><span class="va">scale_est</span>   <span class="co"># sigma and SE, in meters</span></span>
+<span><span class="co">#&gt;          Mean       SE</span></span>
+<span><span class="co">#&gt; habA  15.9565       NA</span></span>
+<span><span class="co">#&gt; habB 134.4483 23.22225</span></span></code></pre></div>
+<p><strong>How to read the output:</strong> The kernel means of the two
+layers are correlated at 0.90. The fit places <code>habA</code> at 16 m,
+far from its true 60 m, and withholds its standard error
+(<code>NA</code>), because the likelihood has competing modes for that
+scale. <code>habB</code> lands at 134 m, near its true value.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">slice_c</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/profile_sigma.html">profile_sigma</a></span><span class="op">(</span><span class="va">fit_c</span>, metric <span class="op">=</span> <span class="st">"LL"</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>  <span class="co"># other scale held fixed</span></span>
+<span><span class="va">prof_c</span>  <span class="op">&lt;-</span> <span class="fu"><a href="../reference/profile_sigma.html">profile_sigma</a></span><span class="op">(</span><span class="va">fit_c</span>, metric <span class="op">=</span> <span class="st">"LL"</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>                         method <span class="op">=</span> <span class="st">"profile"</span>, refine <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>      <span class="co"># other scale refit</span></span>
+<span><span class="va">prof_c</span><span class="op">$</span><span class="va">cutoff</span>        <span class="co"># log-likelihood above which a sigma is supported (95%)</span></span>
+<span><span class="co">#&gt; [1] -190.0629</span></span>
+<span><span class="va">prof_c</span><span class="op">$</span><span class="va">zero_effect</span>   <span class="co"># log-likelihood of the model without each layer</span></span>
+<span><span class="co">#&gt;      habA      habB </span></span>
+<span><span class="co">#&gt; -188.9948 -191.0779</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">curves</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">slice_c</span><span class="op">$</span><span class="va">profiles</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"variable"</span>, <span class="st">"sigma"</span>, <span class="st">"LL"</span><span class="op">)</span><span class="op">]</span>, curve <span class="op">=</span> <span class="st">"Slice"</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">prof_c</span><span class="op">$</span><span class="va">profiles</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"variable"</span>, <span class="st">"sigma"</span>, <span class="st">"LL"</span><span class="op">)</span><span class="op">]</span>, curve <span class="op">=</span> <span class="st">"Profile"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">curves</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">sigma</span>, <span class="va">LL</span>, linetype <span class="op">=</span> <span class="va">curve</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_hline</a></span><span class="op">(</span>yintercept <span class="op">=</span> <span class="va">prof_c</span><span class="op">$</span><span class="va">cutoff</span>, linetype <span class="op">=</span> <span class="st">"dotted"</span><span class="op">)</span> <span class="op">+</span>  <span class="co"># 95% cutoff</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span> <span class="va">variable</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_continuous.html" class="external-link">scale_x_log10</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Sigma (m)"</span>, y <span class="op">=</span> <span class="st">"Log-likelihood"</span>, linetype <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_bw</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<div class="figure">
+<img src="v09-estimates-and-intervals_files/figure-html/correlated-plot-1.png" class="r-plt" alt="***Log-likelihood across sigma for each layer. The slice (dashed) holds the other scale at its estimate; the profile (solid) refits it. Values above the dotted line are supported at 95%.***" width="624"><p class="caption">
+<strong><em>Log-likelihood across sigma for each layer. The slice
+(dashed) holds the other scale at its estimate; the profile (solid)
+refits it. Values above the dotted line are supported at
+95%.</em></strong>
+</p>
+</div>
+<p><strong>How to read the plot:</strong> Each panel is one layer, and
+the dotted line is the 95% cutoff, 1.92 log-likelihood units below the
+maximum. The profile can only lie on or above the slice, because it lets
+the other scale adjust. For <code>habB</code>, the slice clears the
+cutoff at only 1 of its 10 values, around 136 m, so it suggests that the
+data pin <code>habB</code> there. The profile stays above the cutoff
+from 10 to 247 m, because a small <code>habB</code> scale lets
+<code>habA</code> take over the broad-scale effect. For
+<code>habA</code>, the profile never falls below the cutoff. The model
+without <code>habA</code> (<code>zero_effect</code>) is only 0.85
+log-likelihood units below the fit, so the data do not locate its
+scale.</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sm_c</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_c</span>, profile <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">opt_scale</span></span>
+<span><span class="va">sm_c</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Mean"</span>, <span class="st">"2.5%"</span>, <span class="st">"97.5%"</span><span class="op">)</span><span class="op">]</span>   <span class="co"># profile-likelihood limits, in meters</span></span>
+<span><span class="co">#&gt;          Mean 2.5%   97.5%</span></span>
+<span><span class="co">#&gt; habA  15.9565   10 500.000</span></span>
+<span><span class="co">#&gt; habB 134.4483   10 254.462</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">sm_c</span>, <span class="st">"interval_method"</span><span class="op">)</span>        <span class="co"># how each row's limits were found</span></span>
+<span><span class="co">#&gt;                    habA                    habB </span></span>
+<span><span class="co">#&gt; "profile-bound-limited" "profile-bound-limited"</span></span></code></pre></div>
+<p>Both rows reach a search limit
+(<code>"profile-bound-limited"</code>). For <code>habA</code>, both
+limits are the edges of the search range, so neither is a confidence
+limit. For <code>habB</code>, only the lower limit is an edge of the
+range. The upper limit, 254 m, is a profile limit. A profile refits the
+other scales at every value, so it costs tens to hundreds of refits per
+value instead of one. <code><a href="../reference/profile_sigma.html">?profile_sigma</a></code> describes how each
+value is checked.</p>
+<blockquote>
+<p><strong>What this means for your study.</strong> When two landscape
+layers are correlated, check
+<code>profile_sigma(fit, method = "profile")</code> before you report a
+scale. A slice can make a scale look well located when another layer
+could take over its role. Report every supported range, and say when the
+data do not separate the two scales.</p>
+</blockquote>
+</div>
+<div class="section level3">
+<h3 id="test-two-scales-for-one-layer">Test two scales for one layer<a class="anchor" aria-label="anchor" href="#test-two-scales-for-one-layer"></a>
+</h3>
+<p>One landscape layer can act at two scales at once. A habitat might
+raise counts where it surrounds a site and lower them where it dominates
+the wider landscape. Stuber and Fontaine (2019) found evidence of
+several important scales within a single land cover predictor for 33% of
+the 86 bird species they studied. To test for this, enter the layer
+twice under two names, so that each copy gets its own sigma and its own
+coefficient. In the example, the simulated counts rise with
+<code>habB</code> near each site (true sigma 25 m) and fall with it at a
+broader scale (true sigma 120 m).</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">two</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">layers</span><span class="op">[[</span><span class="st">"habB"</span><span class="op">]</span><span class="op">]</span>, <span class="va">layers</span><span class="op">[[</span><span class="st">"habB"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>   <span class="co"># the same layer twice</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">two</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"hab_near"</span>, <span class="st">"hab_far"</span><span class="op">)</span>          <span class="co"># one name for each scale</span></span>
+<span></span>
+<span><span class="va">sim_2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sim_dat.html">sim_dat</a></span><span class="op">(</span>alpha <span class="op">=</span> <span class="fl">0.5</span>, beta <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.6</span>, <span class="op">-</span><span class="fl">0.5</span><span class="op">)</span>, kernel <span class="op">=</span> <span class="st">"gaussian"</span>,</span>
+<span>                 sigma <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">25</span>, <span class="fl">120</span><span class="op">)</span>, type <span class="op">=</span> <span class="st">"count"</span>, n_points <span class="op">=</span> <span class="fl">150</span>,</span>
+<span>                 raster_stack <span class="op">=</span> <span class="va">two</span>, max_D <span class="op">=</span> <span class="fl">500</span>, user_seed <span class="op">=</span> <span class="fl">7</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Start the copies at different scales. With one shared start, the two</span></span>
+<span><span class="co"># kernel means are identical and the model cannot tell the copies apart.</span></span>
+<span><span class="va">inputs_2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_prep.html">kernel_prep</a></span><span class="op">(</span>pts <span class="op">=</span> <span class="va">sim_2</span><span class="op">$</span><span class="va">pts</span>, raster_stack <span class="op">=</span> <span class="va">two</span>, max_D <span class="op">=</span> <span class="fl">500</span>,</span>
+<span>                        kernel <span class="op">=</span> <span class="st">"gaussian"</span>, sigma <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">50</span>, <span class="fl">200</span><span class="op">)</span>, bin <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>                        verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">df_2</span>    <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">sim_2</span><span class="op">$</span><span class="va">df</span><span class="op">$</span><span class="va">y</span>, <span class="va">inputs_2</span><span class="op">$</span><span class="va">kernel_dat</span><span class="op">)</span></span>
+<span><span class="va">start_2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">hab_near</span> <span class="op">+</span> <span class="va">hab_far</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df_2</span><span class="op">)</span></span>
+<span><span class="va">fit_2</span>   <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span><span class="va">start_2</span>, <span class="va">inputs_2</span>, backend <span class="op">=</span> <span class="st">"profile_glm"</span>,</span>
+<span>                            par <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">50</span>, <span class="fl">200</span><span class="op">)</span> <span class="op">/</span> <span class="fl">500</span>,   <span class="co"># starting sigma / max_D</span></span>
+<span>                            n_cores <span class="op">=</span> <span class="fl">1</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">fit_2</span><span class="op">$</span><span class="va">scale_est</span>   <span class="co"># sigma and SE, in meters</span></span>
+<span><span class="co">#&gt;               Mean       SE</span></span>
+<span><span class="co">#&gt; hab_near  26.14586 10.08175</span></span>
+<span><span class="co">#&gt; hab_far  112.10328 57.65688</span></span></code></pre></div>
+<p><strong>How to read the output:</strong> The fit places
+<code>hab_near</code> at 26 m and <code>hab_far</code> at 112 m, close
+to the true 25 and 120 m. The <code>sigma</code> values in
+<code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> set the starting columns of
+<code>start_2</code>, and <code>par</code> sets where the search begins.
+With one shared start, the copies hold identical values,
+<code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code> reports <code>NA</code> for one of them, and the
+search can stay where both scales are equal.</p>
+<p>Does the layer need a second scale? Fit the same model with one copy
+and compare the two by AICc.</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">inputs_1</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_prep.html">kernel_prep</a></span><span class="op">(</span>pts <span class="op">=</span> <span class="va">sim_2</span><span class="op">$</span><span class="va">pts</span>, raster_stack <span class="op">=</span> <span class="va">two</span><span class="op">[[</span><span class="st">"hab_near"</span><span class="op">]</span><span class="op">]</span>,</span>
+<span>                        max_D <span class="op">=</span> <span class="fl">500</span>, kernel <span class="op">=</span> <span class="st">"gaussian"</span>, bin <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>                        verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">df_1</span>    <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">sim_2</span><span class="op">$</span><span class="va">df</span><span class="op">$</span><span class="va">y</span>, <span class="va">inputs_1</span><span class="op">$</span><span class="va">kernel_dat</span><span class="op">)</span></span>
+<span><span class="va">start_1</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">hab_near</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">poisson</a></span><span class="op">(</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">df_1</span><span class="op">)</span></span>
+<span><span class="va">fit_1</span>   <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span><span class="va">start_1</span>, <span class="va">inputs_1</span>, backend <span class="op">=</span> <span class="st">"profile_glm"</span>,</span>
+<span>                            n_cores <span class="op">=</span> <span class="fl">1</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">tab_2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/aic_tab.html">aic_tab</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">fit_2</span>, <span class="va">fit_1</span><span class="op">)</span>, mod_names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Two scales"</span>, <span class="st">"One scale"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">tab_2</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Model selection based on AICc:</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt;            K   AICc Delta_AICc AICcWt Cum.Wt      LL</span></span>
+<span><span class="co">#&gt; Two scales 5 480.52       0.00   0.98   0.98 -235.05</span></span>
+<span><span class="co">#&gt; One scale  3 487.89       7.37   0.02   1.00 -240.86</span></span></code></pre></div>
+<p><strong>How to read the table:</strong> The two-scale model spends
+two more parameters, a second sigma and a second coefficient, and still
+ranks first, by 7.4 AICc units.</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">pair_2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/profile_sigma_pair.html">profile_sigma_pair</a></span><span class="op">(</span><span class="va">fit_2</span>, n_pts <span class="op">=</span> <span class="fl">10</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>  <span class="co"># 11 x 11 grid</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">pair_2</span><span class="op">)</span></span></code></pre></div>
+<div class="figure">
+<img src="v09-estimates-and-intervals_files/figure-html/two-scales-pair-1.png" class="r-plt" alt="***Joint likelihood of two scales for one layer. The surface is a mirror image across the diagonal, because swapping the two copies gives the same fit.***" width="624"><p class="caption">
+<strong><em>Joint likelihood of two scales for one layer. The surface is
+a mirror image across the diagonal, because swapping the two copies
+gives the same fit.</em></strong>
+</p>
+</div>
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">pair_2</span><span class="op">$</span><span class="va">cutoff</span>                   <span class="co"># joint 95% cutoff, in log-likelihood units</span></span>
+<span><span class="co">#&gt; [1] -238.0468</span></span>
+<span><span class="op">-</span><span class="va">fit_1</span><span class="op">$</span><span class="va">optim_results</span><span class="op">$</span><span class="va">value</span>      <span class="co"># best log-likelihood with one scale</span></span>
+<span><span class="co">#&gt; [1] -240.8603</span></span>
+<span><span class="va">side</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">pair_2</span><span class="op">$</span><span class="va">surface</span>, <span class="va">supported</span> <span class="op">&amp;</span> <span class="va">hab_near</span> <span class="op">&lt;</span> <span class="va">hab_far</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/range.html" class="external-link">range</a></span><span class="op">(</span><span class="va">side</span><span class="op">$</span><span class="va">hab_far</span><span class="op">)</span>             <span class="co"># supported broad scales on one side, in meters</span></span>
+<span><span class="co">#&gt; [1]  36.84031 500.00000</span></span></code></pre></div>
+<p><strong>How to read the plot:</strong> Each axis is the sigma of one
+copy. Swapping the two copies, together with their coefficients, gives
+the same fit, so the surface is a mirror image across the diagonal. Read
+one side only, here the side where <code>hab_near</code> holds the
+smaller scale. The best one-scale fit reaches a log-likelihood of
+-240.9, below the joint cutoff of -238.0, so the data rule out a single
+scale. On this side, the broad scale is supported from 37 to 500 m, so
+the data show that a second scale exists but locate it only loosely.</p>
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sm_2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_2</span>, profile <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">opt_scale</span></span>
+<span><span class="va">sm_2</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Mean"</span>, <span class="st">"2.5%"</span>, <span class="st">"97.5%"</span><span class="op">)</span><span class="op">]</span>   <span class="co"># profile-likelihood limits, in meters</span></span>
+<span><span class="co">#&gt;               Mean     2.5%    97.5%</span></span>
+<span><span class="co">#&gt; hab_near  26.14586 11.06462 336.5736</span></span>
+<span><span class="co">#&gt; hab_far  112.10328 11.06462 336.5731</span></span></code></pre></div>
+<p><strong>How to read the output:</strong> Both rows have nearly the
+same limits, from about 11 to 337 m, because each copy’s profile lets
+the other copy take over its role. Neither interval describes a scale on
+its own.</p>
+<blockquote>
+<p><strong>What this means for your study.</strong> To test whether a
+layer acts at two scales, enter it twice under different names and start
+the copies apart, with <code>sigma</code> in <code><a href="../reference/kernel_prep.html">kernel_prep()</a></code>
+and <code>par</code> in <code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code>. Keep the second
+scale when it improves AICc and the best one-scale fit falls below the
+joint cutoff from <code><a href="../reference/profile_sigma_pair.html">profile_sigma_pair()</a></code>. Report the two
+scales from one side of the joint surface, not from each copy’s profile.
+Two copies of one layer are strongly correlated (0.86 here at the true
+scales), so expect broad supported regions and plan for many sites.</p>
+</blockquote>
+</div>
 </div>
 <div class="section level2">
 <h2 id="separate-an-expected-count-from-a-count-you-might-record">Separate an expected count from a count you might record<a class="anchor" aria-label="anchor" href="#separate-an-expected-count-from-a-count-you-might-record"></a>
@@ -459,7 +684,7 @@ Because a single survey also carries observation noise, the count you
 record can fall well outside that interval. The Bayesian interface
 provides both quantities, and a stored fit to five years of counts shows
 the difference.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">annual</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/serialize.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"bayesian-annual-example.rds"</span>,</span>
 <span>                              package <span class="op">=</span> <span class="st">"multiScaleR"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">bfit</span> <span class="op">&lt;-</span> <span class="va">annual</span><span class="op">$</span><span class="va">fits</span><span class="op">$</span><span class="va">pooled</span>          <span class="co"># negative binomial fit, sampled earlier</span></span>
@@ -544,7 +769,7 @@ central 95% range of counts that a new survey could record. For s1_2021,
 the expected count lies between 1.8 and 5.4, yet a single survey could
 plausibly record anywhere from 0 to 9 animals.</p>
 <p>Each Bayesian prediction also carries a record of what it is.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">record</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">expected</span>, <span class="st">"prediction_contract"</span><span class="op">)</span></span>
 <span><span class="va">record</span><span class="op">$</span><span class="va">quantity</span>                         <span class="co"># what the numbers describe</span></span>
 <span><span class="co">#&gt; [1] "expected_response"</span></span>
@@ -620,8 +845,9 @@ visits when a detection covariate has missing values, and
 <td align="left">
 <code>summary(fit)</code>, or
 <code>summary(fit, profile = TRUE)</code> for profile-likelihood limits.
-<code>scale_inference(fit)</code> scans the whole range for a one-scale
-negative binomial model</td>
+<code>profile_sigma(fit, method = "profile")</code> draws the profile
+across the whole range, and <code>scale_inference(fit)</code> scans it
+for a one-scale negative binomial model</td>
 <td align="left">Uncertainty in sigma</td>
 <td align="left">Nothing relevant to this question</td>
 </tr>
@@ -752,11 +978,23 @@ units are a distance.</li>
 <strong>Support.</strong> A sigma estimate near <code>max_D</code>
 means the search stopped at the edge of the extracted landscape.
 Increase <code>max_D</code>, run <code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> again, and
-refit before interpreting that scale.</li>
+refit before interpreting that scale. If the estimate follows the larger
+<code>max_D</code> outward, the likelihood may keep rising toward broad
+scales without a peak. “Choose max_D” in
+<code><a href="../reference/multiScaleR-kernels.html">?"multiScaleR-kernels"</a></code> explains what to report.</li>
 <li>
 <strong>Location.</strong> A profile that reaches a search limit, or
 spans the whole range, means the data do not pin down the scale. Report
 the region, not a single distance.</li>
+<li>
+<strong>Correlated layers.</strong> When two layers are correlated,
+a slice from <code><a href="../reference/profile_sigma.html">profile_sigma()</a></code> can make a scale look better
+located than it is. Use <code>method = "profile"</code>.</li>
+<li>
+<strong>Two scales of one layer.</strong> Each copy’s profile
+interval spans both scales, because the copies can swap roles. Report
+the scales from one side of the <code><a href="../reference/profile_sigma_pair.html">profile_sigma_pair()</a></code>
+surface.</li>
 <li>
 <strong>Missing landscape.</strong> A buffer that lies inside the
 raster extent can still contain missing cells. Inspect the raster around
@@ -776,7 +1014,7 @@ from the posterior uncertainty an interval reports. See
 <div class="section level2">
 <h2 id="quick-reference">Quick reference<a class="anchor" aria-label="anchor" href="#quick-reference"></a>
 </h2>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># 1. Fit with a backend that estimates scales and coefficients together</span></span>
 <span><span class="va">inputs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_prep.html">kernel_prep</a></span><span class="op">(</span><span class="va">pts</span>, <span class="va">land_rast</span>, max_D <span class="op">=</span> <span class="fl">1700</span>, kernel <span class="op">=</span> <span class="st">"gaussian"</span>,</span>
 <span>                      bin <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
@@ -788,6 +1026,18 @@ from the posterior uncertainty an interval reports. See
 <span><span class="co"># 2. Scale of effect and its interval</span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>                   <span class="co"># sigma and effective distance, in map units</span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span>, profile <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>   <span class="co"># profile-likelihood limits for sigma</span></span>
+<span></span>
+<span><span class="co"># Several scales: refit the other scales at each sigma (a profile, not a slice)</span></span>
+<span><span class="va">prof</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/profile_sigma.html">profile_sigma</a></span><span class="op">(</span><span class="va">fit</span>, method <span class="op">=</span> <span class="st">"profile"</span>, refine <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">prof</span><span class="op">)</span>                      <span class="co"># dotted line: the 95% cutoff</span></span>
+<span></span>
+<span><span class="co"># One layer at two scales: enter it twice and start the copies apart</span></span>
+<span><span class="va">two</span>    <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">hab</span>, <span class="va">hab</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">two</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"hab_near"</span>, <span class="st">"hab_far"</span><span class="op">)</span></span>
+<span><span class="va">inputs_2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/kernel_prep.html">kernel_prep</a></span><span class="op">(</span><span class="va">pts</span>, <span class="va">two</span>, max_D <span class="op">=</span> <span class="fl">500</span>, sigma <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">50</span>, <span class="fl">200</span><span class="op">)</span>, bin <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="va">fit_2</span>  <span class="op">&lt;-</span> <span class="fu"><a href="../reference/multiScale_optim.html">multiScale_optim</a></span><span class="op">(</span><span class="va">start_2</span>, <span class="va">inputs_2</span>, backend <span class="op">=</span> <span class="st">"profile_glm"</span>,</span>
+<span>                           par <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">50</span>, <span class="fl">200</span><span class="op">)</span> <span class="op">/</span> <span class="fl">500</span><span class="op">)</span>   <span class="co"># starting sigma / max_D</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu"><a href="../reference/profile_sigma_pair.html">profile_sigma_pair</a></span><span class="op">(</span><span class="va">fit_2</span><span class="op">)</span><span class="op">)</span>  <span class="co"># a mirror image: read one side of the diagonal</span></span>
 <span></span>
 <span><span class="co"># One-scale negative binomial fit: every supported region of sigma</span></span>
 <span><span class="va">scan</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/scale_inference.html">scale_inference</a></span><span class="op">(</span><span class="va">fit_nb</span>, grid_points <span class="op">=</span> <span class="fl">21</span><span class="op">)</span></span>
@@ -833,6 +1083,16 @@ requires</td>
 </td>
 <td align="left">Report sigma and the effective distance with their
 intervals</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/profile_sigma.html">profile_sigma()</a></code></td>
+<td align="left">Draw the likelihood across sigma for each covariate, as
+a slice or, with <code>method = "profile"</code>, a profile</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/profile_sigma_pair.html">profile_sigma_pair()</a></code></td>
+<td align="left">Map the joint region of two scales, such as two copies
+of one layer (experimental)</td>
 </tr>
 <tr class="even">
 <td align="left"><code><a href="../reference/scale_inference.html">scale_inference()</a></code></td>
@@ -896,6 +1156,13 @@ numerical precision and faster approximations.</li>
 used in these vignettes.</li>
 </ul>
 </div>
+</div>
+<div class="section level2">
+<h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
+</h2>
+<p>Stuber, E. F., &amp; Fontaine, J. J. (2019). How characteristic is
+the species characteristic selection scale? <em>Global Ecology and
+Biogeography</em>, 28(12), 1839–1854. <a href="https://doi.org/10.1111/geb.12998" class="external-link uri">https://doi.org/10.1111/geb.12998</a></p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

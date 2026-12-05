@@ -13,7 +13,7 @@ dashed red vertical line at the estimated sigma."><meta property="og:image" cont
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -86,7 +86,7 @@ dashed red vertical line at the estimated sigma.</p>
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># S3 method for class 'sigma_profile'</span></span>
-<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">x</span>, smooth <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -95,6 +95,12 @@ dashed red vertical line at the estimated sigma.</p>
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
 <dd><p>A <code>sigma_profile</code> object from <code><a href="profile_sigma.html">profile_sigma()</a></code>.</p></dd>
+
+
+<dt id="arg-smooth">smooth<a class="anchor" aria-label="anchor" href="#arg-smooth"></a></dt>
+<dd><p>Logical. When the profile has exact slopes (the <code>slope</code>
+column from the analytic backends), join the values with cubic segments
+that match each slope instead of straight lines. Default: <code>TRUE</code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -113,9 +119,17 @@ and print it again to customize it.</p>
 y-axis is AICc (lower is better) or the log-likelihood (higher is better).
 A clear trough in AICc, or peak in log-likelihood, at the dashed line means
 the data identify the scale of effect well. A flat curve means many
-scales fit about equally well. Points are joined with straight lines, so
-a hard-radius covariate's stepped likelihood is not shown between grid
-values. See <code><a href="profile_sigma.html">profile_sigma()</a></code> for how the values are computed.</p>
+scales fit about equally well. For a profile from
+<code>profile_sigma(method = "profile")</code>, a dotted horizontal line marks the
+cutoff: sigma values above it in log-likelihood (or below it in AICc,
+which sits <code>qchisq(level, 1)</code> above the minimum) are supported. Values
+whose refit failed are left out. On the analytic backends, the curve
+between values is a cubic that matches the exact slope at each value, so a
+coarse grid still draws the peak and bends closely. Where the values rise
+or fall steadily, the cubic is kept from overshooting them. Otherwise,
+points are joined with straight lines, so a hard-radius covariate's
+stepped likelihood is not shown between grid values. See
+<code><a href="profile_sigma.html">profile_sigma()</a></code> for how the values are computed.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

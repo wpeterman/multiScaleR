@@ -316,8 +316,8 @@ summary(opt)
 #> 
 #> ***** Optimized Scale of Effect *****
 #> 
-#>           Mean       SE     2.5%    97.5%
-#> land1 249.9219 26.69617 196.9575 302.8864
+#>           Mean       SE    2.5%    97.5%
+#> land1 249.9173 26.69558 196.954 302.8805
 #> 
 #> 
 #>   ==================================== 
@@ -327,11 +327,11 @@ summary(opt)
 #> 
 #> 2D, radius of the circle for the ideal untruncated kernel (selected):
 #>         Mean   2.5%  97.5%
-#> land1 536.32 422.66 649.98
+#> land1 536.31 422.66 649.97
 #> 
 #> 1D, along a line through the point (comparison):
-#>         Mean   2.5% 97.5%
-#> land1 411.09 323.97 498.2
+#>         Mean   2.5%  97.5%
+#> land1 411.08 323.96 498.19
 #> 
 #> 
 #>   ==================================== 
@@ -367,7 +367,7 @@ summary(opt)
 #> Recommended `max_D`: 1700
 #> Recommended starting `sigma` values:
 #>    land1 
-#> 249.9219 
+#> 249.9173 
 #> 
 #> Action:
 #> Use the optimized parameters as efficient starting values if refitting.
@@ -397,7 +397,7 @@ prem <- unmarked::predict(fit, type = "rem")      # one row per point and interv
 # First survey point
 rbind(density = dens[1, ], distance = dsig[1, ], removal = prem[1, ])
 #>            Predicted          SE       lower       upper
-#> density  721.9869292 76.96948493 585.8474665 889.7625333
+#> density  721.9855644 76.96927952 585.8464543 889.7607066
 #> distance  39.5339089  2.44584632  35.0193780  44.6304314
 #> removal    0.2092183  0.01802931   0.1760664   0.2467431
 
@@ -449,7 +449,7 @@ knitr::kable(check, digits = 2, row.names = FALSE)
 
 | Parameter                      | Truth | Estimate |  Lower |  Upper | Covered |
 |:-------------------------------|------:|---------:|-------:|-------:|:--------|
-| Scale of effect, sigma (m)     | 250.0 |   249.92 | 196.96 | 302.89 | TRUE    |
+| Scale of effect, sigma (m)     | 250.0 |   249.92 | 196.95 | 302.88 | TRUE    |
 | Density at average habitat     | 400.0 |   412.35 | 337.20 | 504.25 | TRUE    |
 | Effect of land1 (log scale)    |   0.5 |     0.49 |   0.38 |   0.60 | TRUE    |
 | Distance scale (m)             |  40.0 |    39.53 |  35.02 |  44.63 | TRUE    |
@@ -486,9 +486,9 @@ surv <- predict_gdistremoval(opt)     # one row per survey point and visit
 head(surv[, c("density", "availability", "perceptibility",
               "detection", "expected_count")], 3)
 #>    density availability perceptibility detection expected_count
-#> 1 721.9869    0.9043762      0.4638049 0.4194542       5.351632
-#> 2 353.8101    0.9043762      0.4638049 0.4194542       2.622571
-#> 3 241.1276    0.9043762      0.4638049 0.4194542       1.787326
+#> 1 721.9856    0.9043762      0.4638049 0.4194542       5.351622
+#> 2 353.8029    0.9043762      0.4638049 0.4194542       2.622517
+#> 3 241.1241    0.9043762      0.4638049 0.4194542       1.787300
 ```
 
 **How to read the output:** `density` is in birds per square kilometer,

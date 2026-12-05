@@ -63,11 +63,14 @@ print(x, ...)
   [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
   or
   [`kernel_prep_by_group()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep_by_group.md)
-  for the same observations. It must keep the cell-level distances and
-  values (`store_cell_data = TRUE`, the default), because every fold
-  rebuilds its covariates from the raw cells. Lean objects are rejected.
-  Choose `max_D`, the starting scales, and any metric definitions
-  without looking at the assessment outcomes.
+  for the same observations. Every fold rebuilds its covariates, either
+  from the cell-level distances and values (`store_cell_data = TRUE`,
+  the default) or, for a lean object (`store_cell_data = FALSE`), from
+  bins prepared with `bin_domain = "envelope"`. Both give the same
+  results, to rounding error. Other lean objects are rejected, and lean
+  objects cannot use `radius_grid`. See "Distance bins and the
+  extraction envelope". Choose `max_D`, the starting scales, and any
+  metric definitions without looking at the assessment outcomes.
 
 - folds:
 
@@ -157,10 +160,12 @@ print(x, ...)
   `c("rmse", "mae", "neg_log_score", "deviance")` for Poisson,
   `c("neg_log_score", "brier")` for binomial, and
   `c("rmse", "mae", "neg_log_score")` for NB2 and Gamma. You can request
-  a subset of the defaults, but not other scores. NB2 and Gamma leave
-  out the deviance because its value depends on theta or the dispersion,
-  which makes it unsuitable for comparing models. Lower is better for
-  every score, and the
+  a subset of the defaults, but not other scores, with one exception.
+  Gaussian fits can add `"neg_log_score"`, as in
+  `metrics = c("rmse", "mae", "neg_log_score")`; see "Gaussian log
+  scores". NB2 and Gamma leave out the deviance because its value
+  depends on theta or the dispersion, which makes it unsuitable for
+  comparing models. Lower is better for every score, and the
   [multiScaleR_cv](https://wpeterman.github.io/multiScaleR/reference/multiScaleR_cv-class.md)
   page defines each one.
 
@@ -229,8 +234,9 @@ and the scores would flatter the model. `cross_validate()` avoids this
 by repeating the whole fit inside each fold, using the analysis rows
 alone.
 
-1.  Rebuild each spatial covariate from the raw cells at the starting
-    scales in `kernel_inputs`, then center and scale it with the
+1.  Rebuild each spatial covariate at the starting scales in
+    `kernel_inputs`, from the raw cells or, for lean inputs, from the
+    stored starting kernel means. Then center and scale it with the
     analysis-row mean and standard deviation. Each covariate must have a
     positive, finite standard deviation in the analysis rows.
 
@@ -284,7 +290,7 @@ model.
 |  |  |  |  |
 |----|----|----|----|
 | `family` | Link | Default `metrics` | Backend when unset |
-| `"gaussian"` | identity | `rmse`, `mae` | `"profile_glm"` |
+| `"gaussian"` | identity | `rmse`, `mae` (`neg_log_score` on request) | `"profile_glm"` |
 | `"poisson"` | log | `rmse`, `mae`, `neg_log_score`, `deviance` | `"profile_glm"` |
 | `"binomial"` | logit | `neg_log_score`, `brier` | `"profile_glm"` |
 | `"nbinom2"` | log | `rmse`, `mae`, `neg_log_score` | `"profile_glm"`, or `"refit"` with a fixed `theta` |
@@ -299,6 +305,20 @@ two-level factor, or `cbind(successes, failures)`.
 explains how binomial log and Brier scores are weighted, and the
 [multiScaleR_cv](https://wpeterman.github.io/multiScaleR/reference/multiScaleR_cv-class.md)
 page defines every score.
+
+### Gaussian log scores
+
+A Gaussian model predicts a mean, but a log score also needs a spread.
+With `"neg_log_score"` in `metrics`, each fold freezes the residual
+variance of its training fit (the training deviance divided by the
+number of analysis rows, the variance the Gaussian log-likelihood and
+AIC use) and scores the held-out rows with that normal density. The
+standard deviation is stored in `training[[fold]]$gaussian_density` and
+in the `residual_sd` column of `predictions`. The score depends on the
+response units, can be negative, and compares only with other Gaussian
+results, as
+[`cv_tab()`](https://wpeterman.github.io/multiScaleR/reference/cv_tab.md)
+explains.
 
 ### Negative binomial and Gamma responses
 
@@ -433,6 +453,20 @@ lies within `max_D`. If such inputs are rejected, prepare them again
 with the current
 [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md).
 
+Lean inputs keep no cells, so a fold cannot rebuild their bins from
+them. Prepare them with
+`kernel_prep(..., store_cell_data = FALSE, bin_domain = "envelope")`.
+Each point's bins then use the edges above, and the object also stores
+each point's distance sums and cell counts by bin and its kernel means
+at the starting scales. A fold takes the rows of its own points, pools
+the analysis rows into representative distances, and starts from the
+stored kernel means, so it gets the same bins and starting values as it
+would from the cells. When the lean inputs came from the faster lean
+engine (see "Manage memory" in
+[`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)),
+the starting kernel means can differ from those computed from stored
+cells in the last digits, and the results then agree to rounding error.
+
 ## Check every fold before comparing models
 
 Read `complete` first. `TRUE` means every planned fold was fitted and
@@ -465,6 +499,15 @@ independent test set.
 [`select_cv()`](https://wpeterman.github.io/multiScaleR/reference/select_cv.md)
 scores a predeclared training-AIC rule without this bias, because the
 assessment outcomes never choose the winner within a fold.
+
+A ranking of kernel families is weak evidence about the family. On
+smooth landscapes, kernels of different families give nearly the same
+covariates and predict almost equally well. In simulations in which the
+true kernel was among the candidates, the family with the best held-out
+log score was the true family in 0.325 of data sets, against 0.297
+expected by chance, and in 0.265 to 0.45 against 0.25 with four kernels
+and spatially blocked folds. Read such a ranking as a comparison of
+predictions, not as a test of which family is right.
 
 `cross_validate()` fits GLMs. For other model structures use
 [`cross_validate_mixed()`](https://wpeterman.github.io/multiScaleR/reference/cross_validate_mixed.md)

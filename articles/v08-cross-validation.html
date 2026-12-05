@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -380,6 +380,18 @@ the predicted mean. The negative log score judges the whole predicted
 distribution, so it also penalizes a model that is too confident. A
 score means little alone and becomes useful when you compare
 candidates.</p>
+<p>For a Gaussian response, <code><a href="../reference/cross_validate.html">cross_validate()</a></code> and
+<code><a href="../reference/cross_validate_glm.html">cross_validate_glm()</a></code> record only <code>rmse</code> and
+<code>mae</code> unless you ask for the log score with
+<code>metrics = c("rmse", "mae", "neg_log_score")</code>. Each fold then
+scores its held-out rows with a normal density whose standard deviation
+comes from that fold’s training fit, so the score judges the spread of
+the response as well as its mean. Compare such scores only with other
+Gaussian results. The choice of score can matter for the scale of effect
+itself. In multiscale occupancy models of King Rails, choosing models by
+their out-of-sample log score gave sizable gains in held-out prediction
+over choosing them by DIC or WAIC, which often picked covariates and
+scales of effect that predicted poorly (Stevens and Conway 2019).</p>
 <p>The result also stores what each fold estimated.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Sigma (m) estimated from the analysis rows of each fold</span></span>
@@ -573,8 +585,8 @@ transform the full data set beforehand.</p>
 <span><span class="fu"><a href="../reference/cv_tab.html">cv_tab</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>linear <span class="op">=</span> <span class="va">cv</span>, curved <span class="op">=</span> <span class="va">curve_cv</span><span class="op">)</span>,</span>
 <span>       metric <span class="op">=</span> <span class="st">"rmse"</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Modnames"</span>, <span class="st">"Rank"</span>, <span class="st">"Score"</span>, <span class="st">"Delta"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   Modnames Rank    Score     Delta</span></span>
-<span><span class="co">#&gt; 1   curved    1 1.502297 0.0000000</span></span>
-<span><span class="co">#&gt; 2   linear    2 1.620410 0.1181136</span></span></code></pre></div>
+<span><span class="co">#&gt; 1   curved    1 1.502206 0.0000000</span></span>
+<span><span class="co">#&gt; 2   linear    2 1.620410 0.1182046</span></span></code></pre></div>
 <p><strong>How to read this output:</strong> The first run fails in
 every fold and warns, quoting the reason. The default backend accepts a
 spline only when you fix its <code>knots</code> and
@@ -1016,6 +1028,13 @@ refits.</li>
 used in these vignettes.</li>
 </ul>
 </div>
+</div>
+<div class="section level2">
+<h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
+</h2>
+<p>Stevens, B. S., &amp; Conway, C. J. (2019). Predicting species
+distributions: unifying model selection and scale optimization for
+multi-scale occupancy models. <em>Ecosphere</em>, 10(5), e02748. <a href="https://doi.org/10.1002/ecs2.2748" class="external-link uri">https://doi.org/10.1002/ecs2.2748</a></p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

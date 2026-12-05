@@ -11,7 +11,7 @@ kernel's weight, and the fitted model at those scales."><meta property="og:image
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -122,7 +122,8 @@ report. Its elements:</p><ul><li><p><code>opt_scale</code>: data frame with one 
 such as <code>"wald"</code>, <code>"log_wald"</code>, <code>"profile"</code>, or <code>"unavailable"</code>.
 Profile limits that reach a search bound are labeled <code>"profile_bound"</code>
 by the default refit backend and <code>"profile-bound-limited"</code> by the
-analytic and joint mixed backends.</p></li>
+analytic and joint mixed backends. A row with an unresolved endpoint
+has <code>NA</code> for that endpoint and uses <code>"profile-unresolved"</code>.</p></li>
 <li><p><code>opt_shape</code>: the same table for the shape parameter under
 <code>kernel = "expow"</code>, otherwise <code>NULL</code>.</p></li>
 <li><p><code>opt_dist_1d</code>: distances in map units, with columns <code>Mean</code>, <code>2.5%</code>, and
@@ -157,8 +158,7 @@ when to use each definition and for the formulas.</p>
 <p>Kernel-scale limits default to Wald intervals from the Hessian. For
 hard-radius landscape and unweighted surface metrics, and every radius
 estimated under <code>kernel = "fixed"</code>, Hessian standard errors and Wald limits
-are shown as <code>NA</code>; use <code>profile = TRUE</code> for profile-likelihood limits. An
-error during profiling is reported rather than returning invalid limits.</p>
+are shown as <code>NA</code>. Set <code>profile = TRUE</code> for profile-likelihood limits.</p>
 <p>Set <code>dimension = "1d"</code> to keep the original <code>opt_dist</code> and <code>opt_distance</code>
 values in existing scripts. For extraction that does not depend on the
 setting, use <code>opt_dist_1d</code> or <code>opt_dist_2d</code>. Neither choice changes the
@@ -168,17 +168,34 @@ can change the realized weight in the prepared data.</p>
     </div>
     <div class="section level2">
     <h2 id="profile-likelihood-intervals">Profile-likelihood intervals<a class="anchor" aria-label="anchor" href="#profile-likelihood-intervals"></a></h2>
-    <p>The default refit backend caches profile results during the current R
-session; the analytic and joint mixed backends recompute them. Set
-<code>options(multiScaleR.profile_cache_max_bytes = 64 * 1024^2)</code> to bound the
-retained cache entries (64 MiB by default), or set it to zero to disable
-caching and clear retained entries at the next profile request. Oversized
-entries and custom refits are computed without the cache. A failure to
-store a cache key warns and computes the same intervals directly, while
-numerical profile failures still raise errors. The returned refit scale
-table records cache availability in its <code>profile_cache</code> attribute. The
-option bounds retained entries, not temporary key construction or the
-memory used by the numerical profile.</p>
+    <p>A profile-likelihood interval for sigma holds the values whose
+log-likelihood, with the model's other parameters refitted, stays within
+1.92 units of the maximum (half the 95% chi-square quantile with one degree
+of freedom). The search starts at the estimate and moves outward on each
+side until it first leaves the cutoff, then locates the crossing, so each
+limit bounds the supported range next to the estimate. A second supported
+range farther out can be missed. <code><a href="profile_sigma.html">profile_sigma()</a></code> draws the whole curve.</p>
+<p>The <code>interval_method</code> attribute of <code>opt_scale</code> labels each row:</p><ul><li><p><code>"profile"</code>: both limits were located.</p></li>
+<li><p><code>"profile_bound"</code> (default refit backend) or <code>"profile-bound-limited"</code>
+(analytic and joint mixed backends): the log-likelihood stays within the
+cutoff all the way to <code>min_D</code> or <code>max_D</code>, so that limit is the search
+bound, not a confidence limit. Increase <code>max_D</code> in <code><a href="kernel_prep.html">kernel_prep()</a></code> and
+refit before you rely on it.</p></li>
+<li><p><code>"profile-unresolved"</code>: no refit could settle a limit, so it is <code>NA</code>.
+Draw that covariate with <code><a href="profile_sigma.html">profile_sigma()</a></code>, then refit with more starting
+values or a wider search range before you report it.</p></li>
+</ul><p>Refits that stop early are restarted, and values at or above the cutoff are
+rechecked from the original starting values. Before it searches, the model
+is refit with the covariate's terms set to zero. When that model lies within
+the cutoff, every sigma in the search range is supported, both limits are
+the search bounds, and no search is needed (<code><a href="profile_sigma.html">profile_sigma()</a></code> lists when
+this check applies). Some problems stop with an error instead of giving an
+<code>NA</code> limit, for example a stored call that cannot be refitted, or a profile
+refit that finds a higher likelihood than the fit, which means the fit
+missed a better optimum. Refit with additional starts in those cases.</p>
+<p>Completed intervals are cached for the R session.
+<code>options(multiScaleR.profile_cache_max_bytes = 64 * 1024^2)</code> sets the limit
+(64 MiB by default), and <code>0</code> disables the cache.</p>
 <p>Two kinds of fit have no profile intervals. For a fit with a declared
 <code>radius_grid</code> (see <code><a href="multiScale_optim.html">multiScale_optim()</a></code>), <code>profile = TRUE</code> warns and
 returns the summary with the ordinary limits: <code>NA</code> for the hard radii and
@@ -230,16 +247,16 @@ joint covariance.</p>
 <span class="r-in"><span>                        <span class="va">inputs</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">s</span><span class="op">$</span><span class="va">opt_scale</span>     <span class="co"># sigma with Wald limits, in map units</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE     2.5%    97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16637 9.567451 57.09847 95.23428</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE    2.5%    97.5%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16573 9.567268 57.0982 95.23327</span>
 <span class="r-in"><span><span class="va">s</span><span class="op">$</span><span class="va">opt_dist_2d</span>   <span class="co"># radius holding 90 percent of the kernel weight</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Mean   2.5%  97.5%</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> hab 163.45 122.53 204.37</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Profile-likelihood limits instead of Wald limits</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span>, profile <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">opt_scale</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE     2.5%    97.5%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16637 9.567451 59.86998 99.38553</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>         Mean       SE     2.5%   97.5%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> hab 76.16573 9.567268 59.86947 99.3847</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

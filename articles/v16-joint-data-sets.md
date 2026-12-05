@@ -198,9 +198,9 @@ data.frame(sigma = sapply(alone, function(f) f$scale_est$Mean),
            SE    = sapply(alone, function(f) f$scale_est$SE),
            n     = sapply(alone, function(f) nobs(f$opt_mod)))
 #>             sigma       SE  n
-#> counts   127.6503 25.16474 60
-#> presence 129.2601 34.45105 80
-#> acoustic 232.8066 26.28108 40
+#> counts   127.6482 25.16422 60
+#> presence 129.2584 34.45059 80
+#> acoustic 232.8056 26.28097 40
 ```
 
 **How to read the output:** each row is one survey analyzed alone. The
@@ -257,9 +257,12 @@ common
 - **Joint parameters** are the estimated parameters. `sigma:habitat` is
   the common scale of effect in map units (meters here), with its
   standard error and 95% profile-likelihood limits. A
-  *profile-likelihood interval* contains every value of sigma whose
-  joint log-likelihood lies within the chi-square cutoff of the maximum,
-  so it can be asymmetric, as scale intervals usually are.
+  *profile-likelihood interval* is the range of sigma around the
+  estimate whose joint log-likelihood stays within the chi-square cutoff
+  of the maximum (1.92 units for 95% limits), so it can be asymmetric,
+  as scale intervals usually are. If the likelihood comes back within
+  the cutoff farther out, the `disconnected` column of `$parameters`
+  flags that second supported region.
 - **Apparent scale in each data set** gives the scale each survey sees.
   With a common scale, every survey sees the same value.
 - **logLik, df, AIC, n** describe the whole joint model. `df` counts
@@ -393,7 +396,7 @@ shared <- multiScale_joint(list(counts = fit_count, presence = fit_presence),
                            scales = "common", share = "habitat", verbose = FALSE)
 shared$parameters[, c("parameter", "estimate", "SE", "profile_lower", "profile_upper")]
 #>       parameter    estimate          SE profile_lower profile_upper
-#> 1 sigma:habitat 128.2550323 20.93850289    90.9251798   176.8475205
+#> 1 sigma:habitat 128.2550323 20.93850289    90.9259668   176.8487972
 #> 2  beta:habitat   0.5488422  0.07665923     0.3979202     0.6987813
 AIC(common, shared)
 #>        df      AIC
@@ -468,12 +471,12 @@ footprint3 <- multiScale_joint(three, scales = "footprint", footprint = tau,
                                verbose = FALSE)
 footprint3$parameters[, c("parameter", "estimate", "SE", "profile_lower", "profile_upper")]
 #>       parameter estimate       SE profile_lower profile_upper
-#> 1 sigma:habitat  141.825 19.94838      105.6256      185.5209
+#> 1 sigma:habitat  141.825 19.94838      105.6255      185.5215
 footprint3$scales[, c("data_set", "sigma", "footprint", "profile_lower", "profile_upper")]
 #>   data_set    sigma footprint profile_lower profile_upper
-#> 1   counts 141.8250         0      105.6256      185.5209
-#> 2 presence 141.8250         0      105.6256      185.5209
-#> 3 acoustic 206.4324       150      183.4578      238.5750
+#> 1   counts 141.8250         0      105.6255      185.5215
+#> 2 presence 141.8250         0      105.6255      185.5215
+#> 3 acoustic 206.4324       150      183.4577      238.5754
 ```
 
 **How to read the output:** `parameters` now reports the ecological
@@ -511,10 +514,11 @@ estimated factor `kappa`. A `kappa` of 1 is the stated footprint, and a
 
 scaled3 <- multiScale_joint(three, scales = "footprint_scaled", footprint = tau,
                             verbose = FALSE)
-scaled3$parameters[, c("parameter", "estimate", "profile_lower", "profile_upper")]
-#>       parameter   estimate profile_lower profile_upper
-#> 1 sigma:habitat 128.213409    91.7193041    175.201964
-#> 2 kappa:habitat   1.295458     0.7772327      1.745691
+scaled3$parameters[, c("parameter", "estimate", "profile_lower", "profile_upper",
+                       "disconnected")]
+#>       parameter   estimate profile_lower profile_upper disconnected
+#> 1 sigma:habitat 128.213406    91.7218930    175.202289        FALSE
+#> 2 kappa:habitat   1.295458     0.7772327      1.745699        FALSE
 anova(common3, scaled3)    # tests kappa = 0, the common scale
 #> Likelihood-ratio tests between joint fits (valid only for nested structures)
 #> A test of a common scale against footprint_scaled tests kappa = 0, on the boundary of the parameter space;
@@ -530,6 +534,8 @@ sizes the data support. Here `kappa` is 1.3, with a profile interval
 from 0.78 to 1.75. The interval covers 1, so the data are consistent
 with the stated 300 m detection radius, and it excludes 0, so the
 recorders do see a wider landscape than the point surveys.
+`disconnected` is `FALSE`, so the likelihood at `kappa = 0` also lies
+outside the cutoff rather than forming a second supported region.
 [`anova()`](https://rdrr.io/r/stats/anova.html) makes the second point a
 formal test. A common scale is the footprint model with `kappa = 0`, and
 because `kappa` cannot be negative, that value lies on the boundary of

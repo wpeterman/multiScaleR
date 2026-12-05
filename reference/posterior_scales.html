@@ -13,7 +13,7 @@ prepared inputs."><meta property="og:image" content="https://wpeterman.github.io
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -134,8 +134,10 @@ fit made with <code>control = list(correction = "importance")</code>.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A data frame with one row per landscape predictor and distinct
 combination of scale-formula covariates and groups.</p><ul><li><p><code>covariate</code>: the landscape predictor.</p></li>
-<li><p><code>group</code>: a label for the combination, such as <code>"year=2021"</code>, or
-<code>"shared"</code> for a predictor with a single scale.</p></li>
+<li><p><code>group</code>: a label for the combination, such as <code>"year=2021"</code> or
+<code>"trait=-0.671, species=sp01"</code>, or <code>"shared"</code> for a predictor with a
+single scale. Numeric covariates are shown to three significant
+digits, or to more when needed to tell two values apart.</p></li>
 <li><p><code>row</code>: a representative observation row with that combination.</p></li>
 <li><p><code>mean</code>, <code>median</code>, <code>sd</code>, <code>lower</code>, <code>upper</code>: the posterior mean, median,
 and SD, and the limits of the central <code>level</code> credible interval. Values
