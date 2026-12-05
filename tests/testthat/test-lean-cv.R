@@ -9,16 +9,24 @@
 # distances differ in the last bits. Prepared data are compared to near machine
 # precision. Fitted results carry those differences through each optimizer, so
 # they are compared at 1e-6, without the SHA-256 fields that hash the numbers.
-# Per-start optimizer records (`start_results`, field-fit `attempts`) are left
-# out as well: their gradient norms at convergence (about 1e-8) are rounding
-# noise, and on Ubuntu a secondary start can end with code 52 on one engine
-# and 0 on the other while the selected fit and the CV scores agree.
-lcv_unhashed <- function(x) {
+# Records of individual optimizer starts are left out as well: the per-start
+# tables (`start_results`, field-fit `attempts`), the count of starts that
+# passed the native audits (`eligible_starts`), and the message of the
+# optimizer that reached the selected fit. On Ubuntu a secondary start can end
+# with code 52 on one engine and 0 on the other, a start can pass or miss an
+# audit threshold, and a different optimizer can reach the same optimum first,
+# while the selected fit (`par`, `value`, `convergence`) and the CV scores
+# agree.
+lcv_unhashed <- function(x, optimizer = FALSE) {
   if (!is.list(x)) return(x)
   nm <- names(x)
-  drop <- !is.null(nm) & (grepl("sha256$", nm) | nm %in% c("start_results", "attempts"))
+  drop <- !is.null(nm) & (grepl("sha256$", nm) |
+    nm %in% c("start_results", "attempts", "eligible_starts") |
+    (optimizer & nm == "message"))
   if (any(drop)) x <- x[!drop]
-  for (i in seq_along(x)) if (is.list(x[[i]])) x[[i]] <- lcv_unhashed(x[[i]])
+  nm <- names(x)
+  for (i in seq_along(x)) if (is.list(x[[i]]))
+    x[[i]] <- lcv_unhashed(x[[i]], optimizer = identical(nm[i], "optimizer"))
   x
 }
 lcv_same_data <- function(object, expected, ...) {
