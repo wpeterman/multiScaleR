@@ -1,5 +1,5 @@
-multiScaleR (development version)
----------------------------------
+multiScaleR 1.2.1
+-----------------
 
 * `kernel_scale.raster(clamp = TRUE)` on `profile_glm` and `joint_nb2` fits
   clamps to the covariate range at the fitted scales, not at the `kernel_prep()`

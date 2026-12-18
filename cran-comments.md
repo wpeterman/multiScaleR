@@ -1,6 +1,6 @@
 ## Submission
 
-This updates multiScaleR from 1.0.1, the current CRAN version, to 1.2.0. It
+This updates multiScaleR from 1.0.1, the current CRAN version, to 1.2.1. It
 fixes the problem that CRAN asked us to correct before 2027-01-11. In the
 additional `--run-donttest` check (R-devel on Fedora 44 with gcc 16), the
 `\donttest{}` example of `fit_gdr_response_field()` stopped with "Every
@@ -26,9 +26,9 @@ things:
 With these changes, R-hub's `gcc16` and `donttest` platforms pass, including
 the `\donttest{}` examples.
 
-Versions 1.1.0 and 1.1.1 were released on GitHub and R-universe but not on
-CRAN, so this submission includes their changes. NEWS.md lists them in full.
-The main changes since 1.0.1:
+Versions 1.1.0, 1.1.1, and 1.2.0 were released on GitHub and R-universe but
+not on CRAN, so this submission includes their changes. NEWS.md lists them
+in full. The main changes since 1.0.1:
 
 * Post-fit methods such as `coef()`, `fitted()`, and `logLik()` now work on
   `multiScale_optim()` fits, after an audit of every post-fit function on each
@@ -53,6 +53,15 @@ The warning that an estimated scale is large relative to the search extent
 (`max_D`) now names the covariate that triggered it, and `multiScale_optim()`
 warns when a supplied start lies outside the search range instead of moving
 it to the nearest bound without a message.
+
+Version 1.2.1 fixes four problems found in an applied analysis with the
+`profile_glm` backend. `kernel_scale.raster(clamp = TRUE)` clamped
+`profile_glm` and `joint_nb2` fits to the covariate range at the starting
+scale instead of the fitted scale. Spatial `cross_validate()` failed negative
+binomial folds when `MASS::glm.nb()` warned about theta in the starting fit,
+which only seeds the scale search. The `cross_validate()` functions now accept
+a fitted model as `kernel_inputs`, and internal trial fits no longer leak
+`glm.fit` convergence warnings.
 
 ## Test environments
 
