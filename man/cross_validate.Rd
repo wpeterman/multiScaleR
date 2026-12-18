@@ -51,7 +51,11 @@ its covariates, either from the cell-level distances and values
 Other lean objects are rejected, and lean objects cannot use
 \code{radius_grid}. See "Distance bins and the extraction envelope". Choose
 \code{max_D}, the starting scales, and any metric definitions without looking
-at the assessment outcomes.}
+at the assessment outcomes. A fitted \code{multiScaleR} object from
+\code{\link[=multiScale_optim]{multiScale_optim()}} also works. Its stored inputs are reused, not its
+fitted scales, because each fold estimates its own. The stored list
+\code{fit$kernel_inputs} on its own is refused, because it leaves out the
+search limits \code{min_D} and \code{max_D}.}
 
 \item{folds}{Named list of explicit splits, for example from
 \code{\link[=grouped_cv_folds]{grouped_cv_folds()}} or \code{\link[=spatial_cv_folds]{spatial_cv_folds()}}. Each split is a list of two

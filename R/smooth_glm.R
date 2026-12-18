@@ -59,7 +59,7 @@
     fam <- switch(family, gaussian = stats::gaussian(),
                   poisson = stats::poisson(), binomial = stats::binomial(),
                   nbinom2 = MASS::negative.binomial(theta))
-    fit <- stats::glm.fit(
+    fit <- .msr_glm_fit_quiet(
       X, if (family == "binomial") y / trials else y,
       weights = weights * if (family == "binomial") trials else 1,
       offset = offset, family = fam,
@@ -148,9 +148,24 @@
     control = list(iter.max = 500L, eval.max = 1000L, rel.tol = 1e-12, x.tol = 1e-10))
   if (!is.finite(refined$objective) || max(abs(gr(refined$par))) > 1e-6)
     stop("Conditional NB2 refinement did not pass the coefficient score check.", call. = FALSE)
-  stats::glm.fit(X, y, weights = weights, offset = offset,
+  .msr_glm_fit_quiet(X, y, weights = weights, offset = offset,
     family = MASS::negative.binomial(theta), start = refined$par,
     control = stats::glm.control(epsilon = 1e-11, maxit = 100L))
+}
+
+# glm.fit() for trial parameter values whose caller checks convergence
+# itself. The profile objective refines or rejects an unconverged fit, and the
+# joint NB2 engine only uses the fit as a start for its own Newton steps. Both
+# leave nothing for glm.fit()'s "algorithm did not converge" warning to add,
+# and the warning reached users from starts that were later discarded (for
+# example during profile_sigma()). Only that warning is muffled; any other
+# warning, such as fitted rates or probabilities at 0 or 1, still reaches the
+# user.
+.msr_glm_fit_quiet <- function(...) {
+  nonconvergence <- gettext("glm.fit: algorithm did not converge", domain = "R-stats")
+  withCallingHandlers(stats::glm.fit(...), warning = function(w) {
+    if (identical(conditionMessage(w), nonconvergence)) invokeRestart("muffleWarning")
+  })
 }
 
 # Avoid subtracting log(theta) terms near the Poisson limit. For moderate

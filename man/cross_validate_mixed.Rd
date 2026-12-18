@@ -55,7 +55,8 @@ covariates, either from the cell-level distances and values
 \code{bin_domain = "envelope"}. Both give the same results, to rounding error.
 Other lean objects are rejected, and lean objects cannot use
 \code{radius_grid}. The default \code{NULL} fits the supplied formula without scale
-optimization.}
+optimization. A fitted \code{multiScaleR} object also works, in which case its
+stored inputs are reused, not its fitted scales.}
 
 \item{optim_args}{Named list of extra serial \code{\link[=multiScale_optim]{multiScale_optim()}}
 controls. Use only with \code{kernel_inputs}. \code{profile_control} and the

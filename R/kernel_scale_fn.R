@@ -163,7 +163,36 @@
       }
     }
   }
-  .msr_complete_training_data(model, dat)
+  .msr_fitted_kernel_data(model, .msr_complete_training_data(model, dat))
+}
+
+
+# Models built by the analytic backends (.msr_profile_conditional_model())
+# keep the starting model's call, so the data recovered through that call
+# hold the kernel covariates at the kernel_prep() starting sigma. Replace those
+# columns with the values the model was fitted to, matched by row name, or by
+# position when the recovered rows are the model rows under other names.
+# Rows that cannot be aligned give NULL, so callers fall back to the model
+# frame instead of silently using the starting values.
+.msr_fitted_kernel_data <- function(model, dat) {
+  kernel <- attr(model, "msr_kernel_data", exact = TRUE)
+  # Fits saved before these values were stored (multiScaleR 1.2.0 and
+  # earlier): their retained model frame holds the fitted values of every
+  # covariate that enters the formula by name. Other numeric columns of the
+  # frame equal the recovered data, so replacing them changes nothing.
+  if (is.null(kernel) && inherits(model, "msr_conditional_glm") &&
+      is.data.frame(model$model) && is.data.frame(dat)) {
+    plain <- vapply(model$model, function(v) is.numeric(v) && is.null(dim(v)), logical(1))
+    kernel <- model$model[intersect(names(model$model)[plain], names(dat))]
+  }
+  if (!is.data.frame(kernel) || !ncol(kernel) || !is.data.frame(dat)) return(dat)
+  rows <- match(row.names(dat), row.names(kernel))
+  if (anyNA(rows)) {
+    if (nrow(dat) != nrow(kernel)) return(NULL)
+    rows <- seq_len(nrow(dat))
+  }
+  dat[names(kernel)] <- kernel[rows, , drop = FALSE]
+  dat
 }
 
 

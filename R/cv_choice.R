@@ -215,7 +215,8 @@ logLik.msr_cv_choice_null <- function(object, ...) {
 #'   `NULL` fits an ordinary conditional logistic reference model without
 #'   scales. When it is supplied, each fold also estimates the scales, and
 #'   learns the standardization and distance bins, from its analysis rows
-#'   only.
+#'   only. A fitted `multiScaleR` object also works, in which case its stored
+#'   inputs are reused, not its fitted scales.
 #' @param backend Scale-fitting route used with `kernel_inputs`, either
 #'   `"conditional_logit"` (default) or `"refit"`. `"conditional_logit"`
 #'   accepts Gaussian or exponential kernels with kernel means or weighted
@@ -345,6 +346,7 @@ cross_validate_clogit <- function(formula, data, folds, kernel_inputs = NULL,
     cox_control = survival::coxph.control(), optim_args = list(), keep_fits = FALSE, keep_selection = FALSE) {
   if (!requireNamespace("survival", quietly = TRUE)) stop("Choice CV requires survival.", call. = FALSE)
   backend <- match.arg(backend); method <- match.arg(method)
+  kernel_inputs <- .msr_cv_kernel_inputs(kernel_inputs)
   # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
   lean <- .msr_cv_lean_guard(kernel_inputs, optim_args)
   validate_scalar_logical(keep_fits, "keep_fits"); validate_scalar_logical(keep_selection, "keep_selection")

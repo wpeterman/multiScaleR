@@ -162,7 +162,12 @@ scale, sigma divided by \code{max_D}), \code{value} (the minimized objective),
 \item \code{start_results}: the table of optimizer starts from
 \code{\link[=multiScale_optim]{multiScale_optim()}}, when available.
 \item \code{initial_distribution} (NB2 and Gamma): the nuisance parameter of the
-initial fit, in the same form as \code{distribution}.
+initial fit, in the same form as \code{distribution}. With spatial inputs
+the initial fit only supplies starting values at the \code{\link[=kernel_prep]{kernel_prep()}}
+sigma, so this is \code{NULL} when that fit fails the checks the fitted
+training model must pass, for example when \code{\link[MASS:glm.nb]{MASS::glm.nb()}} reaches
+its theta iteration limit. The fold continues, and \code{diagnostics}
+records the initial fit's \code{th.warn}.
 \item \code{gaussian_density} (Gaussian results that record \code{neg_log_score}):
 the frozen training variance and how it was found. \code{dispersion} is the
 training deviance divided by \code{sum_weights} (the number of analysis

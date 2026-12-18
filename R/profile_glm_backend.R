@@ -254,6 +254,14 @@
     class(fit) <- c("negbin", class(fit))
   }
   attr(fit, "scale_uncertainty") <- "conditional on optimized kernel parameters"
+  # The stored call names the caller's data, whose kernel covariates hold the
+  # standardized values at the kernel_prep() starting sigma. Keep the values
+  # at these kernel parameters, by model row, so that data recovery
+  # (.model_data()) returns the covariates this model was fitted to, for
+  # example for clamping limits and effect-curve ranges.
+  attr(fit, "msr_kernel_data") <- as.data.frame(
+    kd$value[, contract$covariates, drop = FALSE], row.names = rownames(mf),
+    optional = TRUE)
   # The original call refers to pre-optimization covariates. Prevent update()
   # from silently refitting that stale design.
   class(fit) <- c("msr_conditional_glm", class(fit))

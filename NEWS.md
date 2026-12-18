@@ -1,6 +1,21 @@
 multiScaleR (development version)
 ---------------------------------
 
+* `kernel_scale.raster(clamp = TRUE)` on `profile_glm` and `joint_nb2` fits
+  clamps to the covariate range at the fitted scales, not at the `kernel_prep()`
+  starting sigma, as do `profile_predict()` and `plot_marginal_effects()` curves.
+
+* `cross_validate()` no longer fails spatial NB2 folds when `MASS::glm.nb()`
+  warns about theta in the starting fit, which only seeds the scale search. A
+  failed training-model check now names the condition that failed.
+
+* `cross_validate()`, `cross_validate_mixed()`, `cross_validate_field()`, and
+  `cross_validate_clogit()` accept a fitted model as `kernel_inputs`. Passing
+  `fit$kernel_inputs`, which lacks `min_D` and `max_D`, gives an error naming this.
+
+* Analytic-backend trial fits no longer leak `glm.fit: algorithm did not
+  converge` warnings from starts that are later refined or discarded.
+
 multiScaleR 1.2.0
 -----------------
 

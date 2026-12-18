@@ -52,7 +52,8 @@ rounding error, and lean objects cannot use \code{radius_grid}. The default
 \code{NULL} fits an ordinary conditional logistic reference model without
 scales. When it is supplied, each fold also estimates the scales, and
 learns the standardization and distance bins, from its analysis rows
-only.}
+only. A fitted \code{multiScaleR} object also works, in which case its stored
+inputs are reused, not its fitted scales.}
 
 \item{backend}{Scale-fitting route used with \code{kernel_inputs}, either
 \code{"conditional_logit"} (default) or \code{"refit"}. \code{"conditional_logit"}

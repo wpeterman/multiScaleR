@@ -85,7 +85,9 @@
 #'   error, and lean objects cannot use `radius_grid`. The default `NULL`
 #'   fits a field model without estimating scales. When it is supplied, each
 #'   fold also estimates the scales of the optimized covariates that appear in
-#'   `formula` (list them with [msr_vars()]) by refitting the field model.
+#'   `formula` (list them with [msr_vars()]) by refitting the field model. A
+#'   fitted `multiScaleR` object also works, in which case its stored inputs
+#'   are reused, not its fitted scales.
 #' @param optim_args Named list of extra [multiScale_optim()] arguments for the
 #'   scale fit, used only with `kernel_inputs`. The default is an empty list.
 #'   This function fixes the backend (`"refit"`), the data, the refit
@@ -283,6 +285,7 @@ cross_validate_field <- function(formula, data, coords, folds, audit_dir, crs = 
     family = c("gaussian", "poisson", "binomial", "nbinom2", "Gamma")) {
   covariance <- match.arg(covariance)
   family <- match.arg(family)
+  kernel_inputs <- .msr_cv_kernel_inputs(kernel_inputs)
   # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
   lean <- .msr_cv_lean_guard(kernel_inputs, optim_args)
   provider <- .msr_field_cv_provider()

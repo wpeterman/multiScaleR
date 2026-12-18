@@ -96,7 +96,10 @@ duplicates. The limits can then be slightly narrower, and the \code{thinned}
 attribute records the counts. It matters most for maps: in tests with two
 scales and about 1,000 supported vectors, keeping 200 moved the limits
 at new points by at most 1.4\% of the conditional interval width (0.2\% on
-average). Default \code{NULL} (no cap).}
+average). With one scale, 25 is a reasonable first try for a map: on a
+field map with 83 supported vectors, keeping 25 cut the time by two
+thirds and changed the mapped limits by at most 3.1\% of their value
+(0.2\% on average). Default \code{NULL} (no cap).}
 
 \item{raster_args}{A named list of controls for a raster \code{newdata}.
 \code{clamp}, \code{pct_mx}, \code{fft}, \code{site_values}, \code{offset_values}, and

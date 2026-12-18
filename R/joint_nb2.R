@@ -108,7 +108,7 @@
 # likelihood, including small positive alpha that IRLS can round to Poisson.
 .msr_nb2_coefficients <- function(X, y, offset, weights, alpha, normalizer) {
   family <- if (alpha <= 1e-8) stats::poisson() else MASS::negative.binomial(1 / alpha)
-  fit <- stats::glm.fit(X, y, weights = weights, offset = offset, family = family,
+  fit <- .msr_glm_fit_quiet(X, y, weights = weights, offset = offset, family = family,
     control = stats::glm.control(epsilon = 1e-11, maxit = 100L))
   beta <- unname(fit$coefficients)
   if (any(!is.finite(beta)) || fit$rank != ncol(X))

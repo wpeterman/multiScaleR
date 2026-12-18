@@ -58,8 +58,9 @@
 #'   on standardized covariates, which is the default. Needs `multiScaleR`.
 #'   Default: `FALSE`.
 #' @param clamp Logical. If `TRUE`, standardized values are limited to the
-#'   range observed at the survey points (moved by `pct_mx`), which prevents
-#'   extrapolation beyond the fitted range. Active only when
+#'   range observed at the survey points at the fitted scales (moved by
+#'   `pct_mx`), which prevents extrapolation beyond the fitted range. Every
+#'   backend uses the covariate values in the final model. Active only when
 #'   `scale_center = TRUE`. Default: `FALSE`.
 #' @param pct_mx Numeric greater than -0.5 and no larger than 0.99. When
 #'   `clamp = TRUE`, each clamping limit moves outward by `pct_mx` times the

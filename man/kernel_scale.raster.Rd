@@ -85,8 +85,9 @@ on standardized covariates, which is the default. Needs \code{multiScaleR}.
 Default: \code{FALSE}.}
 
 \item{clamp}{Logical. If \code{TRUE}, standardized values are limited to the
-range observed at the survey points (moved by \code{pct_mx}), which prevents
-extrapolation beyond the fitted range. Active only when
+range observed at the survey points at the fitted scales (moved by
+\code{pct_mx}), which prevents extrapolation beyond the fitted range. Every
+backend uses the covariate values in the final model. Active only when
 \code{scale_center = TRUE}. Default: \code{FALSE}.}
 
 \item{pct_mx}{Numeric greater than -0.5 and no larger than 0.99. When

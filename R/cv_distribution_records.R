@@ -2,10 +2,20 @@
 
 .msr_cv_distribution_parameters <- function(fit, control = NULL) {
   m <- .msr_cv_distribution_model(fit)
-  if (!inherits(m, "glm") || inherits(m, "gam") || !is.data.frame(m$model) ||
-      !isTRUE(m$converged) || !is.null(m$na.action) || !is.null(m$call$subset) || !is.null(m$call$offset) ||
-      !is.null(m$th.warn) || !identical(m$family$link, "log"))
-    stop("Require a converged, complete, native log-link NB/Gamma training GLM without theta warnings or external offsets.", call. = FALSE)
+  requirement <- "Require a converged, complete, native log-link NB/Gamma training GLM without theta warnings or external offsets"
+  if (!inherits(m, "glm") || inherits(m, "gam") || !is.data.frame(m$model))
+    stop(requirement, "; this training model is not a native GLM with a retained model frame.", call. = FALSE)
+  # Name the conditions that failed rather than repeating the whole list.
+  problems <- c(
+    if (!isTRUE(m$converged)) "the fit did not converge",
+    if (!is.null(m$na.action)) "rows were dropped for missing values",
+    if (!is.null(m$call$subset)) "the call uses `subset`",
+    if (!is.null(m$call$offset)) "the call uses `offset =` (put offset() in the formula instead)",
+    if (!is.null(m$th.warn)) paste0("MASS::glm.nb() warned while estimating theta (",
+                                    paste(m$th.warn, collapse = "; "), ")"),
+    if (!identical(m$family$link, "log")) "the link is not log")
+  if (length(problems))
+    stop(requirement, "; ", paste(problems, collapse = "; "), ".", call. = FALSE)
   exact_poisson <- inherits(fit, "multiScaleR") && identical(fit$backend, "joint_nb2") &&
     isTRUE(fit$dispersion_est$exact_poisson) && isTRUE(fit$dispersion_est$poisson_limit) &&
     identical(as.numeric(fit$dispersion_est$alpha), 0)

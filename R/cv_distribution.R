@@ -99,7 +99,7 @@
         !.msr_valid_observation_ids(rownames(inputs$kernel_dat), nrow(inputs$kernel_dat)) ||
         !setequal(ids, rownames(inputs$kernel_dat)) || !length(covariates) ||
         !any(inputs$scale_vars$optimize[match(covariates, spatial)]))
-      stop("Spatial CV requires matching raw-cell inputs or lean envelope bins, and an optimized formula predictor.", call. = FALSE)
+      stop("Spatial CV requires kernel_prep() inputs (or the fitted model that holds them) whose row IDs match the data, with stored cell-level inputs (store_cell_data = TRUE) or lean envelope bins (bin_domain = \"envelope\"), and an optimized formula predictor.", call. = FALSE)
     if (!is.null(inputs$raster_group) && (!is.character(inputs$raster_group) ||
         !identical(names(inputs$raster_group), rownames(inputs$kernel_dat)) ||
         anyNA(inputs$raster_group) || any(!nzchar(inputs$raster_group))))
@@ -158,7 +158,15 @@
       initial <- .msr_cv_distribution_fit(formula, training, weights[ai], glm_control, initializer)
       fit <- initial
       output$training[[name]]$initial_coefficients <- stats::coef(initial)
-      output$training[[name]]$initial_distribution <- .msr_cv_distribution_parameters(initial, initializer)
+      # Without spatial inputs the initial GLM is the training fit, so it must
+      # pass the full check. With them it only seeds the scale search at the
+      # kernel_prep() sigma: MASS::glm.nb() theta warnings there (iteration or
+      # alternation limit) do not bear on the fitted model, which passes the
+      # same check at stage "training_identity". Its record is then NULL.
+      output$training[[name]]["initial_distribution"] <- list(if (is.null(inputs))
+        .msr_cv_distribution_parameters(initial, initializer) else
+          tryCatch(.msr_cv_distribution_parameters(initial, initializer),
+                   error = function(e) NULL))
       if (!is.null(inputs)) {
         stage <- "scale_fit"; fit <- NULL
         fit <- do.call(multiScale_optim, c(list(fitted_mod = initial, kernel_inputs = train, n_cores = 1L,

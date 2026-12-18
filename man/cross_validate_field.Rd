@@ -72,7 +72,9 @@ object (\code{store_cell_data = FALSE}), hold bins prepared with
 error, and lean objects cannot use \code{radius_grid}. The default \code{NULL}
 fits a field model without estimating scales. When it is supplied, each
 fold also estimates the scales of the optimized covariates that appear in
-\code{formula} (list them with \code{\link[=msr_vars]{msr_vars()}}) by refitting the field model.}
+\code{formula} (list them with \code{\link[=msr_vars]{msr_vars()}}) by refitting the field model. A
+fitted \code{multiScaleR} object also works, in which case its stored inputs
+are reused, not its fitted scales.}
 
 \item{optim_args}{Named list of extra \code{\link[=multiScale_optim]{multiScale_optim()}} arguments for the
 scale fit, used only with \code{kernel_inputs}. The default is an empty list.

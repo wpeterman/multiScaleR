@@ -152,7 +152,8 @@
 #'   `bin_domain = "envelope"`. Both give the same results, to rounding error.
 #'   Other lean objects are rejected, and lean objects cannot use
 #'   `radius_grid`. The default `NULL` fits the supplied formula without scale
-#'   optimization.
+#'   optimization. A fitted `multiScaleR` object also works, in which case its
+#'   stored inputs are reused, not its fitted scales.
 #' @param optim_args Named list of extra serial [multiScale_optim()]
 #'   controls. Use only with `kernel_inputs`. `profile_control` and the
 #'   arguments this function sets itself are reserved.
@@ -231,6 +232,7 @@ cross_validate_mixed <- function(formula, data, folds,
   family <- match.arg(family)
   prediction <- match.arg(prediction)
   validate_scalar_logical(keep_fits, "keep_fits")
+  kernel_inputs <- .msr_cv_kernel_inputs(kernel_inputs)
   # Lean inputs replace the cells with envelope bins (see .msr_cv_bins()).
   lean <- .msr_cv_lean_guard(kernel_inputs, optim_args)
   if (!requireNamespace("glmmTMB", quietly = TRUE))

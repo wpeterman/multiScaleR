@@ -212,6 +212,42 @@
   lean
 }
 
+# The shared `kernel_inputs` entry step of the same four functions. A fitted
+# multiScaleR object stores its kernel_prep() inputs as `fit$kernel_inputs`
+# without their class and without the search limits min_D and max_D, which
+# the fit keeps as `fit$min_D` and `fit$max_D`. Given the fit itself, restore
+# the inputs exactly: the folds reuse the prepared cells and starting sigma,
+# never the fitted scales. The stored list alone cannot be restored, because
+# min_D may have been changed after kernel_prep(), so it gets an error that
+# names both remedies. Anything else passes through to each function's own
+# checks.
+.msr_cv_kernel_inputs <- function(kernel_inputs) {
+  if (is.null(kernel_inputs) || inherits(kernel_inputs, "multiScaleR_data"))
+    return(kernel_inputs)
+  if (inherits(kernel_inputs, "multiScaleR")) {
+    stored <- kernel_inputs$kernel_inputs
+    if (!is.list(stored) || !is.data.frame(stored$kernel_dat) || is.null(stored$scale_vars) ||
+        is.null(kernel_inputs$min_D) || is.null(kernel_inputs$max_D))
+      stop("This fitted model does not store reusable kernel_prep() inputs. ",
+           "Supply the output of kernel_prep() as `kernel_inputs`.", call. = FALSE)
+    limits <- list(min_D = kernel_inputs$min_D, max_D = kernel_inputs$max_D)
+    # Same element order as kernel_prep(), where the limits follow `shape`.
+    at <- match("shape", names(stored))
+    if (is.na(at)) at <- length(stored)
+    restored <- c(stored[seq_len(at)], limits, stored[-seq_len(at)])
+    class(restored) <- "multiScaleR_data"
+    return(restored)
+  }
+  if (is.list(kernel_inputs) && is.data.frame(kernel_inputs$kernel_dat) &&
+      !is.null(kernel_inputs$scale_vars) &&
+      (is.null(kernel_inputs$min_D) || is.null(kernel_inputs$max_D)))
+    stop("`kernel_inputs` looks like the inputs stored in a fitted model ",
+         "(`fit$kernel_inputs`), which leave out the class and the search limits ",
+         "min_D and max_D. Pass the fitted model itself (`kernel_inputs = fit`) ",
+         "or the output of kernel_prep().", call. = FALSE)
+  kernel_inputs
+}
+
 .msr_cv_inputs <- function(inputs, ids, covariates, reference = NULL) {
   rows <- match(ids, rownames(inputs$kernel_dat))
   out <- inputs
@@ -435,7 +471,11 @@
 #'   Other lean objects are rejected, and lean objects cannot use
 #'   `radius_grid`. See "Distance bins and the extraction envelope". Choose
 #'   `max_D`, the starting scales, and any metric definitions without looking
-#'   at the assessment outcomes.
+#'   at the assessment outcomes. A fitted `multiScaleR` object from
+#'   [multiScale_optim()] also works. Its stored inputs are reused, not its
+#'   fitted scales, because each fold estimates its own. The stored list
+#'   `fit$kernel_inputs` on its own is refused, because it leaves out the
+#'   search limits `min_D` and `max_D`.
 #' @param folds Named list of explicit splits, for example from
 #'   [grouped_cv_folds()] or [spatial_cv_folds()]. Each split is a list of two
 #'   character vectors of row IDs, `analysis` and `assessment`, which must not
@@ -830,6 +870,7 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
   if (identical(family, "gamma")) family <- "Gamma"
   family <- match.arg(family)
   data <- .msr_cv_plain_data(data)
+  kernel_inputs <- .msr_cv_kernel_inputs(kernel_inputs)
   if (.msr_cv_distribution_family(family)) {
     selected_backend <- if (missing(backend) && (family == "Gamma" || !is.null(theta))) "refit" else match.arg(backend)
     out <- .msr_cv_distribution(formula, data, folds, family, weights, glm_control, metrics,
@@ -859,7 +900,7 @@ cross_validate <- function(formula, data, kernel_inputs, folds,
         length(inputs$raw_cov) != nrow(inputs$kernel_dat))) ||
       !.msr_valid_observation_ids(rownames(inputs$kernel_dat), nrow(inputs$kernel_dat)) ||
       !setequal(ids, rownames(inputs$kernel_dat)))
-    stop("CV requires kernel_prep() inputs whose row IDs match the data, with stored cell-level inputs (store_cell_data = TRUE) or lean envelope bins (bin_domain = \"envelope\").", call. = FALSE)
+    stop("CV requires kernel_prep() inputs (or the fitted model that holds them) whose row IDs match the data, with stored cell-level inputs (store_cell_data = TRUE) or lean envelope bins (bin_domain = \"envelope\").", call. = FALSE)
   if (!is.null(inputs$raster_group)) {
     groups <- inputs$raster_group
     if (!is.character(groups) || length(groups) != nrow(inputs$kernel_dat) ||
