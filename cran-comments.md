@@ -68,7 +68,7 @@ a fitted model as `kernel_inputs`, and internal trial fits no longer leak
 * Local: Windows 11 x64, R 4.6.2, `R CMD check --as-cran` on the built
   tarball, with the CRAN incoming checks, the PDF manual, the `\donttest{}`
   examples, NOT_CRAN=false, and OMP_THREAD_LIMIT=2.
-* R-hub: `gcc16` (Fedora 44, R-devel 2026-12-03 r91024, gcc 16) and
+* R-hub: `gcc16` (Fedora 44, R-devel 2026-12-17 r91109, gcc 16) and
   `donttest`, both with the `\donttest{}` examples.
 * GitHub Actions: Windows (R release and R-devel), macOS (R release), and
   Ubuntu (R release and R-devel).
@@ -83,11 +83,14 @@ The local check reported one NOTE:
   Examples with CPU (user + system) or elapsed time > 5s
 
   The check reports this NOTE when the CRAN incoming checks are on. It lists
-  only `multiScale_joint` (12.2 s), an example in `\donttest{}` that fits two
-  data sets and profiles their shared scales. Since 1.1.0 the profile checks
-  a wider range so that its limits bound the region around the estimate,
-  which takes longer. On R-hub's `gcc16` platform the examples ran in 57 s,
-  and in 120 s with the `\donttest{}` examples, without this NOTE.
+  eight examples, each with a `\donttest{}` section, which this check runs.
+  The longest is `multiScale_joint` (21.0 s), which fits two data sets and
+  profiles their shared scales. The others took 5.2 s to 9.8 s. Since 1.1.0
+  the profile checks a wider range so that its limits bound the region around
+  the estimate, which takes longer. Timings on this laptop vary with its load:
+  the same `multiScale_joint` example took 15 s to 27 s in repeated runs. On
+  R-hub's `gcc16` platform the examples ran in 61 s, and in 120 s with the
+  `\donttest{}` examples, without this NOTE.
 
 The installed size is 11.0 MB on Windows: R code 3.3 MB, vignettes 3.1 MB,
 example data in inst/extdata 1.9 MB, compiled code 1.5 MB, and help 1.1 MB.
