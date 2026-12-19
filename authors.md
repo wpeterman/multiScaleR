@@ -8,7 +8,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/wpeterman/multiScaleR/blob/master/inst/CITATION)
+[`inst/CITATION`](https://github.com/wpeterman/multiScaleR/blob/v1.2.1/inst/CITATION)
 
 Peterman W (2026). “multiScaleR: a generalizable approach for multiscale
 ecological modeling and scale of effect estimation.” *Landscape

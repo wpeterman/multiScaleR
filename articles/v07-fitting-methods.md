@@ -209,7 +209,7 @@ knitr::kable(scale_table, digits = 1, row.names = FALSE,
 round(c(refit = time_refit[["elapsed"]],
         profile_glm = time_profile[["elapsed"]]), 2)
 #>       refit profile_glm 
-#>        0.19        0.14
+#>        0.24        0.17
 ```
 
 **How to read the output:** Both backends maximize the same likelihood
