@@ -19,7 +19,7 @@ projection, extrapolation checks, and clamping."><meta property="og:image" conte
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -198,8 +198,9 @@ Default: <code>FALSE</code>.</p></dd>
 
 <dt id="arg-clamp">clamp<a class="anchor" aria-label="anchor" href="#arg-clamp"></a></dt>
 <dd><p>Logical. If <code>TRUE</code>, standardized values are limited to the
-range observed at the survey points (moved by <code>pct_mx</code>), which prevents
-extrapolation beyond the fitted range. Active only when
+range observed at the survey points at the fitted scales (moved by
+<code>pct_mx</code>), which prevents extrapolation beyond the fitted range. Every
+backend uses the covariate values in the final model. Active only when
 <code>scale_center = TRUE</code>. Default: <code>FALSE</code>.</p></dd>
 
 

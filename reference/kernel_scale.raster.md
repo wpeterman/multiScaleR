@@ -125,8 +125,9 @@ kernel_scale.raster(
 - clamp:
 
   Logical. If `TRUE`, standardized values are limited to the range
-  observed at the survey points (moved by `pct_mx`), which prevents
-  extrapolation beyond the fitted range. Active only when
+  observed at the survey points at the fitted scales (moved by
+  `pct_mx`), which prevents extrapolation beyond the fitted range. Every
+  backend uses the covariate values in the final model. Active only when
   `scale_center = TRUE`. Default: `FALSE`.
 
 - pct_mx:

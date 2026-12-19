@@ -169,14 +169,5 @@ if (requireNamespace("TMB", quietly = TRUE) &&
     print(confint(field_fit, type = "lambda"))
   }
 }
-#> [1] TRUE
-#> List of 4
-#>  $ range       : num 2000
-#>  $ units       : chr "metre"
-#>  $ state_count : int 8
-#>  $ survey_count: int 48
-#>                 0.025     0.975
-#> lambda(Int) 5.6993885 6.5593720
-#> lambda(hab) 0.2067481 0.6779497
 # }
 ```

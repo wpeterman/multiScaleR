@@ -81,7 +81,8 @@ cross_validate_mixed(
   `bin_domain = "envelope"`. Both give the same results, to rounding
   error. Other lean objects are rejected, and lean objects cannot use
   `radius_grid`. The default `NULL` fits the supplied formula without
-  scale optimization.
+  scale optimization. A fitted `multiScaleR` object also works, in which
+  case its stored inputs are reused, not its fitted scales.
 
 - optim_args:
 

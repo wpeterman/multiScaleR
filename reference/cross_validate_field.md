@@ -110,7 +110,9 @@ cross_validate_field(
   each fold also estimates the scales of the optimized covariates that
   appear in `formula` (list them with
   [`msr_vars()`](https://wpeterman.github.io/multiScaleR/reference/msr_vars.md))
-  by refitting the field model.
+  by refitting the field model. A fitted `multiScaleR` object also
+  works, in which case its stored inputs are reused, not its fitted
+  scales.
 
 - optim_args:
 
@@ -348,6 +350,10 @@ if (requireNamespace("glmmTMB", quietly = TRUE)) {
   print(sapply(field_cv$training, function(fold)
     unlist(fold$parameters[c("field_SD", "range")])))
 }
+#> Warning: package version mismatch: 
+#> glmmTMB was built with TMB package version 1.9.25
+#> Current TMB package version is 1.9.27
+#> Please re-install glmmTMB from source or restore original ‘TMB’ package (see '?reinstalling' for more information)
 #> Cross-validation: 3 of 3 folds scored; 100 of 100 input rows assessed.
 #>         metric estimate n_assessment                             unit complete
 #>           rmse 1.760629          100                         response     TRUE

@@ -23,7 +23,7 @@ and positive responses use Laplace integration."><meta property="og:image" conte
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -187,7 +187,9 @@ object (<code>store_cell_data = FALSE</code>), hold bins prepared with
 error, and lean objects cannot use <code>radius_grid</code>. The default <code>NULL</code>
 fits a field model without estimating scales. When it is supplied, each
 fold also estimates the scales of the optimized covariates that appear in
-<code>formula</code> (list them with <code><a href="msr_vars.html">msr_vars()</a></code>) by refitting the field model.</p></dd>
+<code>formula</code> (list them with <code><a href="msr_vars.html">msr_vars()</a></code>) by refitting the field model. A
+fitted <code>multiScaleR</code> object also works, in which case its stored inputs
+are reused, not its fitted scales.</p></dd>
 
 
 <dt id="arg-optim-args">optim_args<a class="anchor" aria-label="anchor" href="#arg-optim-args"></a></dt>
@@ -403,6 +405,10 @@ field models.</p>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">field_cv</span><span class="op">$</span><span class="va">training</span>, <span class="kw">function</span><span class="op">(</span><span class="va">fold</span><span class="op">)</span></span></span>
 <span class="r-in"><span>    <span class="fu"><a href="https://rdrr.io/r/base/unlist.html" class="external-link">unlist</a></span><span class="op">(</span><span class="va">fold</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"field_SD"</span>, <span class="st">"range"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>package version mismatch: </span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> glmmTMB was built with TMB package version 1.9.25</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> Current TMB package version is 1.9.27</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> Please re-install glmmTMB from source or restore original ‘TMB’ package (see '?reinstalling' for more information)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Cross-validation: 3 of 3 folds scored; 100 of 100 input rows assessed.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         metric estimate n_assessment                             unit complete</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           rmse 1.760629          100                         response     TRUE</span>

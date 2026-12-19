@@ -217,15 +217,5 @@ if (requireNamespace("TMB", quietly = TRUE) &&
     print(head(predict(field_fit, type = "rem"), 3))
   }
 }
-#>                   Predicted        SE    lower    upper
-#> block b3           378.4862  85.53076 243.0494 589.3938
-#> between b3 and b4  423.9838  94.82588 273.5106 657.2404
-#> no field           459.1515 100.73214 298.6847 705.8283
-#>         fitted between_blocks 
-#>     0.03513009     0.01489125 
-#>   Predicted         SE    lower     upper
-#> 1 0.1637236 0.02684602 0.117629 0.2233096
-#> 2 0.1637236 0.02684602 0.117629 0.2233096
-#> 3 0.1637236 0.02684602 0.117629 0.2233096
 # }
 ```

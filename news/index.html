@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -69,6 +69,13 @@
       <small>Source: <a href="https://github.com/wpeterman/multiScaleR/blob/master/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.2.1" id="multiscaler-121">multiScaleR 1.2.1<a class="anchor" aria-label="anchor" href="#multiscaler-121"></a></h2>
+<ul><li><p><code>kernel_scale.raster(clamp = TRUE)</code> on <code>profile_glm</code> and <code>joint_nb2</code> fits clamps to the covariate range at the fitted scales, not at the <code><a href="../reference/kernel_prep.html">kernel_prep()</a></code> starting sigma, as do <code><a href="../reference/profile_predict.html">profile_predict()</a></code> and <code><a href="../reference/plot_marginal_effects.html">plot_marginal_effects()</a></code> curves.</p></li>
+<li><p><code><a href="../reference/cross_validate.html">cross_validate()</a></code> no longer fails spatial NB2 folds when <code><a href="https://rdrr.io/pkg/MASS/man/glm.nb.html" class="external-link">MASS::glm.nb()</a></code> warns about theta in the starting fit, which only seeds the scale search. A failed training-model check now names the condition that failed.</p></li>
+<li><p><code><a href="../reference/cross_validate.html">cross_validate()</a></code>, <code><a href="../reference/cross_validate_mixed.html">cross_validate_mixed()</a></code>, <code><a href="../reference/cross_validate_field.html">cross_validate_field()</a></code>, and <code><a href="../reference/cross_validate_clogit.html">cross_validate_clogit()</a></code> accept a fitted model as <code>kernel_inputs</code>. Passing <code>fit$kernel_inputs</code>, which lacks <code>min_D</code> and <code>max_D</code>, gives an error naming this.</p></li>
+<li><p>Analytic-backend trial fits no longer leak <code>glm.fit: algorithm did not converge</code> warnings from starts that are later refined or discarded.</p></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.2.0" id="multiscaler-120">multiScaleR 1.2.0<a class="anchor" aria-label="anchor" href="#multiscaler-120"></a></h2>
 <ul><li><p><code><a href="../reference/multiScale_optim.html">multiScale_optim()</a></code> now starts smooth-kernel refit searches from the best point of a coarse grid of sigma values (<code>start_strategy = "grid"</code>). In simulations, missed optima fell from 5.4% to 0.9% of fits.</p></li>

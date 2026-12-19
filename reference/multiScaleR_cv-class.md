@@ -184,7 +184,14 @@ trial. Ineligible occurrences stay in `predictions` with
     when available.
 
   - `initial_distribution` (NB2 and Gamma): the nuisance parameter of
-    the initial fit, in the same form as `distribution`.
+    the initial fit, in the same form as `distribution`. With spatial
+    inputs the initial fit only supplies starting values at the
+    [`kernel_prep()`](https://wpeterman.github.io/multiScaleR/reference/kernel_prep.md)
+    sigma, so this is `NULL` when that fit fails the checks the fitted
+    training model must pass, for example when
+    [`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html) reaches
+    its theta iteration limit. The fold continues, and `diagnostics`
+    records the initial fit's `th.warn`.
 
   - `gaussian_density` (Gaussian results that record `neg_log_score`):
     the frozen training variance and how it was found. `dispersion` is

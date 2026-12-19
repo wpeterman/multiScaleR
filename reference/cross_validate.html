@@ -17,7 +17,7 @@ predicts observations it never saw."><meta property="og:image" content="https://
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -147,7 +147,11 @@ its covariates, either from the cell-level distances and values
 Other lean objects are rejected, and lean objects cannot use
 <code>radius_grid</code>. See "Distance bins and the extraction envelope". Choose
 <code>max_D</code>, the starting scales, and any metric definitions without looking
-at the assessment outcomes.</p></dd>
+at the assessment outcomes. A fitted <code>multiScaleR</code> object from
+<code><a href="multiScale_optim.html">multiScale_optim()</a></code> also works. Its stored inputs are reused, not its
+fitted scales, because each fold estimates its own. The stored list
+<code>fit$kernel_inputs</code> on its own is refused, because it leaves out the
+search limits <code>min_D</code> and <code>max_D</code>.</p></dd>
 
 
 <dt id="arg-folds">folds<a class="anchor" aria-label="anchor" href="#arg-folds"></a></dt>

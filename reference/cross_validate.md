@@ -70,7 +70,13 @@ print(x, ...)
   results, to rounding error. Other lean objects are rejected, and lean
   objects cannot use `radius_grid`. See "Distance bins and the
   extraction envelope". Choose `max_D`, the starting scales, and any
-  metric definitions without looking at the assessment outcomes.
+  metric definitions without looking at the assessment outcomes. A
+  fitted `multiScaleR` object from
+  [`multiScale_optim()`](https://wpeterman.github.io/multiScaleR/reference/multiScale_optim.md)
+  also works. Its stored inputs are reused, not its fitted scales,
+  because each fold estimates its own. The stored list
+  `fit$kernel_inputs` on its own is refused, because it leaves out the
+  search limits `min_D` and `max_D`.
 
 - folds:
 

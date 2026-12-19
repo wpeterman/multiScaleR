@@ -15,7 +15,7 @@ are described at the end."><meta property="og:image" content="https://wpeterman.
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -210,7 +210,12 @@ scale, sigma divided by <code>max_D</code>), <code>value</code> (the minimized o
 <li><p><code>start_results</code>: the table of optimizer starts from
 <code><a href="multiScale_optim.html">multiScale_optim()</a></code>, when available.</p></li>
 <li><p><code>initial_distribution</code> (NB2 and Gamma): the nuisance parameter of the
-initial fit, in the same form as <code>distribution</code>.</p></li>
+initial fit, in the same form as <code>distribution</code>. With spatial inputs
+the initial fit only supplies starting values at the <code><a href="kernel_prep.html">kernel_prep()</a></code>
+sigma, so this is <code>NULL</code> when that fit fails the checks the fitted
+training model must pass, for example when <code><a href="https://rdrr.io/pkg/MASS/man/glm.nb.html" class="external-link">MASS::glm.nb()</a></code> reaches
+its theta iteration limit. The fold continues, and <code>diagnostics</code>
+records the initial fit's <code>th.warn</code>.</p></li>
 <li><p><code>gaussian_density</code> (Gaussian results that record <code>neg_log_score</code>):
 the frozen training variance and how it was found. <code>dispersion</code> is the
 training deviance divided by <code>sum_weights</code> (the number of analysis

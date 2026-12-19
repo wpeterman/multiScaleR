@@ -77,7 +77,9 @@ print(x, ...)
   error, and lean objects cannot use `radius_grid`. The default `NULL`
   fits an ordinary conditional logistic reference model without scales.
   When it is supplied, each fold also estimates the scales, and learns
-  the standardization and distance bins, from its analysis rows only.
+  the standardization and distance bins, from its analysis rows only. A
+  fitted `multiScaleR` object also works, in which case its stored
+  inputs are reused, not its fitted scales.
 
 - backend:
 

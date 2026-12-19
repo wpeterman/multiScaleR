@@ -17,7 +17,7 @@ function is experimental, and its arguments and output may change."><meta proper
 
     <a class="navbar-brand me-2" href="../index.html">multiScaleR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -204,7 +204,10 @@ duplicates. The limits can then be slightly narrower, and the <code>thinned</cod
 attribute records the counts. It matters most for maps: in tests with two
 scales and about 1,000 supported vectors, keeping 200 moved the limits
 at new points by at most 1.4% of the conditional interval width (0.2% on
-average). Default <code>NULL</code> (no cap).</p></dd>
+average). With one scale, 25 is a reasonable first try for a map: on a
+field map with 83 supported vectors, keeping 25 cut the time by two
+thirds and changed the mapped limits by at most 3.1% of their value
+(0.2% on average). Default <code>NULL</code> (no cap).</p></dd>
 
 
 <dt id="arg-raster-args">raster_args<a class="anchor" aria-label="anchor" href="#arg-raster-args"></a></dt>
