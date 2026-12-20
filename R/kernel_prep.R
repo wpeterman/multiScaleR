@@ -198,7 +198,6 @@
 #'   lean = as.numeric(object.size(lean_inputs))) / 1e6
 #' @rdname kernel_prep
 #' @export
-#' @importFrom exactextractr exact_extract
 #' @importFrom terra nlyr
 #' @importFrom sf st_as_sf st_buffer st_coordinates
 #' @importFrom fields rdist
@@ -384,11 +383,13 @@ kernel_prep <- function(pts,
       }
 
       for (b in batches) {
-        r_ext <- exact_extract(raster_stack,
-                               buff_poly[b, ],
-                               include_xy = T,
-                               include_cell = need_cells,
-                               progress = FALSE)
+        # Called through `::` so that exactextractr, and the raster and sp
+        # packages it loads, load on first use rather than with multiScaleR.
+        r_ext <- exactextractr::exact_extract(raster_stack,
+                                              buff_poly[b, ],
+                                              include_xy = T,
+                                              include_cell = need_cells,
+                                              progress = FALSE)
         for (j in seq_along(b)) {
           i <- b[j]
           df <- r_ext[[j]]

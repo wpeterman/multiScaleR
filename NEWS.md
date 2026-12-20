@@ -1,6 +1,10 @@
 multiScaleR (development version)
 ---------------------------------
 
+* `library(multiScaleR)` takes about a quarter less time. `exactextractr` and
+  `AICcmodavg`, with the `raster`, `sp`, and `VGAM` packages they load, now
+  load when first used rather than with multiScaleR.
+
 multiScaleR 1.2.1
 -----------------
 

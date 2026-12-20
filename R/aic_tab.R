@@ -360,6 +360,13 @@
   mod_dims
 }
 
+# AICcmodavg builds the selection tables. It is called through `::` so that
+# it, and the VGAM package it loads, load when a table is first built rather
+# than with multiScaleR (see R/zzz.R). The wrappers keep the names that the
+# table code calls and that the tests mock.
+aictabCustom <- function(...) AICcmodavg::aictabCustom(...)
+bictabCustom <- function(...) AICcmodavg::bictabCustom(...)
+
 # AIC table ---------------------------------------------------------------
 #' @author Bill Peterman
 #' @title Rank models by AIC or AICc
@@ -557,7 +564,6 @@
 #'         ...)
 #' @rdname aic_tab
 #' @importFrom insight find_formula get_loglikelihood get_parameters n_obs
-#' @importFrom AICcmodavg aictabCustom bictabCustom
 #'
 #' @seealso [bic_tab()], [multiScale_optim()], [cv_tab()] for comparisons by
 #'   held-out prediction, and
