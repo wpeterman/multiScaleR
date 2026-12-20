@@ -192,29 +192,32 @@ that covariate are not yet available from the component.
 \examples{
 \donttest{
 # Two independent surveys of one landscape: Poisson counts and binary
-# detections. Both respond to `bin1` and `cont2` at the same true scales.
+# detections. Both respond to `bin1` at the same true scale (sigma = 100).
 rs <- sim_rast(user_seed = 123, dim = 100, resolution = 30)
-rs <- terra::subset(rs, c("bin1", "cont2"))
+rs <- terra::subset(rs, "bin1")
 
-counts <- sim_dat(alpha = 0.5, beta = c(0.75, -0.75), kernel = "gaussian",
-                  sigma = c(75, 150), type = "count", n_points = 60,
+counts <- sim_dat(alpha = 0.5, beta = 1, kernel = "gaussian",
+                  sigma = 100, type = "count", n_points = 60,
                   raster_stack = rs, max_D = 450, user_seed = 1)
-occ <- sim_dat(alpha = 0, beta = c(1, -1), kernel = "gaussian",
-               sigma = c(75, 150), type = "occ", n_points = 80,
+occ <- sim_dat(alpha = 0, beta = 1.5, kernel = "gaussian",
+               sigma = 100, type = "occ", n_points = 80,
                raster_stack = rs, max_D = 450, user_seed = 2)
 
 in_counts <- kernel_prep(counts$pts, rs, max_D = 450, verbose = FALSE)
 in_occ <- kernel_prep(occ$pts, rs, max_D = 450, verbose = FALSE)
 
 fit_counts <- multiScale_optim(
-  glm(y ~ bin1 + cont2, family = poisson,
+  glm(y ~ bin1, family = poisson,
       data = data.frame(y = counts$obs, in_counts$kernel_dat)),
   in_counts, verbose = FALSE)
 fit_occ <- multiScale_optim(
-  glm(y ~ bin1 + cont2, family = binomial,
+  glm(y ~ bin1, family = binomial,
       data = data.frame(y = occ$obs, in_occ$kernel_dat)),
   in_occ, verbose = FALSE)
 
+# One scale shared by both data sets, with profile-likelihood limits.
+# Each added scale makes the profile slower, because every profile point
+# re-estimates the other scales.
 joint <- multiScale_joint(list(counts = fit_counts, occ = fit_occ),
                           scales = "common", verbose = FALSE)
 joint

@@ -1,6 +1,10 @@
 multiScaleR (development version)
 ---------------------------------
 
+* Faster help-page examples: `?multiScale_joint` estimates one shared scale,
+  `?profile_predict` maps a smaller window, and the `vcov()` and class examples
+  for GDR field fits moved into `?fit_gdr_response_field`, which fits once.
+
 multiScaleR 1.2.1
 -----------------
 

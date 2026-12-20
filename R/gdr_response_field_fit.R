@@ -314,6 +314,23 @@
 #'     print(unmarked::sigma(field_fit))
 #'     # The range adds no parameter, so the AIC penalty matches the template
 #'     print(c(template = template@AIC, field = field_fit@AIC))
+#'
+#'     # The methods of the returned class, unmarkedFitGDRField. TRUE: the
+#'     # methods of unmarked still apply.
+#'     print(methods::is(field_fit, "unmarkedFitGDR"))
+#'     # The supplied range, its units, and the number of blocks and surveys
+#'     str(field_fit@response_field$definition[c("range", "units",
+#'                                               "state_count", "survey_count")])
+#'     # Abundance coefficients: covariance, standard errors and Wald limits,
+#'     # on the log scale
+#'     V <- vcov(field_fit, type = "lambda")
+#'     print(V)
+#'     print(sqrt(diag(V)))
+#'     print(confint(field_fit, type = "lambda"))
+#'     # All components together: abundance, distance, then removal
+#'     print(round(vcov(field_fit), 4))
+#'     # Adding the eight block field values gives a 10 x 10 matrix
+#'     print(dim(vcov(field_fit, type = "lambda", fixedOnly = FALSE)))
 #'   }
 #' }
 #' }

@@ -300,16 +300,13 @@
 #' ## kernel-weighted proportion of habitat around a point.
 #' head(curves$land1$data)
 #'
-#' \donttest{
-#' ## A caption stating what the limits include, useful while exploring
-#' plot_marginal_effects(fit, ylab = "Expected count", add_label = TRUE)
-#' }
-#'
 #' ## Expected abundance from a stored N-mixture fit, with native 95%
-#' ## confidence limits
+#' ## confidence limits. add_label = TRUE adds a caption stating what the
+#' ## limits include, useful while exploring.
 #' nmix <- readRDS(system.file("extdata", "cache-user-guide-nmix.rds",
 #'                             package = "multiScaleR"))
-#' plot_marginal_effects(nmix, type = "state", ylab = "Expected abundance")
+#' plot_marginal_effects(nmix, type = "state", ylab = "Expected abundance",
+#'                       add_label = TRUE)
 #'
 #' @export
 #' @importFrom unmarked coef predict

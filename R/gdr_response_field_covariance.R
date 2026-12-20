@@ -40,55 +40,9 @@
 #' @seealso [fit_gdr_response_field()], [unmarkedFitGDRField-class],
 #'   [predict,unmarkedFitGDRField-method]
 #' @examples
-#' \donttest{
-#' # The field needs unmarked 1.5.2 and TMB 1.9.25.
-#' if (requireNamespace("TMB", quietly = TRUE) &&
-#'     utils::packageVersion("unmarked") == "1.5.2" &&
-#'     utils::packageVersion("TMB") == "1.9.25") {
-#'   # Eight survey blocks 1 km apart, six point counts in each
-#'   block <- factor(rep(paste0("b", 1:8), each = 6))
-#'   hab <- rep(seq(-1, 1, length.out = 6), 8)
-#'   shift <- c(-0.4, -0.3, -0.1, 0, 0.1, 0.2, 0.35, 0.4)[block]
-#'   sim <- sim_dat_gdr(density = exp(log(400) + 0.5 * hab + shift),
-#'     distance_scale = 40, removal = 0.2, dist_breaks = c(0, 25, 50, 75),
-#'     interval_lengths = c(2, 3, 5), interval_units = "minutes",
-#'     site_covs = data.frame(hab = hab, block = block), seed = 1)
-#'   template <- unmarked::gdistremoval(lambdaformula = ~ hab + (1 | block),
-#'     removalformula = ~ 1, distanceformula = ~ 1, data = sim$observed,
-#'     keyfun = "halfnorm", mixture = "P", output = "density",
-#'     unitsOut = "kmsq", K = 60, engine = "TMB",
-#'     starts = c(log(400), 0, log(40), qlogis(0.2), log(0.3)))
-#'   block_xy <- cbind(x = 500000 + 1000 * (as.integer(block) - 1),
-#'                     y = 4400000)
-#'   rownames(block_xy) <- rownames(unmarked::siteCovs(sim$observed))
-#'   cold <- c("beta_lambda[1]" = log(300), "beta_lambda[2]" = 0,
-#'             "beta_dist[1]" = log(30), "beta_rem[1]" = qlogis(0.4),
-#'             "lsigma_lambda[1]" = log(0.5))
-#'   settings <- list(method = "BFGS", se = TRUE, threads = 1L,
-#'                    control = list(maxit = 2500L, reltol = 1e-10))
-#'   # The fit stops, rather than return a doubtful field, when a declared
-#'   # start fails its convergence or curvature checks. Report the reason.
-#'   field_fit <- tryCatch(
-#'     fit_gdr_response_field(template, block_xy, crs = 32617,
-#'       range = 2000, cold_starts = list(cold = cold),
-#'       audit_dir = tempfile("gdr-field-"), tmb_settings = settings),
-#'     error = function(e) {
-#'       message("No field fit: ", conditionMessage(e))
-#'       NULL
-#'     })
-#'
-#'   if (!is.null(field_fit)) {
-#'     # Abundance coefficients: covariance and standard errors (log scale)
-#'     V <- vcov(field_fit, type = "lambda")
-#'     print(V)
-#'     print(sqrt(diag(V)))
-#'     # All components together: abundance, distance, then removal
-#'     print(round(vcov(field_fit), 4))
-#'     # Adding the eight block field values gives a 10 x 10 matrix
-#'     print(dim(vcov(field_fit, type = "lambda", fixedOnly = FALSE)))
-#'   }
-#' }
-#' }
+#' # Fitting a field takes several seconds, so the examples of
+#' # fit_gdr_response_field() call vcov() on a fitted field:
+#' # example("fit_gdr_response_field", package = "multiScaleR")
 #' @importMethodsFrom unmarked vcov
 #' @md
 #' @export

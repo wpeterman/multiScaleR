@@ -280,9 +280,12 @@
 #'                            verbose = FALSE)
 #'
 #' ## Map the limits. The source layer needs a planar coordinate reference
-#' ## system, and max_vectors keeps this example short.
+#' ## system. A 2 x 2 km window and max_vectors keep this example short.
+#' ## Within max_D of the window edge, the kernel weights renormalize over
+#' ## the cells inside the window, as at any raster edge.
 #' terra::crs(hab) <- "local"
-#' limits <- profile_predict(opt, hab, profile = prof, max_vectors = 10,
+#' window <- terra::crop(hab, terra::ext(1000, 3000, 1000, 3000))
+#' limits <- profile_predict(opt, window, profile = prof, max_vectors = 10,
 #'                           verbose = FALSE)
 #' terra::plot(limits)   # expected count, then the lower and upper limits
 #' }
