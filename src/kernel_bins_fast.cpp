@@ -177,6 +177,20 @@ inline bool kept_run(const Grid& g, const Buffer& b, double px, double dy,
   return true;
 }
 
+// Signed gap between the cell centered at (dx, dy) from the point and the
+// buffer polygon along their best separating axis (the x and y axes and the
+// 120 edge normals): positive when they are disjoint, zero when they only
+// touch, and negative when they share area. keep_cell() is the test
+// separation() < 0, and |separation()| is how far the cell is from
+// changing sides.
+inline double separation(double dx, double dy, const Buffer& b) {
+  double s = std::max(std::fabs(dx) - b.hx, std::fabs(dy) - b.hy) - b.R;
+  for (int k = 0; k < kBufferSides; ++k) {
+    s = std::max(s, dx * b.nx[k] + dy * b.ny[k] - b.reach[k] - b.a);
+  }
+  return s;
+}
+
 // Point-to-cell-center distance divided by max_D, in the order of
 // fields::rdist(): squared x difference, plus squared y difference, root.
 inline double scaled_distance(double px, double py, double cx, double cy,
@@ -281,6 +295,95 @@ IntegerVector msr_fast_bins_cells_cpp(double px, double py, NumericVector grid,
     }
   }
   return wrap(cells);
+}
+
+// How close the cell rule of one point comes to a tie: the smallest
+// |separation()| of the cells around its buffer, in map units. A cell that
+// only touches the polygon, or overlaps it by a sliver, gives a margin near
+// zero, and then floating-point rounding in GEOS and exactextractr decides
+// whether exact_extract() returns it. Along a row, separation() is convex
+// and even about the point, so the closest cells of a row are the two ends
+// of its kept run and their outer neighbors, or, in a row without kept
+// cells, the cell nearest the point. Rows beyond row_range() lie at least a
+// cell away from the polygon.
+//
+// `exact_x` says that the raster's x sides, the radius, and px are exact in
+// binary (binary_exact()). GEOS then puts the polygon's vertex at angle 0
+// exactly at x = px + R and every other vertex at a smaller x (likewise on
+// the left at px - R), so a cell on or beyond x = px +- R shares no area with
+// the polygon. The engine and exact_extract() both drop such a cell with no
+// rounding involved (for example at points on vertical cell sides with max_D
+// a multiple of the cell size), so it is left out of the margin. `exact_y`
+// does the same along y.
+static double point_margin(double px, double py, const Grid& g, const Buffer& b,
+                           bool exact_x, bool exact_y) {
+  double margin = R_PosInf;
+  int r0, r1;
+  if (!std::isfinite(px) || !std::isfinite(py) || !row_range(g, b, py, r0, r1)) {
+    return margin;
+  }
+  // The raster column nearest the point.
+  double pc_d = std::floor((px - g.xmin) / g.xres);
+  int pc = pc_d < 0 ? 0 : (pc_d > g.ncol - 1 ? g.ncol - 1 : static_cast<int>(pc_d));
+  for (int r = r0; r <= r1; ++r) {
+    const double dy = row_y(g, r) - py;
+    int c0, c1, n_check;
+    int check[4];
+    if (kept_run(g, b, px, dy, c0, c1)) {
+      check[0] = c0 - 1;
+      check[1] = c0;
+      check[2] = c1;
+      check[3] = c1 + 1;
+      n_check = 4;
+    } else {
+      check[0] = pc - 1;
+      check[1] = pc;
+      check[2] = pc + 1;
+      n_check = 3;
+    }
+    for (int j = 0; j < n_check; ++j) {
+      const int c = check[j];
+      if (c < 0 || c > g.ncol - 1) continue;
+      const double dx = col_x(g, c) - px;
+      if ((exact_x && std::fabs(dx) - b.hx - b.R >= 0) ||
+          (exact_y && std::fabs(dy) - b.hy - b.R >= 0)) {
+        continue;
+      }
+      margin = std::min(margin, std::fabs(separation(dx, dy, b)));
+    }
+  }
+  return margin;
+}
+
+// Is v a multiple of 2^-20 below 2^27 in magnitude? For coordinates, cell
+// sizes, and radii of this kind, the cell sides and centers, the offsets of
+// cells from a point, their gaps |dx| - hx - R, and GEOS's axis vertices
+// (px + R and so on) need at most 50 significant bits, so none of them is
+// rounded. Whole numbers and halves qualify; 30.48 and 0.1 do not.
+inline bool binary_exact(double v) {
+  const double s = std::ldexp(v, 20);
+  return std::fabs(v) < 134217728.0 && s == std::floor(s);
+}
+
+// The margin of each point (see point_margin()), in map units.
+// [[Rcpp::export]]
+NumericVector msr_fast_bins_margin_cpp(NumericVector x, NumericVector y,
+                                       NumericVector grid, double max_D) {
+  Grid g = make_grid(grid);
+  Buffer b = make_buffer(max_D, g);
+  const R_xlen_t n = x.size();
+  if (y.size() != n) stop("`x` and `y` must have the same length.");
+  // The radius and the raster's sides along each axis, exact in binary.
+  const bool exact_gx = binary_exact(b.R) && binary_exact(g.xmin) &&
+    binary_exact(g.xres) && binary_exact(g.xmin + g.ncol * g.xres);
+  const bool exact_gy = binary_exact(b.R) && binary_exact(g.ymax) &&
+    binary_exact(g.yres) && binary_exact(g.ymax - g.nrow * g.yres);
+  NumericVector out(n);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    out[i] = point_margin(x[i], y[i], g, b, exact_gx && binary_exact(x[i]),
+                          exact_gy && binary_exact(y[i]));
+  }
+  return out;
 }
 
 // Binning pass over the points of one raster window.

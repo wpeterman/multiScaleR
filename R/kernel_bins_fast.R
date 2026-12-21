@@ -67,6 +67,31 @@
 }
 
 
+# Does the cell rule of any point (x, y) on `grid` come within rounding of a
+# tie? msr_fast_bins_margin_cpp() gives, per point, how close the nearest
+# cell comes to changing sides, in map units. It leaves out a cell that only
+# touches an axis vertex when the coordinates, cell size, and max_D along
+# that axis are exact in binary, because then no rounding is involved (for
+# example whole-number x on the sides of 10 m cells with max_D = 250, as in
+# the package's example data, whatever the y coordinates). GEOS (the buffer's
+# vertices), exactextractr (where polygon edges cross cell sides), and the
+# engine round coordinates in their last bits, so a margin within
+# .msr_fast_tie_ulps units in the last place of the largest coordinate counts
+# as a tie, and exact_extract() decides. In 40,320 constructed near-ties
+# (three coordinate magnitudes, eight cell sizes, four radii), the engine and
+# exact_extract() disagreed only within 1.4 such units.
+.msr_fast_tie_ulps <- 64
+
+.msr_fast_tied <- function(x, y, grid, max_D) {
+  margin <- msr_fast_bins_margin_cpp(x, y, grid, max_D)
+  # The largest coordinate: the raster's sides, the points, and the radius.
+  size <- max(abs(c(grid[[1]], grid[[1]] + grid[[6]] * grid[[3]],
+                    grid[[2]], grid[[2]] - grid[[5]] * grid[[4]], x, y))) +
+    max_D + max(grid[[3]], grid[[4]])
+  any(!(margin > .msr_fast_tie_ulps * .Machine$double.eps * size))
+}
+
+
 # exact_extract() warns when only one of the buffers and the raster has a CRS,
 # and then assumes that they share it. The fast engine makes the same
 # assumption, so kernel_prep() warns once when it uses the engine.
@@ -81,6 +106,19 @@
             "`pts`.", call. = FALSE)
   }
   invisible(NULL)
+}
+
+
+# Evaluate an exact_extract() call, dropping its warnings about a CRS on only
+# one side when `muffle` is TRUE because .msr_fast_crs_warning() already gave
+# one.
+.msr_muffle_crs_warning <- function(expr, muffle) {
+  if (!isTRUE(muffle)) return(expr)
+  withCallingHandlers(expr, warning = function(w) {
+    if (grepl("^No CRS specified for", conditionMessage(w))) {
+      invokeRestart("muffleWarning")
+    }
+  })
 }
 
 
@@ -116,8 +154,8 @@
 # kernel means), and the cells per point. With `keep_cells`, the list also
 # holds `d_list` and `values`, the per-point distances and value matrices that
 # the extraction path stores. Returns NULL when some point has fewer than two
-# cells or the distances are degenerate, so the general path runs and reports
-# the problem.
+# cells, the distances are degenerate, or a cell ties (.msr_fast_tied()), so
+# the general path runs.
 .msr_fast_kernel_bins <- function(xy, rasters, group, max_D, scale_vars, sigma,
                                   shape, kernel, nbins, point_ids,
                                   progress = FALSE, group_message = FALSE,
@@ -136,6 +174,12 @@
   # only checks that every cell lies inside the envelope.
   geometry <- msr_fast_bins_extent_cpp(xy[, 1], xy[, 2], grid, max_D)
   if (any(geometry$n_cells < 2)) return(NULL)
+  # A cell that only touches a buffer is kept or dropped by rounding when the
+  # coordinates or the cell size are not exact in binary (for example points
+  # at the centers of 30.48 m cells with max_D a half-multiple of the cell
+  # size), and exact_extract() can round the other way. Leave such
+  # preparations to the extraction path.
+  if (.msr_fast_tied(xy[, 1], xy[, 2], grid, max_D)) return(NULL)
   max_d <- max(geometry$max_d)
   if (!is.finite(max_d) || max_d <= 0) return(NULL)
   nbins <- as.integer(nbins)

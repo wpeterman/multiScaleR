@@ -5,6 +5,14 @@ multiScaleR (development version)
   `?profile_predict` maps a smaller window, and the `vcov()` and class examples
   for GDR field fits moved into `?fit_gdr_response_field`, which fits once.
 
+* `kernel_scale.raster(match_buffer = TRUE)` finds its footprint with the
+  grid engine of `kernel_prep()`, not exactextractr, unless rounding decides
+  whether a cell that only touches the buffer is kept. Footprints are unchanged.
+
+* `kernel_prep()` returns exactextractr's cells when rounding decides whether
+  a cell that only touches a buffer is included (coordinates or cell sizes not
+  exact in binary); such preparations run on the slower exactextractr path.
+
 multiScaleR 1.2.1
 -----------------
 

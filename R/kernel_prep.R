@@ -120,9 +120,14 @@
 #' buffer needs more). Each buffer is the 120-sided polygon that
 #' `sf::st_buffer()` builds, and every cell that shares area with it is
 #' included, so the cells, distances, and bins are those of an extraction
-#' with `exactextractr`. The full preparation returns the same object,
-#' although the starting covariates can differ in the last digits on some
-#' platforms.
+#' with `exactextractr`. When a cell only touches a buffer, as for a point at
+#' a cell center with `max_D` a half-multiple of the cell size, rounding
+#' decides whether it is included, so `kernel_prep()` then extracts the
+#' buffers with `exactextractr`. This does not happen when the coordinates,
+#' cell size, and `max_D` are exact in binary (whole numbers, for example),
+#' because both methods then drop such cells. The full preparation returns
+#' the same object, although the starting covariates can differ in the last
+#' digits on some platforms.
 #' This applies to point geometries in a projected CRS shared with the
 #' raster. In other cases, or after `options(multiScaleR.fast_bins = FALSE)`,
 #' `kernel_prep()` extracts the buffers with `exactextractr` in batches of 25
@@ -337,10 +342,15 @@ kernel_prep <- function(pts,
     # Lean preparation of kernel means bins the cells as they are read and
     # never stores them; otherwise the engine also returns the cell data.
     fast <- NULL
+    # The engine warns about a CRS on only one side as exact_extract() does.
+    # If it then leaves the points to extraction (a tied buffer), that
+    # warning is not repeated.
+    crs_warned <- FALSE
     lean <- .msr_fast_bins_ok(pts, list(raster_stack), scale_vars, bin,
                               store_cell_data)
     if (lean || .msr_fast_cells_ok(pts, list(raster_stack))) {
       .msr_fast_crs_warning(pts, raster_stack)
+      crs_warned <- TRUE
       kern <- scale_vars$type == "kernel"
       k_par <- match(scale_vars$covariate[kern], opt_scale_vars$covariate)
       fast <- .msr_fast_kernel_bins(
@@ -384,11 +394,13 @@ kernel_prep <- function(pts,
       }
 
       for (b in batches) {
-        r_ext <- exact_extract(raster_stack,
-                               buff_poly[b, ],
-                               include_xy = T,
-                               include_cell = need_cells,
-                               progress = FALSE)
+        r_ext <- .msr_muffle_crs_warning(
+          exact_extract(raster_stack,
+                        buff_poly[b, ],
+                        include_xy = T,
+                        include_cell = need_cells,
+                        progress = FALSE),
+          crs_warned)
         for (j in seq_along(b)) {
           i <- b[j]
           df <- r_ext[[j]]
