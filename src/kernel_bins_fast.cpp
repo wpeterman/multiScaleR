@@ -306,7 +306,17 @@ IntegerVector msr_fast_bins_cells_cpp(double px, double py, NumericVector grid,
 // of its kept run and their outer neighbors, or, in a row without kept
 // cells, the cell nearest the point. Rows beyond row_range() lie at least a
 // cell away from the polygon.
-static double point_margin(double px, double py, const Grid& g, const Buffer& b) {
+//
+// `exact_x` says that the raster's x sides, the radius, and px are exact in
+// binary (binary_exact()). GEOS then puts the polygon's vertex at angle 0
+// exactly at x = px + R and every other vertex at a smaller x (likewise on
+// the left at px - R), so a cell on or beyond x = px +- R shares no area with
+// the polygon. The engine and exact_extract() both drop such a cell with no
+// rounding involved (for example at points on vertical cell sides with max_D
+// a multiple of the cell size), so it is left out of the margin. `exact_y`
+// does the same along y.
+static double point_margin(double px, double py, const Grid& g, const Buffer& b,
+                           bool exact_x, bool exact_y) {
   double margin = R_PosInf;
   int r0, r1;
   if (!std::isfinite(px) || !std::isfinite(py) || !row_range(g, b, py, r0, r1)) {
@@ -334,10 +344,25 @@ static double point_margin(double px, double py, const Grid& g, const Buffer& b)
     for (int j = 0; j < n_check; ++j) {
       const int c = check[j];
       if (c < 0 || c > g.ncol - 1) continue;
-      margin = std::min(margin, std::fabs(separation(col_x(g, c) - px, dy, b)));
+      const double dx = col_x(g, c) - px;
+      if ((exact_x && std::fabs(dx) - b.hx - b.R >= 0) ||
+          (exact_y && std::fabs(dy) - b.hy - b.R >= 0)) {
+        continue;
+      }
+      margin = std::min(margin, std::fabs(separation(dx, dy, b)));
     }
   }
   return margin;
+}
+
+// Is v a multiple of 2^-20 below 2^27 in magnitude? For coordinates, cell
+// sizes, and radii of this kind, the cell sides and centers, the offsets of
+// cells from a point, their gaps |dx| - hx - R, and GEOS's axis vertices
+// (px + R and so on) need at most 50 significant bits, so none of them is
+// rounded. Whole numbers and halves qualify; 30.48 and 0.1 do not.
+inline bool binary_exact(double v) {
+  const double s = std::ldexp(v, 20);
+  return std::fabs(v) < 134217728.0 && s == std::floor(s);
 }
 
 // The margin of each point (see point_margin()), in map units.
@@ -348,8 +373,16 @@ NumericVector msr_fast_bins_margin_cpp(NumericVector x, NumericVector y,
   Buffer b = make_buffer(max_D, g);
   const R_xlen_t n = x.size();
   if (y.size() != n) stop("`x` and `y` must have the same length.");
+  // The radius and the raster's sides along each axis, exact in binary.
+  const bool exact_gx = binary_exact(b.R) && binary_exact(g.xmin) &&
+    binary_exact(g.xres) && binary_exact(g.xmin + g.ncol * g.xres);
+  const bool exact_gy = binary_exact(b.R) && binary_exact(g.ymax) &&
+    binary_exact(g.yres) && binary_exact(g.ymax - g.nrow * g.yres);
   NumericVector out(n);
-  for (R_xlen_t i = 0; i < n; ++i) out[i] = point_margin(x[i], y[i], g, b);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    out[i] = point_margin(x[i], y[i], g, b, exact_gx && binary_exact(x[i]),
+                          exact_gy && binary_exact(y[i]));
+  }
   return out;
 }
 

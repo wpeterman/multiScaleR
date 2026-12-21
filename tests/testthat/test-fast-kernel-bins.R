@@ -487,15 +487,10 @@ test_that("buffers with touching cells use the extraction path", {
 
   # A half-multiple ties at every point; a radius off it ties at none.
   tied <- 2.5 * res
-  margin <- function(max_D) {
-    multiScaleR:::msr_fast_bins_margin_cpp(xy[, 1], xy[, 2], grid, max_D)
-  }
   for (i in 1:3) {
-    expect_true(multiScaleR:::.msr_fast_tied(margin(tied)[i], tied,
-                                             c(res, res)))
+    expect_true(multiScaleR:::.msr_fast_tied(xy[i, 1], xy[i, 2], grid, tied))
   }
-  expect_false(multiScaleR:::.msr_fast_tied(margin(2.3 * res), 2.3 * res,
-                                            c(res, res)))
+  expect_false(multiScaleR:::.msr_fast_tied(xy[, 1], xy[, 2], grid, 2.3 * res))
 
   # Either way, both preparations equal the extraction path's objects.
   for (max_D in c(tied, 2.3 * res)) {
@@ -508,4 +503,43 @@ test_that("buffers with touching cells use the extraction path", {
     expect_equal(lean, fkb_extracted(kernel_prep(pts, r, max_D = max_D,
                    store_cell_data = FALSE, verbose = FALSE)), info = max_D)
   }
+})
+
+# Points on cell sides with max_D a multiple of the cell size, with the values
+# along the touching axis exact in binary, as in the package's example data
+# (whole-number x on the sides of 10 m cells). The buffers' axis vertices
+# touch cells, but GEOS puts them exactly on the cell sides, so the engine and
+# exact_extract() both drop those cells and the engine keeps the preparation.
+test_that("exact ties keep the fast engine", {
+  skip_if_not_installed("exactextractr")
+  r <- terra::rast(nrows = 30, ncols = 30, xmin = 500000, xmax = 500300,
+                   ymin = 4400000, ymax = 4400300, crs = "EPSG:32617")
+  set.seed(5)
+  terra::values(r) <- runif(terra::ncell(r))
+  names(r) <- "cont"
+  # On a vertical side within a row, on a cell corner, and on a vertical side
+  # with a y that is not exact in binary (only the touching axis matters).
+  xy <- cbind(c(500100, 500150, 500200), c(4400123.5, 4400150, 4400177.3))
+  pts <- sf::st_as_sf(data.frame(x = xy[, 1], y = xy[, 2]),
+                      coords = c("x", "y"), crs = "EPSG:32617")
+  grid <- fkb_grid(r)
+  max_D <- 50
+  expect_false(multiScaleR:::.msr_fast_tied(xy[, 1], xy[, 2], grid, max_D))
+  for (i in seq_len(nrow(xy))) {
+    extracted <- exactextractr::exact_extract(
+      r, sf::st_buffer(pts[i, ], max_D), include_cell = TRUE, progress = FALSE
+    )[[1]]
+    expect_identical(
+      multiScaleR:::msr_fast_bins_cells_cpp(xy[i, 1], xy[i, 2], grid, max_D),
+      as.integer(extracted$cell), info = i
+    )
+  }
+
+  full <- kernel_prep(pts, r, max_D = max_D, verbose = FALSE)
+  lean <- kernel_prep(pts, r, max_D = max_D, store_cell_data = FALSE,
+                      verbose = FALSE)
+  expect_equal(full, fkb_extracted(kernel_prep(pts, r, max_D = max_D,
+                                               verbose = FALSE)))
+  expect_equal(lean, fkb_extracted(kernel_prep(pts, r, max_D = max_D,
+                 store_cell_data = FALSE, verbose = FALSE)))
 })

@@ -1,13 +1,13 @@
 multiScaleR (development version)
 ---------------------------------
 
-* `kernel_scale.raster(match_buffer = TRUE)` finds the buffer footprint with
-  the grid engine of `kernel_prep()` instead of exactextractr, except when
-  `max_D` is a half-multiple of the cell size. Footprints are unchanged.
+* `kernel_scale.raster(match_buffer = TRUE)` finds its footprint with the
+  grid engine of `kernel_prep()`, not exactextractr, unless rounding decides
+  whether a cell that only touches the buffer is kept. Footprints are unchanged.
 
-* `kernel_prep()` returns exactextractr's cells when a cell only touches a
-  buffer (for example cell-center points with `max_D` a half-multiple of the
-  cell size); such preparations then run on the slower exactextractr path.
+* `kernel_prep()` returns exactextractr's cells when rounding decides whether
+  a cell that only touches a buffer is included (coordinates or cell sizes not
+  exact in binary); such preparations run on the slower exactextractr path.
 
 multiScaleR 1.2.1
 -----------------

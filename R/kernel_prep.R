@@ -123,9 +123,11 @@
 #' with `exactextractr`. When a cell only touches a buffer, as for a point at
 #' a cell center with `max_D` a half-multiple of the cell size, rounding
 #' decides whether it is included, so `kernel_prep()` then extracts the
-#' buffers with `exactextractr`. The full preparation returns the same object,
-#' although the starting covariates can differ in the last digits on some
-#' platforms.
+#' buffers with `exactextractr`. This does not happen when the coordinates,
+#' cell size, and `max_D` are exact in binary (whole numbers, for example),
+#' because both methods then drop such cells. The full preparation returns
+#' the same object, although the starting covariates can differ in the last
+#' digits on some platforms.
 #' This applies to point geometries in a projected CRS shared with the
 #' raster. In other cases, or after `options(multiScaleR.fast_bins = FALSE)`,
 #' `kernel_prep()` extracts the buffers with `exactextractr` in batches of 25

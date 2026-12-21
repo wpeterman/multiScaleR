@@ -160,9 +160,11 @@ included, so the cells, distances, and bins are those of an extraction
 with \code{exactextractr}. When a cell only touches a buffer, as for a point at
 a cell center with \code{max_D} a half-multiple of the cell size, rounding
 decides whether it is included, so \code{kernel_prep()} then extracts the
-buffers with \code{exactextractr}. The full preparation returns the same object,
-although the starting covariates can differ in the last digits on some
-platforms.
+buffers with \code{exactextractr}. This does not happen when the coordinates,
+cell size, and \code{max_D} are exact in binary (whole numbers, for example),
+because both methods then drop such cells. The full preparation returns
+the same object, although the starting covariates can differ in the last
+digits on some platforms.
 This applies to point geometries in a projected CRS shared with the
 raster. In other cases, or after \code{options(multiScaleR.fast_bins = FALSE)},
 \code{kernel_prep()} extracts the buffers with \code{exactextractr} in batches of 25

@@ -823,15 +823,15 @@
 # be clear of the polygon or to share more than a sliver of area with it. A
 # cell that only touches the polygon, as when the radius is a half-multiple
 # of the cell size, is returned or not depending on rounding in GEOS and
-# exactextractr (.msr_fast_tied()).
+# exactextractr (.msr_fast_tied()), unless the cell size and radius are exact
+# in binary, when both drop it.
 .surface_buffer_engine_cells <- function(template, center, buffer_radius) {
   if (!.msr_fast_cells_ok(center, list(template))) return(NULL)
   e <- as.vector(terra::ext(template))
   cell_size <- terra::res(template)
   grid <- c(e[["xmin"]], e[["ymax"]], cell_size[[1]], cell_size[[2]],
             terra::nrow(template), terra::ncol(template))
-  margin <- msr_fast_bins_margin_cpp(0, 0, grid, buffer_radius)
-  if (.msr_fast_tied(margin, buffer_radius, cell_size)) return(NULL)
+  if (.msr_fast_tied(0, 0, grid, buffer_radius)) return(NULL)
   msr_fast_bins_cells_cpp(0, 0, grid, buffer_radius)
 }
 

@@ -79,7 +79,10 @@ test_that("exact_extract() decides only footprints with touching cells", {
   }
   expect_type(footprint_engine(20, 1700, crs = ""), "integer")
   # At a half-multiple, the polygon's four outermost vertices touch cells.
-  expect_null(footprint_engine(20, 250))
+  # With a cell size and radius exact in binary, GEOS puts them exactly on
+  # the cell sides and both paths drop those cells, so the engine decides;
+  # otherwise rounding decides, and so does exact_extract().
+  expect_type(footprint_engine(20, 250), "integer")
   expect_null(footprint_engine(0.1, 0.15))
   expect_null(footprint_engine(30.48, 2.5 * 30.48))
   # options(multiScaleR.fast_bins = FALSE) forces exact_extract().
@@ -91,7 +94,9 @@ test_that("exact_extract() decides only footprints with touching cells", {
 # The margin of the engine, from a few cells per row, and the smallest
 # |separation| over every cell of the template, by brute force: the largest
 # gap between a cell and the 120-sided polygon along the x and y axes and
-# the polygon's edge normals.
+# the polygon's edge normals. When the template and radius are exact in
+# binary (on a grid of 2^-20), cells on or beyond x = +-radius or
+# y = +-radius cannot tie, and the engine leaves them out.
 footprint_margins <- function(res, radius) {
   template <- footprint_template(res, radius, "")
   e <- as.vector(terra::ext(template))
@@ -101,25 +106,33 @@ footprint_margins <- function(res, radius) {
   xy <- expand.grid(
     x = e[["xmin"]] + (seq_len(terra::ncol(template)) - 0.5) * cell[1],
     y = e[["ymax"]] - (seq_len(terra::nrow(template)) - 0.5) * cell[2])
-  gap <- pmax(abs(xy$x) - cell[1] / 2, abs(xy$y) - cell[2] / 2) - radius
+  beyond_x <- abs(xy$x) - cell[1] / 2 - radius
+  beyond_y <- abs(xy$y) - cell[2] / 2 - radius
+  gap <- pmax(beyond_x, beyond_y)
   for (angle in (0:119 + 0.5) * 2 * pi / 120) {
     gap <- pmax(gap, xy$x * cos(angle) + xy$y * sin(angle) -
       (cell[1] * abs(cos(angle)) + cell[2] * abs(sin(angle))) / 2 -
       radius * cos(pi / 120))
   }
+  values <- c(e, cell, radius)
+  exact <- all(values * 2^20 == round(values * 2^20))
+  keep <- !exact | (beyond_x < 0 & beyond_y < 0)
   c(engine = multiScaleR:::msr_fast_bins_margin_cpp(0, 0, grid, radius),
-    brute = min(abs(gap)))
+    brute = min(abs(gap[keep])))
 }
 
 test_that("the margin is the closest any cell comes to touching the buffer", {
-  # Zero at a half-multiple of the cell size, where the outermost vertices
-  # touch cells.
-  expect_identical(footprint_margins(20, 250)[["engine"]], 0)
-  for (radius in c(255, 37.3, 413.77, 1200)) {
+  # At a half-multiple of the cell size, the outermost vertices touch cells.
+  # With 30.48 m cells rounding decides those cells, so the margin is zero.
+  # With 20 m cells GEOS puts the vertices exactly on the cell sides, so
+  # those cells cannot tie and the margin comes from other cells.
+  expect_lt(footprint_margins(30.48, 2.5 * 30.48)[["engine"]], 1e-9)
+  expect_gt(footprint_margins(20, 250)[["engine"]], 1)
+  for (radius in c(250, 255, 37.3, 413.77, 1200)) {
     m <- footprint_margins(20, radius)
     expect_equal(m[["engine"]], m[["brute"]], tolerance = 1e-9, info = radius)
-    # At 255 m the closest cell is about 1 cm from touching, still far above
-    # the 3e-7 m that counts as a tie.
+    # At 255 m the closest cell is about 1 cm from touching, far above the
+    # 1e-11 m that counts as a tie here.
     if (radius == 255) expect_gt(m[["engine"]], 0.01)
   }
 })
@@ -137,10 +150,11 @@ test_that("matched kernel weights and maps equal those from exact_extract()", {
     on.exit(options(old))
     expr
   }
-  # 173 m is not a half-multiple of the 20 m cells, so the engine finds its
-  # footprint. 150 m is, so exact_extract() decides it.
+  # 173 m is not a half-multiple of the 20 m cells. 150 m is, but 20 m and
+  # 150 m are exact in binary, so the cells that touch the polygon are dropped
+  # without rounding. The engine finds both footprints.
   expect_type(footprint_engine(20, 173), "integer")
-  expect_null(footprint_engine(20, 150))
+  expect_type(footprint_engine(20, 150), "integer")
   for (radius in c(173, 150)) {
     for (kernel in c("gaussian", "exp")) {
       info <- paste(kernel, radius)
