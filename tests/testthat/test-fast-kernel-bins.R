@@ -464,3 +464,48 @@ test_that("a CRS on only one side gives one warning, as extraction did", {
                                                verbose = FALSE)))
   )
 })
+
+# Points at cell centers with max_D a half-multiple of the cell size: the
+# buffers' outermost vertices touch cells with zero area. For cell sizes that
+# are not exact in binary, exact_extract() keeps or drops those cells by
+# rounding, differently from the engine, so the engine leaves such
+# preparations to the extraction path.
+test_that("buffers with touching cells use the extraction path", {
+  skip_if_not_installed("exactextractr")
+  res <- 30.48
+  r <- terra::rast(nrows = 30, ncols = 30, xmin = 500000,
+                   xmax = 500000 + 30 * res, ymin = 4400000,
+                   ymax = 4400000 + 30 * res, crs = "EPSG:32617")
+  set.seed(3)
+  terra::values(r) <- runif(terra::ncell(r))
+  names(r) <- "cont"
+  xy <- terra::xyFromCell(r, terra::cellFromRowCol(r, c(10, 15, 20),
+                                                   c(12, 15, 18)))
+  pts <- sf::st_as_sf(data.frame(x = xy[, 1], y = xy[, 2]),
+                      coords = c("x", "y"), crs = "EPSG:32617")
+  grid <- fkb_grid(r)
+
+  # A half-multiple ties at every point; a radius off it ties at none.
+  tied <- 2.5 * res
+  margin <- function(max_D) {
+    multiScaleR:::msr_fast_bins_margin_cpp(xy[, 1], xy[, 2], grid, max_D)
+  }
+  for (i in 1:3) {
+    expect_true(multiScaleR:::.msr_fast_tied(margin(tied)[i], tied,
+                                             c(res, res)))
+  }
+  expect_false(multiScaleR:::.msr_fast_tied(margin(2.3 * res), 2.3 * res,
+                                            c(res, res)))
+
+  # Either way, both preparations equal the extraction path's objects.
+  for (max_D in c(tied, 2.3 * res)) {
+    full <- kernel_prep(pts, r, max_D = max_D, verbose = FALSE)
+    lean <- kernel_prep(pts, r, max_D = max_D, store_cell_data = FALSE,
+                        verbose = FALSE)
+    expect_equal(full, fkb_extracted(kernel_prep(pts, r, max_D = max_D,
+                                                 verbose = FALSE)),
+                 info = max_D)
+    expect_equal(lean, fkb_extracted(kernel_prep(pts, r, max_D = max_D,
+                   store_cell_data = FALSE, verbose = FALSE)), info = max_D)
+  }
+})

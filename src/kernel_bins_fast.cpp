@@ -177,6 +177,20 @@ inline bool kept_run(const Grid& g, const Buffer& b, double px, double dy,
   return true;
 }
 
+// Signed gap between the cell centered at (dx, dy) from the point and the
+// buffer polygon along their best separating axis (the x and y axes and the
+// 120 edge normals): positive when they are disjoint, zero when they only
+// touch, and negative when they share area. keep_cell() is the test
+// separation() < 0, and |separation()| is how far the cell is from
+// changing sides.
+inline double separation(double dx, double dy, const Buffer& b) {
+  double s = std::max(std::fabs(dx) - b.hx, std::fabs(dy) - b.hy) - b.R;
+  for (int k = 0; k < kBufferSides; ++k) {
+    s = std::max(s, dx * b.nx[k] + dy * b.ny[k] - b.reach[k] - b.a);
+  }
+  return s;
+}
+
 // Point-to-cell-center distance divided by max_D, in the order of
 // fields::rdist(): squared x difference, plus squared y difference, root.
 inline double scaled_distance(double px, double py, double cx, double cy,
@@ -281,6 +295,62 @@ IntegerVector msr_fast_bins_cells_cpp(double px, double py, NumericVector grid,
     }
   }
   return wrap(cells);
+}
+
+// How close the cell rule of one point comes to a tie: the smallest
+// |separation()| of the cells around its buffer, in map units. A cell that
+// only touches the polygon, or overlaps it by a sliver, gives a margin near
+// zero, and then floating-point rounding in GEOS and exactextractr decides
+// whether exact_extract() returns it. Along a row, separation() is convex
+// and even about the point, so the closest cells of a row are the two ends
+// of its kept run and their outer neighbors, or, in a row without kept
+// cells, the cell nearest the point. Rows beyond row_range() lie at least a
+// cell away from the polygon.
+static double point_margin(double px, double py, const Grid& g, const Buffer& b) {
+  double margin = R_PosInf;
+  int r0, r1;
+  if (!std::isfinite(px) || !std::isfinite(py) || !row_range(g, b, py, r0, r1)) {
+    return margin;
+  }
+  // The raster column nearest the point.
+  double pc_d = std::floor((px - g.xmin) / g.xres);
+  int pc = pc_d < 0 ? 0 : (pc_d > g.ncol - 1 ? g.ncol - 1 : static_cast<int>(pc_d));
+  for (int r = r0; r <= r1; ++r) {
+    const double dy = row_y(g, r) - py;
+    int c0, c1, n_check;
+    int check[4];
+    if (kept_run(g, b, px, dy, c0, c1)) {
+      check[0] = c0 - 1;
+      check[1] = c0;
+      check[2] = c1;
+      check[3] = c1 + 1;
+      n_check = 4;
+    } else {
+      check[0] = pc - 1;
+      check[1] = pc;
+      check[2] = pc + 1;
+      n_check = 3;
+    }
+    for (int j = 0; j < n_check; ++j) {
+      const int c = check[j];
+      if (c < 0 || c > g.ncol - 1) continue;
+      margin = std::min(margin, std::fabs(separation(col_x(g, c) - px, dy, b)));
+    }
+  }
+  return margin;
+}
+
+// The margin of each point (see point_margin()), in map units.
+// [[Rcpp::export]]
+NumericVector msr_fast_bins_margin_cpp(NumericVector x, NumericVector y,
+                                       NumericVector grid, double max_D) {
+  Grid g = make_grid(grid);
+  Buffer b = make_buffer(max_D, g);
+  const R_xlen_t n = x.size();
+  if (y.size() != n) stop("`x` and `y` must have the same length.");
+  NumericVector out(n);
+  for (R_xlen_t i = 0; i < n; ++i) out[i] = point_margin(x[i], y[i], g, b);
+  return out;
 }
 
 // Binning pass over the points of one raster window.

@@ -157,7 +157,10 @@ reads the raster in windows of about 64 MB (larger only when a single
 buffer needs more). Each buffer is the 120-sided polygon that
 \code{sf::st_buffer()} builds, and every cell that shares area with it is
 included, so the cells, distances, and bins are those of an extraction
-with \code{exactextractr}. The full preparation returns the same object,
+with \code{exactextractr}. When a cell only touches a buffer, as for a point at
+a cell center with \code{max_D} a half-multiple of the cell size, rounding
+decides whether it is included, so \code{kernel_prep()} then extracts the
+buffers with \code{exactextractr}. The full preparation returns the same object,
 although the starting covariates can differ in the last digits on some
 platforms.
 This applies to point geometries in a projected CRS shared with the

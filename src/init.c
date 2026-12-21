@@ -28,6 +28,7 @@ extern SEXP _multiScaleR_msr_choice_softmax_cpp(SEXP, SEXP);
 // Grid-based cell reading and distance binning (kernel_bins_fast.cpp).
 extern SEXP _multiScaleR_msr_fast_bins_extent_cpp(SEXP, SEXP, SEXP, SEXP);
 extern SEXP _multiScaleR_msr_fast_bins_cells_cpp(SEXP, SEXP, SEXP, SEXP);
+extern SEXP _multiScaleR_msr_fast_bins_margin_cpp(SEXP, SEXP, SEXP, SEXP);
 extern SEXP _multiScaleR_msr_fast_bins_tile_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP _multiScaleR_msr_fast_bins_pool_cpp(SEXP);
 
@@ -63,6 +64,7 @@ static const R_CallMethodDef CallEntries[] = {
   {"_multiScaleR_msr_total_ram_native", (DL_FUNC) &_multiScaleR_msr_total_ram_native, 0},
   {"_multiScaleR_msr_fast_bins_extent_cpp", (DL_FUNC) &_multiScaleR_msr_fast_bins_extent_cpp, 4},
   {"_multiScaleR_msr_fast_bins_cells_cpp", (DL_FUNC) &_multiScaleR_msr_fast_bins_cells_cpp, 4},
+  {"_multiScaleR_msr_fast_bins_margin_cpp", (DL_FUNC) &_multiScaleR_msr_fast_bins_margin_cpp, 4},
   {"_multiScaleR_msr_fast_bins_tile_cpp", (DL_FUNC) &_multiScaleR_msr_fast_bins_tile_cpp, 15},
   {"_multiScaleR_msr_fast_bins_pool_cpp", (DL_FUNC) &_multiScaleR_msr_fast_bins_pool_cpp, 1},
   {NULL, NULL, 0}  // Sentinel to mark the end

@@ -67,6 +67,16 @@
 }
 
 
+# Does any point's cell rule come within rounding of a tie? `margin` is
+# msr_fast_bins_margin_cpp() output: how close the nearest cell comes to
+# changing sides, in map units. Rounding in GEOS and exactextractr moves the
+# polygon and cell sides by about 1e-15 of the radius, so margins up to 1e-9
+# of the radius plus one cell count as ties, and exact_extract() decides.
+.msr_fast_tied <- function(margin, max_D, cell_size) {
+  any(!(margin > 1e-9 * (max_D + max(cell_size))))
+}
+
+
 # exact_extract() warns when only one of the buffers and the raster has a CRS,
 # and then assumes that they share it. The fast engine makes the same
 # assumption, so kernel_prep() warns once when it uses the engine.
@@ -81,6 +91,19 @@
             "`pts`.", call. = FALSE)
   }
   invisible(NULL)
+}
+
+
+# Evaluate an exact_extract() call, dropping its warnings about a CRS on only
+# one side when `muffle` is TRUE because .msr_fast_crs_warning() already gave
+# one.
+.msr_muffle_crs_warning <- function(expr, muffle) {
+  if (!isTRUE(muffle)) return(expr)
+  withCallingHandlers(expr, warning = function(w) {
+    if (grepl("^No CRS specified for", conditionMessage(w))) {
+      invokeRestart("muffleWarning")
+    }
+  })
 }
 
 
@@ -116,8 +139,8 @@
 # kernel means), and the cells per point. With `keep_cells`, the list also
 # holds `d_list` and `values`, the per-point distances and value matrices that
 # the extraction path stores. Returns NULL when some point has fewer than two
-# cells or the distances are degenerate, so the general path runs and reports
-# the problem.
+# cells, the distances are degenerate, or a cell ties (.msr_fast_tied()), so
+# the general path runs.
 .msr_fast_kernel_bins <- function(xy, rasters, group, max_D, scale_vars, sigma,
                                   shape, kernel, nbins, point_ids,
                                   progress = FALSE, group_message = FALSE,
@@ -136,6 +159,14 @@
   # only checks that every cell lies inside the envelope.
   geometry <- msr_fast_bins_extent_cpp(xy[, 1], xy[, 2], grid, max_D)
   if (any(geometry$n_cells < 2)) return(NULL)
+  # A cell that only touches a buffer (for example a point at a cell center
+  # with max_D a half-multiple of the cell size) is kept or dropped by
+  # rounding, and exact_extract() can round the other way. Leave such
+  # preparations to the extraction path.
+  if (.msr_fast_tied(msr_fast_bins_margin_cpp(xy[, 1], xy[, 2], grid, max_D),
+                     max_D, cell_size)) {
+    return(NULL)
+  }
   max_d <- max(geometry$max_d)
   if (!is.finite(max_d) || max_d <= 0) return(NULL)
   nbins <- as.integer(nbins)

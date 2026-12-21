@@ -53,6 +53,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// msr_fast_bins_margin_cpp
+NumericVector msr_fast_bins_margin_cpp(NumericVector x, NumericVector y, NumericVector grid, double max_D);
+RcppExport SEXP _multiScaleR_msr_fast_bins_margin_cpp(SEXP xSEXP, SEXP ySEXP, SEXP gridSEXP, SEXP max_DSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y(ySEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type grid(gridSEXP);
+    Rcpp::traits::input_parameter< double >::type max_D(max_DSEXP);
+    rcpp_result_gen = Rcpp::wrap(msr_fast_bins_margin_cpp(x, y, grid, max_D));
+    return rcpp_result_gen;
+END_RCPP
+}
 // msr_fast_bins_tile_cpp
 List msr_fast_bins_tile_cpp(NumericMatrix values, IntegerVector window, NumericVector grid, double max_D, NumericVector px, NumericVector py, NumericVector breaks, IntegerVector src_cols, IntegerVector cov_cols, IntegerVector cov_group, NumericVector group_sigma, NumericVector group_shape, int kernel, int keep_cells, CharacterVector layer_names);
 RcppExport SEXP _multiScaleR_msr_fast_bins_tile_cpp(SEXP valuesSEXP, SEXP windowSEXP, SEXP gridSEXP, SEXP max_DSEXP, SEXP pxSEXP, SEXP pySEXP, SEXP breaksSEXP, SEXP src_colsSEXP, SEXP cov_colsSEXP, SEXP cov_groupSEXP, SEXP group_sigmaSEXP, SEXP group_shapeSEXP, SEXP kernelSEXP, SEXP keep_cellsSEXP, SEXP layer_namesSEXP) {

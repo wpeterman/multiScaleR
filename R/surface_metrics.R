@@ -797,6 +797,44 @@
   out
 }
 
+# The match_buffer footprint: the cells of `template`, a grid centered on the
+# origin, that share area with the sf::st_buffer() polygon of radius
+# `buffer_radius` around the origin, as terra cell numbers. These are the
+# cells exactextractr::exact_extract() returns for that polygon, and the
+# grid engine of kernel_prep() finds the same cells without loading
+# exactextractr. `crs` is the CRS of the projected raster.
+.surface_buffer_cells <- function(template, buffer_radius,
+                                  crs = terra::crs(template)) {
+  center <- sf::st_sf(geometry = sf::st_sfc(sf::st_point(c(0, 0)),
+    crs = if (nzchar(crs)) sf::st_crs(crs) else sf::NA_crs_))
+  cells <- .surface_buffer_engine_cells(template, center, buffer_radius)
+  if (is.null(cells)) {
+    terra::values(template) <- 0
+    polygon <- sf::st_buffer(center, dist = buffer_radius)
+    cells <- as.integer(exactextractr::exact_extract(template, polygon,
+      include_cell = TRUE, progress = FALSE)[[1L]]$cell)
+  }
+  cells
+}
+
+# The footprint from the grid engine (src/kernel_bins_fast.cpp), or NULL when
+# exact_extract() must decide it. The engine applies where kernel_prep()
+# would use it (.msr_fast_cells_ok()). It also needs every boundary cell to
+# be clear of the polygon or to share more than a sliver of area with it. A
+# cell that only touches the polygon, as when the radius is a half-multiple
+# of the cell size, is returned or not depending on rounding in GEOS and
+# exactextractr (.msr_fast_tied()).
+.surface_buffer_engine_cells <- function(template, center, buffer_radius) {
+  if (!.msr_fast_cells_ok(center, list(template))) return(NULL)
+  e <- as.vector(terra::ext(template))
+  cell_size <- terra::res(template)
+  grid <- c(e[["xmin"]], e[["ymax"]], cell_size[[1]], cell_size[[2]],
+            terra::nrow(template), terra::ncol(template))
+  margin <- msr_fast_bins_margin_cpp(0, 0, grid, buffer_radius)
+  if (.msr_fast_tied(margin, buffer_radius, cell_size)) return(NULL)
+  msr_fast_bins_cells_cpp(0, 0, grid, buffer_radius)
+}
+
 # Build the kernel weight matrix used to project a weighted surface metric. This
 # mirrors the focal-window construction in `.msr_kernel_raster_one()`: a window
 # sized using the historical one-dimensional `pct_wt` cutoff, filled with the
@@ -821,12 +859,7 @@
       xmin = min(offsets) - half, xmax = max(offsets) + half,
       ymin = min(offsets) - half, ymax = max(offsets) + half,
       crs = terra::crs(raster))
-    terra::values(template) <- 0
-    center <- sf::st_sf(geometry = sf::st_sfc(sf::st_point(c(0, 0)),
-      crs = sf::st_crs(terra::crs(raster))))
-    polygon <- sf::st_buffer(center, dist = buffer_radius)
-    cells <- exactextractr::exact_extract(template, polygon,
-      include_cell = TRUE, progress = FALSE)[[1L]]$cell
+    cells <- .surface_buffer_cells(template, buffer_radius, terra::crs(raster))
     support <- rep(FALSE, length(weights))
     support[cells] <- TRUE
     support <- matrix(support, nrow(weights), ncol(weights), byrow = TRUE)
