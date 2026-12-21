@@ -17,6 +17,10 @@ multiScaleR (development version)
   `AICcmodavg`, with the `raster`, `sp`, and `VGAM` packages they load, now
   load when first used rather than with multiScaleR.
 
+* CRAN's package check runs a shorter test subset, in about half the former
+  test time: 80 more test files, and slow or repeated cases in 24 others, skip
+  on CRAN. GitHub Actions and `devtools::check()` run every test.
+
 multiScaleR 1.2.1
 -----------------
 

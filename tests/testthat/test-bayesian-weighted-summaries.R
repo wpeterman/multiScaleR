@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("weighted inverse CDF respects exact cumulative boundaries", {
   expect_equal(multiScaleR:::.msr_bayes_weighted_quantile(c(10, 20, 30),
     c(.1, .4, .5), c(0, .1, .5, 1)), c(10, 10, 20, 30))

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("conditional integration preserves known normal probabilities and both tails", {
   d <- multiScaleR:::.msr_factorized_distribution(function(z) dnorm(z, log = TRUE), 0)
   q <- c(-8, -2, 0, 2, 8)

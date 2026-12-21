@@ -3,6 +3,7 @@
 # "Every fold must be scored", which named the wrong cause.
 
 test_that("mixing mixed-model and GLM CV results names the incompatible candidate", {
+  skip_on_cran()
   skip_if_not_installed("glmmTMB")
   set.seed(10)
   site <- factor(rep(sprintf("site%02d", 1:12), each = 6))

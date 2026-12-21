@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Bounded native-provider conformance, using the existing spatial fixture.
 # These tests qualify prediction geometry, not recovery or interval calibration.
 test_that("native qualified fixed transforms preserve fitted targets and all row routes", {

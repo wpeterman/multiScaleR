@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Regression tests for cross-validation findings of the 2026-11-24
 # integration audit (M-3, M-4, M-9, C-13, X-8, and the incomplete-result
 # warning of B-6). Each test starts from sim_rast(), sim_dat(), and

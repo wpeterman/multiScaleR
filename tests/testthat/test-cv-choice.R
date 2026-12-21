@@ -85,6 +85,7 @@ test_that("choice scoring remains stable and repeated assessment sets stay separ
 })
 
 test_that("choice CV retains native failures and rejects split or target substitutions", {
+  skip_on_cran()
   z <- choice_cv_data(); d <- z$data
   partial <- z$folds; partial[[1L]]$assessment <- partial[[1L]]$assessment[-1L]
   expect_error(cross_validate_clogit(case_ ~ x + strata(choice), d, partial), "complete")

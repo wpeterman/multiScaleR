@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Independent native references use fixed selected scales, never a new scale fit.
 check_native_gamma_compatibility <- function(kind) {
   f <- native_gamma_fixture(kind)

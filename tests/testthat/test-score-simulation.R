@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 simulation_score_fixture <- function() data.frame(replicate = 1:3, target = "density",
   units = "birds/km2", truth = 0.4, estimate = c(0.2, 0.4, 0.6), eligible = TRUE)
 

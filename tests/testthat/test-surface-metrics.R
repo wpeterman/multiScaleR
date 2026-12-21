@@ -672,7 +672,8 @@ test_that("weighted moment projections agree with point extraction", {
   vals <- terra::values(elevation)[, 1]
   xy <- terra::crds(pts)
 
-  for (metric in c("sa", "sq", "ssk", "sku")) {
+  # On CRAN: one dispersion metric and one higher moment.
+  for (metric in cran_values(c("sa", "sq", "ssk", "sku"), c("sq", "sku"))) {
     point_vals <- vapply(
       seq_len(nrow(xy)),
       function(i) {

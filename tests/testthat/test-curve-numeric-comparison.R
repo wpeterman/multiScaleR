@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 curve_numeric_reference <- function(a, b) is.numeric(a) && is.numeric(b) &&
   identical(dim(a), dim(b)) && all(is.finite(a)) && all(is.finite(b)) &&
   isTRUE(all.equal(a, b, tolerance = 1e-10, check.attributes = FALSE))

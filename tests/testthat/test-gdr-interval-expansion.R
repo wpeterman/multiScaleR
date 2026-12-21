@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 gdr_expansion_fixture <- function(primary = 1L) {
   site <- data.frame(forest = c(.2, .8), Observer = factor(c("None", "B"),
     levels = c("None", "B", "unused")))

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Per-scale Wald SEs for backend = "joint_mixed". Unit tests mock the TMB
 # sdreport of the selected start; integration tests use the frozen
 # joint-mixed fixture and a few starts.

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("shared response densities retain normalization and parameter meaning", {
   density <- multiScaleR:::.msr_scale_response_loglik
   eta <- c(-2, 0, 1.5)

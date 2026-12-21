@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 testthat::test_that("stable distance bins agree with independent point quadrature and uniform limits", {
   breaks <- c(0, 20, 50, 75)
   scales <- 75 * c(0.1, 0.5, 1, 10, 1000, 1e6, Inf)

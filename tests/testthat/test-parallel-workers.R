@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Parallel refit searches send each worker one slim payload, give
 # optimParallel() a thin namespace-level objective, and check every worker
 # before searching (see "Parallel refit searches" in R/parallel_helpers.R).

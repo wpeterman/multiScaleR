@@ -8,7 +8,9 @@ test_that("kernel_prep() extracts points in batches without mixing them up", {
   pts <- sf::st_as_sf(data.frame(x = xy[, 1], y = xy[, 2]),
                       coords = c("x", "y"), crs = "EPSG:32617")
   # Both engines: the grid reader, and exactextractr in batches of 25 points.
-  for (fast in c(TRUE, FALSE)) {
+  # On CRAN: the batched extraction engine only. test-fast-kernel-bins.R
+  # compares the two engines on CRAN.
+  for (fast in cran_values(c(TRUE, FALSE), FALSE)) {
     ki <- local({
       old <- options(multiScaleR.fast_bins = fast)
       on.exit(options(old))

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Actual native Gaussian fixtures from audit169. Cache failures as well as
 # successes; changing a seed, formula or fitting setting is not a repair.
 native_bam_terms_fixture <- local({

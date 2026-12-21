@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Regression tests for Bayesian findings of the 2026-11-24 integration audit
 # (B-1, B-3, B-6). Where a model is needed it is built from sim_rast(),
 # sim_dat(), and kernel_prep() inputs.

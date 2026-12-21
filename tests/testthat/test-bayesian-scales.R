@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("response effects and hierarchical scales have separate formula designs", {
   f <- bayesian_scale_fixture()
   fit <- prepare_bayesian_fixture(f)

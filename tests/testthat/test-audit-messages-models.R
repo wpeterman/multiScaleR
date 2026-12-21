@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Regression tests for model-level refusals that name what failed and what to
 # do (audit findings X-10, G-7, G-8, B-4, and C-9).
 

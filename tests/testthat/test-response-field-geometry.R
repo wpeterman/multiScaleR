@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("field geometry binds explicit projected rows and rejects changed contexts", {
   skip_if_not_installed("glmmTMB")
   f <- native_response_field_fixture("poisson")

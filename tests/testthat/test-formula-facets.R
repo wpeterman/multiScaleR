@@ -51,6 +51,7 @@ test_that("weighted SQ conditional crossings retain independent native checks", 
 })
 
 test_that("nonstandard kernel names retain prediction, plotting and coefficient penalties", {
+  skip_on_cran()
   f <- formula_integration_fixture()
   name <- "hab + space"
   f$data[[name]] <- f$data$hab; f$data$hab <- NULL
@@ -100,6 +101,7 @@ test_that("expanded NB2 designs preserve every serial and caller-worker start", 
 })
 
 test_that("plot annotations distinguish quoted symbols from formula operators", {
+  skip_on_cran()
   f <- formula_integration_fixture()
   f$data[["z[1]:+"]] <- f$data$z
   m <- glm(y ~ hab * group + I(`z[1]:+`^2) + offset(log(exposure)),

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Three fixed native software specifications, without an outer scale search.
 zip_response_fixture <- local({
   cache <- NULL

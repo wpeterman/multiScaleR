@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 spatial_contrast_fixture <- function(kernel = "gaussian", metric = "mean") {
   b <- fake_bayesian_draws(spatial_response_fixture(kernel = kernel, metric = metric)$object, 4)
   b$draws$scale_z <- matrix(seq(-.4, .5, length.out = 12), 4)

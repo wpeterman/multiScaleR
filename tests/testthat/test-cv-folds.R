@@ -66,8 +66,12 @@ test_that("distance buffers exclude whole units and agree with a tiny distance o
     expect_setequal(info$excluded[[nm]], expected)
     expect_true(all(d[train, , drop = FALSE] > 10))
     expect_length(intersect(s$analysis, s$assessment), 0L)
-    for (unit in unique(a$unit)) expect_true(all(ids[a$unit == unit] %in% s$analysis) ||
-      all(!ids[a$unit == unit] %in% s$analysis))
+    # Every sampling unit is wholly in or wholly out of the training rows.
+    whole <- vapply(unique(a$unit), function(unit) {
+      inside <- ids[a$unit == unit] %in% s$analysis
+      all(inside) || !any(inside)
+    }, logical(1))
+    expect_true(all(whole), info = nm)
   }
   expect_error(spatial_cv_folds(xy, 20, 3, ids, buffer = 1000, crs = 32617), "every training")
   expect_true(all(table(unlist(lapply(f, `[[`, "assessment"))) == 1L))

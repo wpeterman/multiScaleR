@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 gdr_interval_fixture <- function(primary = 1L) {
   events <- 2L * primary
   n <- events * 3L

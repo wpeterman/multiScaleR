@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Calibration evidence for Bayesian fits (item 3 of the 2026-11-29 literature
 # scan). Simulation-based calibration found group-SD and NB2-size intervals
 # badly miscalibrated under joint Laplace and uncorrected marginal Laplace, so

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Regression tests for simulation CRS handling, the kernel_prep() start-scale
 # hint, and model-list validation in aic_tab()/bic_tab() (audit findings
 # U-7, B-7, and M-9).

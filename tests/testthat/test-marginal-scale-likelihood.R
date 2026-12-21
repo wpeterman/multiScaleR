@@ -1,4 +1,5 @@
 test_that("marginal preparation freezes the design without statistical priors", {
+  skip_on_cran()
   f <- bayesian_scale_fixture(n_site = 5, n_year = 3)
   spec <- multiScaleR:::.msr_marginal_prepare(count ~ habitat + temp + (1 | site) + offset(log(effort)),
     f$inputs, f$data, list(habitat = ~1 + (1 | year)), row_id = "key", reference_scale = 200)

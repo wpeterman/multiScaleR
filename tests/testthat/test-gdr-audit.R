@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 gdr_audit_fixture <- function() {
   frame <- unmarked::unmarkedFrameGDR(
     matrix(c(1, 2, 0, 0, 2, 1), 3, 2, byrow = TRUE),

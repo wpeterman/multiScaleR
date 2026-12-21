@@ -1,8 +1,7 @@
 # profile_sigma(method = "profile"), refine = TRUE, the zero-effect check,
 # and profile_sigma_pair().
 
-# Two correlated layers with Poisson counts, fitted with the analytic and
-# refit backends. `null_fit` uses a response with no effect of habB.
+# Two correlated layers with Poisson counts, fitted with the analytic backend.
 make_pair_fixture <- local({
   cache <- NULL
   function() {
@@ -22,17 +21,53 @@ make_pair_fixture <- local({
     model <- glm(y ~ habA + habB, family = poisson(), data = df)
     pglm <- suppressWarnings(multiScale_optim(model, inputs, backend = "profile_glm",
                                               n_cores = 1, verbose = FALSE))
-    refit <- suppressWarnings(multiScale_optim(model, inputs, n_cores = NULL,
-                                               verbose = FALSE))
-    # Counts that depend on habA alone, so habB has no effect.
-    set.seed(5)
-    eta <- 0.5 + 0.6 * as.numeric(scale(inputs$kernel_dat$habA))
-    df_null <- data.frame(y = rpois(nrow(df), exp(eta)), inputs$kernel_dat)
-    model_null <- glm(y ~ habA + habB, family = poisson(), data = df_null)
-    null_fit <- suppressWarnings(multiScale_optim(model_null, inputs, backend = "profile_glm",
-                                                  n_cores = 1, verbose = FALSE))
-    cache <<- list(inputs = inputs, pglm = pglm, refit = refit, null_fit = null_fit)
+    cache <<- list(inputs = inputs, model = model, pglm = pglm)
     cache
+  }
+})
+
+# The same model fitted with the refit backend. Only tests that skip on CRAN
+# use it, so it is fitted on first use.
+make_pair_refit <- local({
+  cache <- NULL
+  function() {
+    if (is.null(cache)) {
+      fix <- make_pair_fixture()
+      cache <<- suppressWarnings(multiScale_optim(fix$model, fix$inputs, n_cores = NULL,
+                                                  verbose = FALSE))
+    }
+    cache
+  }
+})
+
+# A response with no effect of habB, fitted with the analytic backend on
+# first use.
+make_pair_null_fit <- local({
+  cache <- NULL
+  function() {
+    if (is.null(cache)) {
+      inputs <- make_pair_fixture()$inputs
+      # Counts that depend on habA alone, so habB has no effect.
+      set.seed(5)
+      eta <- 0.5 + 0.6 * as.numeric(scale(inputs$kernel_dat$habA))
+      df_null <- data.frame(y = rpois(nrow(inputs$kernel_dat), exp(eta)),
+                            inputs$kernel_dat)
+      model_null <- glm(y ~ habA + habB, family = poisson(), data = df_null)
+      cache <<- suppressWarnings(multiScale_optim(model_null, inputs,
+                                                  backend = "profile_glm",
+                                                  n_cores = 1, verbose = FALSE))
+    }
+    cache
+  }
+})
+
+# Profiles that several tests read, computed once: `expr` is evaluated only
+# the first time `key` is requested.
+pair_profile <- local({
+  store <- list()
+  function(key, expr) {
+    if (is.null(store[[key]])) store[[key]] <<- expr
+    store[[key]]
   }
 })
 
@@ -154,7 +189,8 @@ test_that("the zero-effect check accepts only terms that vanish at zero", {
 
 test_that("a slice keeps its values and adds the profile settings", {
   fix <- make_pair_fixture()
-  prof <- profile_sigma(fix$pglm, n_pts = 4, metric = "LL", verbose = FALSE)
+  prof <- pair_profile("slice4", profile_sigma(fix$pglm, n_pts = 4, metric = "LL",
+                                                verbose = FALSE))
   expect_identical(prof$method, "slice")
   expect_false(prof$refine)
   expect_equal(nrow(prof$profiles), 8L)
@@ -167,8 +203,10 @@ test_that("a slice keeps its values and adds the profile settings", {
 test_that("method = 'profile' refits the other scales on the analytic backend", {
   fix <- make_pair_fixture()
   x <- fix$pglm
-  slice <- profile_sigma(x, n_pts = 5, metric = "LL", verbose = FALSE)
-  prof <- profile_sigma(x, n_pts = 5, metric = "LL", verbose = FALSE, method = "profile")
+  slice <- pair_profile("slice5", profile_sigma(x, n_pts = 5, metric = "LL",
+                                                 verbose = FALSE))
+  prof <- pair_profile("profile5", profile_sigma(x, n_pts = 5, metric = "LL",
+                                                  verbose = FALSE, method = "profile"))
   P <- prof$profiles
   ll_hat <- -x$optim_results$value
 
@@ -197,12 +235,15 @@ test_that("method = 'profile' refits the other scales on the analytic backend", 
 })
 
 test_that("method = 'profile' agrees across the refit and analytic backends", {
+  skip_on_cran()
   fix <- make_pair_fixture()
   grid <- c(40, 80, 160)
-  a <- profile_sigma(fix$pglm, sigma_values = grid, metric = "LL", verbose = FALSE,
-                     method = "profile")$profiles
-  b <- suppressWarnings(profile_sigma(fix$refit, sigma_values = grid, metric = "LL",
-                                      verbose = FALSE, method = "profile"))$profiles
+  a <- pair_profile("profile_grid", profile_sigma(fix$pglm, sigma_values = grid,
+                                                  metric = "LL", verbose = FALSE,
+                                                  method = "profile"))$profiles
+  b <- suppressWarnings(profile_sigma(make_pair_refit(), sigma_values = grid,
+                                      metric = "LL", verbose = FALSE,
+                                      method = "profile"))$profiles
   m <- merge(a[a$sigma %in% grid, ], b[b$sigma %in% grid, ], by = c("variable", "sigma"))
   expect_equal(nrow(m), 6L)
   expect_equal(m$LL.x, m$LL.y, tolerance = 1e-3)
@@ -211,7 +252,8 @@ test_that("method = 'profile' agrees across the refit and analytic backends", {
 test_that("refine = TRUE adds values and keeps the base grid", {
   fix <- make_pair_fixture()
   x <- fix$pglm
-  plain <- profile_sigma(x, n_pts = 5, metric = "LL", verbose = FALSE)
+  plain <- pair_profile("slice5", profile_sigma(x, n_pts = 5, metric = "LL",
+                                                 verbose = FALSE))
   refined <- profile_sigma(x, n_pts = 5, metric = "LL", verbose = FALSE, refine = TRUE)
   expect_true(refined$refine)
   expect_identical(refined$method, "slice")
@@ -226,8 +268,8 @@ test_that("refine = TRUE adds values and keeps the base grid", {
 })
 
 test_that("the zero-effect check certifies a covariate without an effect", {
-  fix <- make_pair_fixture()
-  x <- fix$null_fit
+  skip_on_cran()
+  x <- make_pair_null_fit()
   prof <- profile_sigma(x, n_pts = 4, metric = "LL", verbose = FALSE, method = "profile")
   expect_gt(prof$zero_effect[["habB"]], prof$cutoff)
   expect_true(all(prof$profiles$supported[prof$profiles$variable == "habB"]))
@@ -239,6 +281,7 @@ test_that("the zero-effect check certifies a covariate without an effect", {
 })
 
 test_that("analytic profile limits sit on the cutoff", {
+  skip_on_cran()
   fix <- make_pair_fixture()
   x <- fix$pglm
   pr <- multiScaleR:::.msr_profile_likelihood_intervals(x)
@@ -251,6 +294,7 @@ test_that("analytic profile limits sit on the cutoff", {
 })
 
 test_that("a profile that beats the fit warns", {
+  skip_on_cran()
   fix <- make_pair_fixture()
   x <- fix$pglm
   orig <- multiScaleR:::.msr_analytic_profile_fit
@@ -268,8 +312,8 @@ test_that("a profile that beats the fit warns", {
 })
 
 test_that("a failed profile refit gives NA with a status", {
-  fix <- make_pair_fixture()
-  x <- fix$refit
+  skip_on_cran()
+  x <- make_pair_refit()
   orig <- multiScaleR:::profile_eval
   unit <- x$kernel_inputs$unit_conv
   prof <- suppressWarnings(with_mocked_bindings(
@@ -316,6 +360,7 @@ test_that("method = 'profile' refuses unsupported fits", {
 })
 
 test_that("profile_sigma_pair maps the joint region of two scales", {
+  skip_on_cran()
   fix <- make_pair_fixture()
   x <- fix$pglm
   pp <- profile_sigma_pair(x, n_pts = 5, verbose = FALSE)
@@ -348,14 +393,15 @@ test_that("profile_sigma_pair maps the joint region of two scales", {
 
 test_that("plot.sigma_profile draws the cutoff for a profile", {
   fix <- make_pair_fixture()
-  prof <- profile_sigma(fix$pglm, n_pts = 4, metric = "LL", verbose = FALSE,
-                        method = "profile")
+  prof <- pair_profile("profile5", profile_sigma(fix$pglm, n_pts = 5, metric = "LL",
+                                                  verbose = FALSE, method = "profile"))
   open_null_device()
   on.exit(grDevices::dev.off(), add = TRUE)
   plots <- plot(prof)
   layers <- vapply(plots$habA$layers, function(l) class(l$geom)[1], character(1))
   expect_true("GeomHline" %in% layers)
-  slice_plots <- plot(profile_sigma(fix$pglm, n_pts = 4, verbose = FALSE))
+  slice_plots <- plot(pair_profile("slice4", profile_sigma(fix$pglm, n_pts = 4, metric = "LL",
+                                                           verbose = FALSE)))
   layers <- vapply(slice_plots$habA$layers, function(l) class(l$geom)[1], character(1))
   expect_false("GeomHline" %in% layers)
 })
@@ -364,11 +410,11 @@ test_that("a parallel profile matches the serial profile", {
   skip_on_cran()
   cores <- suppressWarnings(parallel::detectCores(logical = FALSE))
   if (is.na(cores) || cores < 2) skip("Needs at least 2 physical cores.")
-  fix <- make_pair_fixture()
+  refit <- make_pair_refit()
   grid <- c(40, 80, 160)
-  serial <- suppressWarnings(profile_sigma(fix$refit, sigma_values = grid, verbose = FALSE,
+  serial <- suppressWarnings(profile_sigma(refit, sigma_values = grid, verbose = FALSE,
                                            method = "profile"))
-  parallel <- suppressWarnings(profile_sigma(fix$refit, sigma_values = grid, verbose = FALSE,
+  parallel <- suppressWarnings(profile_sigma(refit, sigma_values = grid, verbose = FALSE,
                                              method = "profile", n_cores = 2))
   expect_equal(parallel$profiles, serial$profiles, tolerance = 1e-8)
   expect_equal(parallel$ridge, serial$ridge, tolerance = 1e-8)
@@ -404,8 +450,9 @@ test_that("analytic slopes match finite differences", {
   }, numeric(1))
   expect_equal(sl$profiles$slope, fd, tolerance = 1e-3)
   # A profile value's slope is the slope of the profile itself.
-  pr <- profile_sigma(x, sigma_values = c(40, 80, 160), metric = "LL", verbose = FALSE,
-                      method = "profile")
+  pr <- pair_profile("profile_grid", profile_sigma(x, sigma_values = c(40, 80, 160),
+                                                   metric = "LL", verbose = FALSE,
+                                                   method = "profile"))
   P <- pr$profiles
   est <- abs(P$sigma - x$scale_est[P$variable, "Mean"]) < 1e-8
   expect_equal(P$slope[est], c(0, 0), tolerance = 1e-3)
@@ -459,8 +506,10 @@ test_that("profile_eval reuses exactly repeated refits from its cache", {
 })
 
 test_that("plot.sigma_profile draws smooth curves from analytic slopes", {
+  skip_on_cran()
   fix <- make_pair_fixture()
-  prof <- profile_sigma(fix$pglm, n_pts = 4, metric = "LL", verbose = FALSE)
+  prof <- pair_profile("slice4", profile_sigma(fix$pglm, n_pts = 4, metric = "LL",
+                                                verbose = FALSE))
   open_null_device()
   on.exit(grDevices::dev.off(), add = TRUE)
   smooth <- plot(prof)

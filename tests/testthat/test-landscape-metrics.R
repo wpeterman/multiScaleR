@@ -224,7 +224,8 @@ test_that("FFT edge projections agree with cached point metrics", {
   pts <- landscape_test_points(landcover)
   radius <- 80
 
-  for (metric in c("ed", "te", "lsi")) {
+  # On CRAN: one metric; the fixed-buffer test above checks all three.
+  for (metric in cran_values(c("ed", "te", "lsi"), "ed")) {
     cached <- landscape_cached_metric(
       raster = landcover,
       pts = pts,
@@ -323,7 +324,8 @@ test_that("FFT adjacency projections agree with cached point metrics", {
   pts <- landscape_test_points(landcover)
   radius <- 80
 
-  for (metric in c("ai", "pladj", "contag")) {
+  # On CRAN: the metric with the most terms.
+  for (metric in cran_values(c("ai", "pladj", "contag"), "contag")) {
     cached <- landscape_cached_metric(
       raster = landcover,
       pts = pts,
@@ -942,7 +944,7 @@ test_that("IJI and information-theory metrics match landscapemetrics", {
     relmutinf = landscapemetrics::lsm_l_relmutinf
   )
 
-  for (seed in c(11, 27)) {
+  for (seed in cran_values(c(11, 27), 11)) {
     landcover <- landscape_test_raster(seed, 1:4)
     for (metric in names(lsm_funs)) {
       # base = 2 to match the log2 convention landscapemetrics uses
@@ -1119,7 +1121,8 @@ test_that("mixed binned kernels skip exact evaluation and preserve metric mappin
   ctx <- list(binned = ki$binned, covs = covs, n_covs = 3,
               scale_vars = ki$scale_vars, unit_conv = ki$unit_conv,
               resolution = ki$resolution, n_cols = ki$n_cols)
-  for (kernel in c("gaussian", "exp", "expow")) {
+  # On CRAN: the kernel with a shape parameter.
+  for (kernel in cran_values(c("gaussian", "exp", "expow"), "expow")) {
     par <- c(.25, .6, .8)
     shape <- if (kernel == "expow") c(1.2, 1.7, 2.1) else NULL
     for (target in list(covs, c("fixed_ed", "kernel_b", "diversity", "fixed_sq", "kernel_a"),
@@ -1206,7 +1209,9 @@ test_that("prepared adjacency matches all reference metrics at exact cutoffs", {
   d <- c(.7,.1,.2,.2,.4,.5,.6,.7,.8,.8,.9,1)
   p <- msr_adjacency_prepare_cpp(d,z,cells,4L)
   metrics <- c("ai","pladj","contag","iji","ent","condent","joinent","mutinf","relmutinf","clumpy")
-  for (radius in c(.01,sort(unique(d)),1.1)) for (base in c(exp(1),2)) {
+  radii <- c(.01,sort(unique(d)),1.1)
+  # On CRAN: below, at, between, and beyond the cutoffs.
+  for (radius in cran_values(radii, radii[c(1,3,7,10,11)])) for (base in c(exp(1),2)) {
     ref <- vapply(metrics,function(m)landscape_adjacency_metric_cpp(d,matrix(z,ncol=1),cells,radius,4L,m,base,2),numeric(1))
     got <- msr_adjacency_eval_cpp(p,rep(radius,length(metrics)),metrics,rep(base,length(metrics)),rep(2,length(metrics)))
     expect_equal(unname(ref),got,tolerance=1e-12)

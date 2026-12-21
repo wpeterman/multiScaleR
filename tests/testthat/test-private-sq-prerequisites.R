@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("exact SQ limits include all nearest ties and keep constant support exact", {
   buffers <- list(shifted = list(v = 1e12 + c(0, 2, 4), d = c(1, 1, 2)),
     constant = list(v = rep(7, 4), d = c(0, 0, 1, 2)))

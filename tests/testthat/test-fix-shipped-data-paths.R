@@ -1,4 +1,5 @@
 test_that("shipped Bayesian example objects carry no absolute build paths", {
+  skip_on_cran()
   # Provenance records name source files. They must be package-relative so the
   # released data never embed a developer's home directory.
   files <- system.file("extdata", c("bayesian-annual-example.rds",

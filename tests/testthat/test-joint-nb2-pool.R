@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("worker pool controls are opt-in and restricted to joint NB2", {
   expect_null(.msr_profile_control(list(), TRUE)$worker_pool)
   expect_error(.msr_profile_control(list(worker_pool = 2), TRUE), "PSOCK")

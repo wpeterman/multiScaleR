@@ -43,7 +43,8 @@ test_that("fft_convolution matches a direct convolution on awkward sizes", {
   # combination. In the last case the row length (101 + 3 - 1 = 103) is
   # prime, so the transform is padded to 108 rows.
   cases <- list(c(13, 11, 5, 3), c(17, 19, 4, 6), c(7, 31, 3, 5), c(101, 9, 3, 3))
-  for (case in cases) {
+  # On CRAN: one uneven kernel and the padded prime row length.
+  for (case in cran_values(cases, cases[c(1, 4)])) {
     x <- matrix(rnorm(case[1] * case[2]), case[1], case[2])
     x[sample(length(x), 7)] <- NA
     k <- matrix(runif(case[3] * case[4]), case[3], case[4])

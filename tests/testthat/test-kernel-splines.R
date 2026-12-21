@@ -91,6 +91,7 @@ test_that("fixed spline AD tapes retain scores and curvature when crossing knots
 })
 
 test_that("fixed spline profiles retain native family targets and kernel derivatives", {
+  skip_on_cran()
   for (family in c("gaussian","poisson","binomial","nbinom2")) {
     f <- formula_integration_fixture(family,two=TRUE)
     response <- formula(f$model)[[2L]]
@@ -290,6 +291,7 @@ test_that("fixed splines retain native mixed count and choice-set targets", {
 
 
 test_that("fixed spline private groups and endpoints preserve native Gaussian targets", {
+  skip_on_cran()
   f <- prepared_formula_fixture(two=FALSE)
   form <- count ~ splines::ns(habitat,knots=c(-.4,.6),Boundary.knots=c(-5,5))*year +
     poly(temp,2) + offset(log(effort))

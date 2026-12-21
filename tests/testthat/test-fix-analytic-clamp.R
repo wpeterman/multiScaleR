@@ -26,12 +26,15 @@ analytic_clamp_fixture <- local({
     start_pois <- glm(y ~ cont1, family = poisson(), data = dat)
     start_nb <- suppressWarnings(MASS::glm.nb(y ~ cont1, data = dat))
     fits <- list(
-      refit = suppressWarnings(multiScale_optim(start_nb, inputs, n_cores = 1,
-                                                verbose = FALSE)),
       profile_glm = suppressWarnings(multiScale_optim(start_pois, inputs,
         backend = "profile_glm", n_cores = 1, verbose = FALSE)),
       joint_nb2 = suppressWarnings(multiScale_optim(start_nb, inputs,
         backend = "joint_nb2", verbose = FALSE)))
+    # The refit backend never had the bug. Its fit, the costliest here, is the
+    # control of one test and runs off CRAN.
+    if (!on_cran())
+      fits$refit <- suppressWarnings(multiScale_optim(start_nb, inputs, n_cores = 1,
+                                                      verbose = FALSE))
     cache <<- list(rs = rs, dat = dat, inputs = inputs, fits = fits)
     cache
   }
