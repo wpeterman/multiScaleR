@@ -13,6 +13,10 @@ multiScaleR (development version)
   a cell that only touches a buffer is included (coordinates or cell sizes not
   exact in binary); such preparations run on the slower exactextractr path.
 
+* `library(multiScaleR)` takes about a quarter less time. `exactextractr` and
+  `AICcmodavg`, with the `raster`, `sp`, and `VGAM` packages they load, now
+  load when first used rather than with multiScaleR.
+
 multiScaleR 1.2.1
 -----------------
 
