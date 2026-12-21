@@ -1,6 +1,10 @@
 multiScaleR (development version)
 ---------------------------------
 
+* CRAN's package check runs a shorter test subset, about a quarter of the
+  former test time: 80 more test files, and slow or repeated cases in 24
+  others, skip on CRAN. GitHub Actions and `devtools::check()` run every test.
+
 multiScaleR 1.2.1
 -----------------
 

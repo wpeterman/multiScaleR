@@ -23,6 +23,7 @@ test_that("plot_marginal_effects() does not draw panels for offset variables", {
 })
 
 test_that("a variable in both a model term and an offset retains its panel", {
+  skip_on_cran()
   set.seed(4)
   dat <- data.frame(a = rnorm(40), effort = sample(4:12, 40, replace = TRUE))
   dat$y <- stats::rpois(40, exp(0.3 + 0.4 * dat$a + 0.1 * dat$effort) * dat$effort)

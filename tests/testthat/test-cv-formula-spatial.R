@@ -85,7 +85,9 @@ test_that("complete-set choice retains learned offsets and expressions in ordina
   fixture <- cv_formula_choice_inputs()
   d <- fixture$data; inputs <- fixture$inputs; folds <- fixture$folds
   form <- case_ ~ hab + group + I(base::scale(z)^2) + offset(base::scale(z)) + strata(choice)
-  for (route in c("ordinary_exact", "ordinary_efron", "conditional_logit", "refit")) {
+  routes <- c("ordinary_exact", "ordinary_efron", "conditional_logit", "refit")
+  # On CRAN: one ordinary and one spatial route.
+  for (route in cran_values(routes, routes[c(1, 3)])) {
     spatial <- route %in% c("conditional_logit", "refit")
     args <- if (route == "conditional_logit") list(profile_control = list(starts = matrix(c(.08, .25, .6), ncol = 1))) else list()
     cv <- cross_validate_clogit(form, d, folds, if (spatial) inputs else NULL,

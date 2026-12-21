@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("annulus callbacks retain moment orders and update across the numeric branch", {
   gdr_gaussian_require_RTMB()
   ratio <- .msr_gdr_annulus_program()

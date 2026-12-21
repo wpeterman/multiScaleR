@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Existing36-site weighted-SQ fixtures, actual native binomial/Poisson modes.
 # Cache failures as well as successes; no retry or changed fitting settings.
 native_bam_family_fixture <- local({

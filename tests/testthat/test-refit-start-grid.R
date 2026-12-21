@@ -216,6 +216,7 @@ test_that("the default refit fit starts from the grid and reports it", {
 })
 
 test_that("a model that optimizes a hard radius keeps the single start by default", {
+  skip_on_cran()
   # An estimated landscape-metric radius has a stepped likelihood, which the
   # grid start was not checked on.
   set.seed(7)
@@ -246,6 +247,7 @@ test_that("a model that optimizes a hard radius keeps the single start by defaul
 })
 
 test_that("the parallel grid search evaluates on the workers and matches the serial fit", {
+  skip_on_cran()
   fix <- make_core_fixture()
   serial <- suppressWarnings(multiScale_optim(fix$fitted_mod, fix$kernel_inputs,
                                               verbose = FALSE))

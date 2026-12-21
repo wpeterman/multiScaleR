@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 bayesian_sq_fixture <- function(kernel = "gaussian", only = FALSE, n_site = 4) {
   f <- bayesian_scale_fixture(n_site = n_site, n_year = 3, annual = FALSE, kernel = kernel)
   b <- f$inputs$binned

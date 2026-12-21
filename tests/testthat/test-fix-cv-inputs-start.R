@@ -68,9 +68,12 @@ test_that("cross_validate() reuses the inputs stored in a fitted model", {
   expect_identical(multiScaleR:::.msr_cv_kernel_inputs(fit), fix$inputs)
   from_fit <- cross_validate(y ~ cont1, data = fix$dat, kernel_inputs = fit,
                              folds = fix$folds, family = "poisson")
+  expect_true(from_fit$complete)
+  # The inputs are identical, so CV from the kernel_prep() output repeats this
+  # run; the comparison runs off CRAN.
+  skip_on_cran()
   from_prep <- cross_validate(y ~ cont1, data = fix$dat, kernel_inputs = fix$inputs,
                               folds = fix$folds, family = "poisson")
-  expect_true(from_fit$complete)
   expect_identical(from_fit$summary, from_prep$summary)
 })
 

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Fixed36-site software cases. Quantiles are declared once, with no random
 # draws, retry, seed search or ecological-scale optimization.
 native_bam_extended_fixture_impl <- function() {

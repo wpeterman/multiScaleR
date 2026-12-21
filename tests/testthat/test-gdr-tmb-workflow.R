@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("GDR numerical policies are explicit plain metadata with unchanged defaults", {
   native <- .msr_gdr_TMB_policy()
   expect_identical(native$random_start, "cached_best")

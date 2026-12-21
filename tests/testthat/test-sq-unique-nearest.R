@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("unique-nearest SQ retains scaled analytic values and two log-scale derivatives", {
   skip_on_cran()
   skip_if_not_installed("RTMB")

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Real provider parity at declared spatial scales; these fixtures do not assess
 # scale recovery, approximation accuracy, or interval calibration.
 spamm_native_fixture <- local({

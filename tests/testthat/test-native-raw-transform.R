@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Small native conformance fixtures, not a scale-recovery or timing panel.
 test_that("raw native refits preserve metric units, factors, SEs and spatial prediction", {
   skip_on_cran()

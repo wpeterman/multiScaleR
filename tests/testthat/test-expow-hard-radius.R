@@ -1,4 +1,5 @@
 test_that("expow mixtures retain radius transforms without estimating a hard shape", {
+  skip_on_cran()
   f <- refit_spatial_fixture("expow", weighted = FALSE)
   other <- f$object
   other$shape_est["rough", c("Mean", "SE")] <- NA_real_

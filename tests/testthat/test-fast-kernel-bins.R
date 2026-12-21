@@ -90,8 +90,9 @@ test_that("buffer cells match exact_extract() on the sf::st_buffer() polygon", {
   r <- fkb_maps()$y1[["cont"]]
   pts <- fkb_points()
   xy <- sf::st_coordinates(pts)
-  for (max_D in c(100, 47, 260)) {
-    for (i in seq_len(12)) {
+  # On CRAN: the edge, center, and corner points at a small and a large radius.
+  for (max_D in cran_values(c(100, 47, 260), c(47, 260))) {
+    for (i in cran_values(seq_len(12), 1:5)) {
       extracted <- exactextractr::exact_extract(
         r, sf::st_buffer(pts[i, ], max_D), include_cell = TRUE,
         progress = FALSE
@@ -145,7 +146,8 @@ test_that("lean preparation reproduces every kernel and per-covariate scales", {
     list(kernel = "expow", sigma = c(40, 40, 80), shape = c(1.5, 1.5, 3)),
     list(kernel = "fixed", sigma = NULL, shape = NULL)
   )
-  for (cs in cases) {
+  # On CRAN: the kernel with a shape and a scale per covariate.
+  for (cs in cran_values(cases, cases[2])) {
     full <- fkb_extracted(kernel_prep(pts, rs, max_D = 100, kernel = cs$kernel,
                                       sigma = cs$sigma, shape = cs$shape,
                                       verbose = FALSE))
@@ -295,8 +297,9 @@ test_that("multiScale_optim() estimates the same scale from lean inputs", {
 test_that("full kernel_prep() matches the extraction path's object", {
   maps <- fkb_maps()
   pts <- fkb_points()
-  for (k in names(maps)) {
-    for (max_D in c(100, 47, 260)) {
+  # On CRAN: the map with missing cells, at a small and a large radius.
+  for (k in cran_values(names(maps), "y2")) {
+    for (max_D in cran_values(c(100, 47, 260), c(47, 260))) {
       grid <- kernel_prep(pts, maps[[k]], max_D = max_D, verbose = FALSE)
       fkb_expect_same(
         grid,
@@ -322,15 +325,16 @@ test_that("full preparation matches extraction for every kernel and bin rule", {
     list(kernel = "expow", sigma = c(40, 40, 80), shape = c(1.5, 1.5, 3)),
     list(kernel = "fixed", sigma = NULL, shape = NULL)
   )
-  for (cs in cases) {
+  # On CRAN: the kernel with a shape, and preparation without bins.
+  for (cs in cran_values(cases, cases[2])) {
     args <- list(pts = pts, raster_stack = rs, max_D = 100, kernel = cs$kernel,
                  sigma = cs$sigma, shape = cs$shape, verbose = FALSE)
     fkb_expect_same(do.call(kernel_prep, args),
                      fkb_extracted(do.call(kernel_prep, args)),
                      info = cs$kernel)
   }
-  for (extra in list(list(bin = FALSE), list(nbins = 7L),
-                     list(bin_domain = "envelope"))) {
+  extras <- list(list(bin = FALSE), list(nbins = 7L), list(bin_domain = "envelope"))
+  for (extra in cran_values(extras, extras[1])) {
     args <- c(list(pts = pts, raster_stack = rs, max_D = 100, verbose = FALSE),
               extra)
     fkb_expect_same(do.call(kernel_prep, args),
@@ -418,6 +422,8 @@ test_that("the full preparation uses the fast engine only when it can", {
 })
 
 test_that("cell values are stored sparse exactly when that is smaller", {
+  # 216 cases of a storage rule in R code; they run off CRAN.
+  skip_on_cran()
   # The rule tries sparse storage only below two thirds nonzero values; it must
   # choose what always converting and comparing sizes would choose.
   always <- function(dense) {

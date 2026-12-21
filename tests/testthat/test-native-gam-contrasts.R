@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Native full-context oracles keep all fitted factor levels represented.
 # No outer ecological-scale optimization or recovery study is run here.
 gam_contrast_fixture <- local({

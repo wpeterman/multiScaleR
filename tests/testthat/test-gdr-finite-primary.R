@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("shared abundance across primary periods agrees with the native finite sum", {
   skip_if_not_installed("unmarked")
   skip_if(as.character(utils::packageVersion("unmarked")) != "1.5.2", "Native GDR reference needs qualification")

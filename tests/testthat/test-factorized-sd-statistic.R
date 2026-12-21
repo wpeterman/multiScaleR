@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 response_sd_statistic_fixture <- function() {
   f <- bayesian_scale_fixture(n_site = 6L, n_year = 5L, seed = 713403)
   prepare <- function(data) multiScaleR:::.msr_marginal_prepare(

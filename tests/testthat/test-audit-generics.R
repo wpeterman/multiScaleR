@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Standard model generics on fitted objects (integration audit 2026-11-24,
 # findings X-2 and B-2). Every fit here comes from the public API.
 

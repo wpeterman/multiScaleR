@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # print() and summary() regressions from the integration audit of 2026-11-24
 # (findings C-1, X-6, C-7, G-5, U-6, X-7). Each case starts from a real fit.
 

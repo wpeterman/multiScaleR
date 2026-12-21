@@ -8,7 +8,8 @@ test_that("native grouped-map preparation subsets buffers and row labels togethe
   ids <- paste0("native", seq_len(nrow(points))); rownames(points) <- ids
   labels <- rep(c("A", "B"), length.out = length(ids))
   cases <- list(gaussian = FALSE, exp = FALSE, expow = FALSE, weighted_sq = TRUE)
-  for (name in names(cases)) {
+  # On CRAN: the kernel with a shape parameter and the weighted SQ metric.
+  for (name in cran_values(names(cases), c("expow", "weighted_sq"))) {
     sq <- cases[[name]]; kernel <- if (sq) "gaussian" else name
     vars <- if (sq) msr_vars(hab = surface_var("terrain", metric = "sq", weighted = TRUE)) else
       msr_vars(hab = kernel_var("terrain"))

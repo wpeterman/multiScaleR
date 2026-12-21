@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("GDR selection checks both paired histories and full native penalties", {
   models <- gdr_guard_fixture()
   signatures <- lapply(models, .msr_selection_signature)

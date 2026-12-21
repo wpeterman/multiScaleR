@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Community models with species-specific scales. multiScale_bayes() fits
 #   log sigma_s = a + b * trait_s + tau * z_s,  z_s ~ N(0, 1)
 # to stacked data with one row per species and site, where every row of a

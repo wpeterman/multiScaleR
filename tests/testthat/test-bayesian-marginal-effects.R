@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("Bayesian effect curves retain links, offsets, and fixed reference units", {
   skip_on_cran()
   open_null_device()

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("C settings do not re-evaluate mutable call variables", {
   model <- gdr_guard_fixture()$P
   settings <- .msr_gdr_C_settings(model)

@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("finite-K P and NB identities match independent latent-count sums", {
   # Same five fixed paired margins as the existing exact-observation fixture.
   yd <- rbind(c(0, 0, 0), c(1, 0, 1), c(2, 1, 0), c(0, 2, 1), c(1, 1, 1))

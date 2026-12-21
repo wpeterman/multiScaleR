@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("correlated proposal sampling and density agree in whitened coordinates", {
   H <- matrix(c(1, .9, .9, 1), 2)
   geometry <- multiScaleR:::.msr_bayes_laplace_geometry(H)

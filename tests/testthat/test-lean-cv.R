@@ -69,16 +69,28 @@ lcv_extract <- function(expr) {
   expr
 }
 
-lcv_group_prep <- function(...) {
-  pts <- lcv_points()
-  kernel_prep_by_group(pts, lcv_maps(), rep(c("y1", "y2"), length.out = nrow(pts)),
-                       max_D = 100, nbins = 16L, verbose = FALSE, ...)
-}
+# Group preparations are memoized by their arguments and by the engine option
+# that lcv_extract() sets, so tests that need the same preparation share it.
+lcv_group_prep <- local({
+  cache <- list()
+  function(...) {
+    key <- paste(deparse(list(..., fast_bins = getOption("multiScaleR.fast_bins"))),
+                 collapse = "")
+    if (is.null(cache[[key]])) {
+      pts <- lcv_points()
+      cache[[key]] <<- kernel_prep_by_group(pts, lcv_maps(),
+        rep(c("y1", "y2"), length.out = nrow(pts)),
+        max_D = 100, nbins = 16L, verbose = FALSE, ...)
+    }
+    cache[[key]]
+  }
+})
 
 test_that("the default bin_domain leaves prepared objects unchanged", {
   rs <- lcv_maps()$y2
   pts <- lcv_points()
-  for (store in c(TRUE, FALSE)) {
+  # On CRAN: the lean object, built without stored cells.
+  for (store in cran_values(c(TRUE, FALSE), FALSE)) {
     a <- kernel_prep(pts, rs, max_D = 100, nbins = 16L, store_cell_data = store,
                      verbose = FALSE)
     b <- kernel_prep(pts, rs, max_D = 100, nbins = 16L, store_cell_data = store,

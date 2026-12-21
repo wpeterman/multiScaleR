@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("native spatial covariance layouts stay distinct from iid effects and kernel scales", {
   skip_if_not_installed("glmmTMB")
   f <- refit_spatial_fixture()

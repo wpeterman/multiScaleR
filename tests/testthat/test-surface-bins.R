@@ -22,7 +22,10 @@ test_that("binned power sums reproduce exact weighted moments on the node grid",
   expect_identical(sb$nbins, 20L)
   expect_identical(sb$point_ids, c("a", "b"))
   expect_length(sb$sums$elev, 5L)
-  for (kernel in c("gaussian", "exp", "expow")) for (sigma in c(1.5, 4, 12)) {
+  # On CRAN: the kernel with a shape parameter, at a small and a large scale.
+  kernels <- cran_values(c("gaussian", "exp", "expow"), "expow")
+  sigmas <- cran_values(c(1.5, 4, 12), c(1.5, 12))
+  for (kernel in kernels) for (sigma in sigmas) {
     shape <- if (kernel == "expow") 1.6 else NULL
     got <- .msr_binned_surface_metrics(sb, specs$covariate, specs$covariate,
       rep(sigma, 3), rep(1.6, 3), kernel, 1:2)

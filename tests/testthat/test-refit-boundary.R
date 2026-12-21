@@ -125,6 +125,7 @@ test_that("legacy reporting copies suppress bound Wald uncertainty without chang
 })
 
 test_that("bound refits retain native covariance, penalties, profiles and prediction support", {
+  skip_on_cran()
   # Reuse the existing15-site seed42 fixture. The outer optimizer is mocked;
   # its actual GLM objective/final calls still use the declared lower bound.
   f <- make_core_fixture()

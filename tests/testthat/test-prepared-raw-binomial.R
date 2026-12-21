@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 test_that("finite-MLE geometry distinguishes overlap, separation and unresolved fits", {
   skip_if_not_installed("lpSolve")
   skip_if_not_installed("gmp")

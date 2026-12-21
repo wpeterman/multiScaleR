@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Native family outputs and basis geometry, using the established spatial data.
 # No recovery study or outer ecological-scale optimization is run here.
 test_that("multiple GAM predictors keep native fixed bases, labels and uncertainty", {

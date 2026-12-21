@@ -1,3 +1,7 @@
+# Skipped on CRAN to keep the package check within CRAN's time limit. CI sets
+# NOT_CRAN and runs this file.
+skip_on_cran()
+
 # Regression tests for raster refusals that name the failing condition
 # (audit findings X-1, M-8, and B-4 for kernel_scale.raster()).
 

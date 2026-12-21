@@ -64,6 +64,7 @@ test_that("a formula passed to a helper's `formula` argument is refitted", {
   expect_identical(attr(stats::terms(again$opt_mod), "term.labels"), "bin1")
   expect_equal(again$scale_est$Mean, ref$scale_est$Mean, tolerance = 1e-6)
 
+  skip_on_cran()
   skip_if_not_installed("mgcv")
   gam_helper <- function(formula, dat) mgcv::gam(formula, family = poisson(), data = dat)
   gam_fit <- multiScale_optim(gam_helper(y ~ bin1, f$dat), f$inputs, verbose = FALSE)
